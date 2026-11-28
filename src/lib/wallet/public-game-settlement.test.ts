@@ -471,4 +471,116 @@ describe('createPublicGameSettlementController', () => {
 			root.remove();
 		}
 	});
+
+	test('guest resetGuestBalance below the default balance resets to exactly 1,000 and persists', () => {
+		localStorage.clear();
+		localStorage.setItem(`${GAME_KEY}-bankroll:anonymous`, '25');
+		installFetch();
+		const adopted: number[] = [];
+		const resets: number[] = [];
+		const renders: number[] = [];
+		const events: unknown[] = [];
+		const onAchievement = (event: Event): void => {
+			events.push((event as CustomEvent).detail);
+		};
+		window.addEventListener('achievement-earned', onAchievement);
+		const root = buildRoot({ guestMode: true, userId: 'anonymous', initialBalance: 1000 });
+		try {
+			const settlement = makeController(root, {
+				onAdoptBalance: (balance) => adopted.push(balance),
+				onResetRound: () => resets.push(1),
+				render: () => renders.push(1),
+			});
+
+			const changed = settlement.resetGuestBalance(25);
+
+			expect(changed).toBe(true);
+			expect(adopted).toEqual([1000]);
+			expect(localStorage.getItem(`${GAME_KEY}-bankroll:anonymous`)).toBe('1000');
+			expect(renders).toHaveLength(1);
+			// The guest reset is not a settlement recovery: the round path and
+			// achievement events stay untouched.
+			expect(resets).toEqual([]);
+			expect(events).toEqual([]);
+			expect(settlement.isBlocked).toBe(false);
+		} finally {
+			window.removeEventListener('achievement-earned', onAchievement);
+			root.remove();
+		}
+	});
+
+	test('guest resetGuestBalance at or above the default balance refuses without persisting', () => {
+		localStorage.clear();
+		localStorage.setItem(`${GAME_KEY}-bankroll:anonymous`, '1000');
+		installFetch();
+		const adopted: number[] = [];
+		const root = buildRoot({ guestMode: true, userId: 'anonymous', initialBalance: 1000 });
+		try {
+			const settlement = makeController(root, {
+				onAdoptBalance: (balance) => adopted.push(balance),
+			});
+			expect(settlement.resetGuestBalance(1000)).toBe(false);
+			expect(settlement.resetGuestBalance(2500)).toBe(false);
+			expect(adopted).toEqual([]);
+			expect(localStorage.getItem(`${GAME_KEY}-bankroll:anonymous`)).toBe('1000');
+		} finally {
+			root.remove();
+		}
+	});
+
+	test('authenticated users never reset client-side', () => {
+		localStorage.clear();
+		const { commands } = installFetch();
+		const adopted: number[] = [];
+		const root = buildRoot({ guestMode: false, userId: 'u_vp', initialBalance: 40 });
+		try {
+			const settlement = makeController(root, {
+				onAdoptBalance: (balance) => adopted.push(balance),
+			});
+			expect(settlement.resetGuestBalance(40)).toBe(false);
+			expect(adopted).toEqual([]);
+			expect(commands).toEqual([]);
+			expect(localStorage.length).toBe(0);
+		} finally {
+			root.remove();
+		}
+	});
+
+	test('a refreshed local balance refuses an immediate repeat reset', () => {
+		localStorage.clear();
+		installFetch();
+		const adopted: number[] = [];
+		const root = buildRoot({ guestMode: true, userId: 'anonymous', initialBalance: 1000 });
+		try {
+			const settlement = makeController(root, {
+				onAdoptBalance: (balance) => adopted.push(balance),
+			});
+			expect(settlement.resetGuestBalance(25)).toBe(true);
+			// The caller re-reads its game balance (now 1,000) before a second
+			// click; the controller must refuse it.
+			expect(settlement.resetGuestBalance(1000)).toBe(false);
+			expect(adopted).toEqual([1000]);
+			expect(localStorage.getItem(`${GAME_KEY}-bankroll:anonymous`)).toBe('1000');
+		} finally {
+			root.remove();
+		}
+	});
+
+	test('recovery reset still adopts the updated guest baseline after a practice reset', () => {
+		localStorage.clear();
+		const adopted: number[] = [];
+		const root = buildRoot({ guestMode: true, userId: 'anonymous', initialBalance: 1000 });
+		try {
+			const settlement = makeController(root, {
+				onAdoptBalance: (balance) => adopted.push(balance),
+			});
+			settlement.resetGuestBalance(25);
+			resetButton()!.click();
+			// The guest recovery reset adopts the last synced balance — now the
+			// practice reset baseline, not the stale page-load balance.
+			expect(adopted).toEqual([1000, 1000]);
+		} finally {
+			root.remove();
+		}
+	});
 });

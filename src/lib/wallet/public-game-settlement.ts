@@ -1,6 +1,12 @@
 import type { WalletFeatId } from '../achievements/achievement-rules';
 import type { GameType } from '../game-stats/types';
-import { isGuestModeValue, loadGuestBankroll, persistGuestBankroll } from '../public-game-session';
+import {
+	canOfferGuestReset,
+	isGuestModeValue,
+	loadGuestBankroll,
+	persistGuestBankroll,
+	resetGuestBankroll,
+} from '../public-game-session';
 import { getDocumentLocale } from '../i18n/locale';
 import { formatChips } from '../i18n/messages/common';
 import { createSettlementGate } from './settlement-gate';
@@ -54,6 +60,14 @@ export interface PublicGameSettlementController {
 		localBalance: number,
 		feats?: readonly WalletFeatId[],
 	): Promise<void>;
+	/**
+	 * Restore the guest practice bankroll to the default balance. Guest-only;
+	 * refuses otherwise. Callers own the safe-phase predicate and re-check at
+	 * click time. Returns whether the balance changed so the caller can
+	 * refresh its own local baseline. Never touches the settlement gate, the
+	 * round reset path, or achievement events.
+	 */
+	resetGuestBalance(localBalance: number): boolean;
 }
 
 export function createPublicGameSettlementController(options: {
@@ -97,6 +111,15 @@ export function createPublicGameSettlementController(options: {
 		document.querySelectorAll<HTMLElement>('[data-chip-balance]').forEach((el) => {
 			el.textContent = formatChips(balance, locale);
 		});
+	}
+
+	function resetGuestBalance(localBalance: number): boolean {
+		if (!isGuestMode || !canOfferGuestReset(true, localBalance)) return false;
+		const balance = resetGuestBankroll(options.gameKey, clientUserId);
+		serverSyncedBalance = balance;
+		options.onAdoptBalance(balance);
+		options.render();
+		return true;
 	}
 
 	function adopt(result: SettleRoundResult): void {
@@ -193,5 +216,6 @@ export function createPublicGameSettlementController(options: {
 		},
 		syncBalance,
 		completeRound,
+		resetGuestBalance,
 	};
 }

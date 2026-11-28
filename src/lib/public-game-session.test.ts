@@ -8,7 +8,9 @@ import {
 	isGuestModeValue,
 	loadGuestBankroll,
 	persistGuestBankroll,
+	resetGuestBankroll,
 	shouldSyncAccountChips,
+	canOfferGuestReset,
 } from './public-game-session';
 
 describe('public-game-session', () => {
@@ -117,6 +119,56 @@ describe('public-game-session', () => {
 	test('namespaces guest bankroll keys per game and user', () => {
 		expect(getGuestBankrollStorageKey('poker', 'anonymous')).toBe('poker-bankroll:anonymous');
 		expect(getGuestBankrollStorageKey('blackjack', 'u1')).toBe('blackjack-bankroll:u1');
+	});
+
+	test('offers a guest reset below the default balance boundary', () => {
+		expect(canOfferGuestReset(true, DEFAULT_GUEST_GAME_BALANCE - 1)).toBe(true);
+		expect(canOfferGuestReset(true, 0)).toBe(true);
+	});
+
+	test('refuses a guest reset at or above the default balance', () => {
+		expect(canOfferGuestReset(true, DEFAULT_GUEST_GAME_BALANCE)).toBe(false);
+		expect(canOfferGuestReset(true, DEFAULT_GUEST_GAME_BALANCE + 500)).toBe(false);
+	});
+
+	test('refuses a guest reset for NaN and negative balances', () => {
+		expect(canOfferGuestReset(true, Number.NaN)).toBe(false);
+		expect(canOfferGuestReset(true, -25)).toBe(false);
+		expect(canOfferGuestReset(true, Number.NEGATIVE_INFINITY)).toBe(false);
+	});
+
+	test('never offers a reset to authenticated users', () => {
+		expect(canOfferGuestReset(false, 0)).toBe(false);
+		expect(canOfferGuestReset(false, 25)).toBe(false);
+	});
+
+	test('resetGuestBankroll persists exactly the default balance for the current game key and returns it', () => {
+		mockLocalStorage.store['slots-bankroll:anonymous'] = '5';
+
+		const balance = resetGuestBankroll('slots', GUEST_CLIENT_USER_ID);
+
+		expect(balance).toBe(DEFAULT_GUEST_GAME_BALANCE);
+		expect(mockLocalStorage.store['slots-bankroll:anonymous']).toBe(
+			String(DEFAULT_GUEST_GAME_BALANCE),
+		);
+	});
+
+	test('resetGuestBankroll does not touch other games or other users keys', () => {
+		mockLocalStorage.store['poker-bankroll:anonymous'] = '25';
+		mockLocalStorage.store['slots-bankroll:u_abc'] = '640';
+
+		resetGuestBankroll('slots', GUEST_CLIENT_USER_ID);
+
+		expect(mockLocalStorage.store['poker-bankroll:anonymous']).toBe('25');
+		expect(mockLocalStorage.store['slots-bankroll:u_abc']).toBe('640');
+		expect(mockLocalStorage.store['slots-bankroll:anonymous']).toBe(
+			String(DEFAULT_GUEST_GAME_BALANCE),
+		);
+	});
+
+	test('resetGuestBankroll is a no-op without a user id', () => {
+		resetGuestBankroll('slots', '');
+		expect(mockLocalStorage.store['slots-bankroll:']).toBeUndefined();
 	});
 
 	test('persistGuestBankroll round-trips through loadGuestBankroll', () => {

@@ -123,3 +123,25 @@ export function persistGuestBankroll(gameKey: string, userId: string, balance: n
 		// best effort
 	}
 }
+
+/**
+ * Whether the explicit "Reset practice chips" action may be offered. Guests
+ * only, and only when their finite nonnegative balance sits below the default
+ * practice bankroll — a richer guest never needs the reset. Each game still
+ * owns its safe-phase predicate and rechecks at click time.
+ */
+export function canOfferGuestReset(isGuest: boolean, balance: number): boolean {
+	return (
+		isGuest && Number.isFinite(balance) && balance >= 0 && balance < DEFAULT_GUEST_GAME_BALANCE
+	);
+}
+
+/**
+ * Restore one game's anonymous practice bankroll to the default balance and
+ * persist it under the current game/user key only. Local-only by design: no
+ * account, tournament, ranked, or Daily funds are ever touched.
+ */
+export function resetGuestBankroll(gameKey: string, userId: string): number {
+	persistGuestBankroll(gameKey, userId, DEFAULT_GUEST_GAME_BALANCE);
+	return DEFAULT_GUEST_GAME_BALANCE;
+}

@@ -5,7 +5,11 @@ import '../../styles/poker.css';
 import { formatWholeNumber } from '../../lib/formatting';
 import PokerCardContainer from '../../components/PokerCardContainer.astro';
 import { createPublicGameSession } from '../../lib/public-game-session';
-import { formatChips, getBalanceLabel } from '../../lib/i18n/messages/common';
+import {
+	formatChips,
+	getBalanceLabel,
+	getGuestResetExplanation,
+} from '../../lib/i18n/messages/common';
 import { getGameName } from '../../lib/i18n/messages/games';
 import { getPokerHandName, pokerTranslator } from '../../lib/i18n/messages/poker';
 import { MAX_BET, MIN_BET, NUM_PLAYERS, HAND_RANKINGS } from '../../lib/poker/constants';
@@ -437,7 +441,13 @@ const clientUserId = gameSession.clientUserId;
 						<span>{t('autoDeal')}</span>
 					</label>
 					{!isSng && (
-						<button id="btn-rebuy" data-testid="btn-rebuy" class="poker-action poker-gold" hidden>
+						<button
+							id="btn-rebuy"
+							data-testid="btn-rebuy"
+							class="poker-action poker-gold"
+							hidden
+							title={getGuestResetExplanation(locale)}
+						>
 							{t('rebuyChips')}
 						</button>
 					)}

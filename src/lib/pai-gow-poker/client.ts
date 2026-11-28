@@ -3,6 +3,7 @@ import { createPublicGameSettlementController } from '../wallet';
 import type { Card } from '../cards';
 import { getDocumentLocale, type Locale } from '../i18n/locale';
 import { formatChips } from '../i18n/messages/common';
+import { canOfferGuestReset } from '../public-game-session';
 import {
 	paiGowPokerTranslator,
 	getPaiGowCategoryLabel,
@@ -109,6 +110,7 @@ export function initPaiGowPokerClient(): void {
 	const resetButton = root.querySelector<HTMLButtonElement>('#reset-button');
 	const confirmButton = root.querySelector<HTMLButtonElement>('#confirm-button');
 	const newRoundButton = root.querySelector<HTMLButtonElement>('#new-round-button');
+	const guestResetBtn = document.getElementById('btn-guest-reset') as HTMLButtonElement | null;
 	let wagerMessage: string | null = null;
 
 	function renderDealerSlots(state: ReturnType<PaiGowPokerGame['getState']>): void {
@@ -212,6 +214,19 @@ export function initPaiGowPokerClient(): void {
 						: t('chooseLowCards');
 			}
 		}
+
+		updateGuestResetVisibility(state);
+	}
+
+	// Guest practice-chip reset offer: guests below the default practice
+	// bankroll outside an active arrangement. A completed hand resets through
+	// its round path before the balance is adopted.
+	function updateGuestResetVisibility(state: ReturnType<PaiGowPokerGame['getState']>): void {
+		if (!guestResetBtn) return;
+		guestResetBtn.hidden =
+			!settlement.isGuestMode ||
+			state.phase === 'arranging' ||
+			!canOfferGuestReset(true, state.balance);
 	}
 
 	const settlement = createPublicGameSettlementController({
@@ -307,6 +322,19 @@ export function initPaiGowPokerClient(): void {
 		game.resetRound();
 		wagerMessage = null;
 		render();
+	});
+
+	guestResetBtn?.addEventListener('click', () => {
+		if (!settlement.isGuestMode) return;
+		const state = game.getState();
+		// 'arranging' has a committed wager and dealt cards — never a reset
+		// boundary; a completed hand resets through its round path first.
+		if (state.phase === 'arranging' || !canOfferGuestReset(true, state.balance)) return;
+		if (state.phase === 'complete') {
+			game.resetRound();
+			wagerMessage = null;
+		}
+		if (settlement.resetGuestBalance(state.balance)) render();
 	});
 
 	render();

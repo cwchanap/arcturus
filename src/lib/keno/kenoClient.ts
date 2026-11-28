@@ -1,7 +1,9 @@
 import {
+	canOfferGuestReset,
 	isGuestModeValue,
 	loadGuestBankroll,
 	persistGuestBankroll,
+	resetGuestBankroll,
 	shouldSyncAccountChips,
 } from '../public-game-session';
 import {
@@ -18,6 +20,7 @@ import { KenoUIRenderer } from './KenoUIRenderer';
 import type { DrawResult } from './types';
 import { getDocumentLocale } from '../i18n/locale';
 import { kenoTranslator, getKenoErrorText } from '../i18n/messages/keno';
+import { getGuestResetExplanation } from '../i18n/messages/common';
 import { celebrateWin } from '../celebration/index';
 
 const GAME_KEY = 'keno';
@@ -84,10 +87,28 @@ export function initKenoClient(): void {
 	const canDrawNow = () =>
 		!drawInFlight && game.canDraw() && canStartKenoDraw({ isGuestMode, gate: settlementGate });
 
+	// Guest practice-chip reset: local-only restore to the default bankroll.
+	// Never offered mid-draw; clicks re-check both guards.
+	const guestResetBtn = document.getElementById('btn-guest-reset') as HTMLButtonElement | null;
+	function updateGuestResetVisibility(): void {
+		if (!guestResetBtn) return;
+		guestResetBtn.hidden =
+			!isGuestMode || drawInFlight || !canOfferGuestReset(true, game.getBalance());
+	}
+	guestResetBtn?.addEventListener('click', () => {
+		if (!isGuestMode || drawInFlight) return;
+		if (!canOfferGuestReset(true, game.getBalance())) return;
+		game.setBalance(resetGuestBankroll(GAME_KEY, clientUserId));
+		serverSyncedBalance = game.getBalance();
+		renderer.setStatus(getGuestResetExplanation(locale));
+		updateGuestResetVisibility();
+	});
+
 	const game = new KenoGame(serverSyncedBalance, settings.getSettings(), {
 		onBalanceUpdate: (balance) => {
 			renderer.renderBalance(balance);
 			renderer.renderCanDraw(canDrawNow());
+			updateGuestResetVisibility();
 			if (isGuestMode) persistGuestBankroll(GAME_KEY, clientUserId, balance);
 		},
 		onSelectionChange: (picks) => {
@@ -313,6 +334,7 @@ export function initKenoClient(): void {
 		} finally {
 			drawInFlight = false;
 			renderer.renderCanDraw(canDrawNow());
+			updateGuestResetVisibility();
 		}
 	}
 }

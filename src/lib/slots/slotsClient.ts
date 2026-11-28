@@ -1,11 +1,14 @@
 import {
+	canOfferGuestReset,
 	isGuestModeValue,
 	loadGuestBankroll,
 	persistGuestBankroll,
+	resetGuestBankroll,
 	shouldSyncAccountChips,
 } from '../public-game-session';
 import { getDocumentLocale } from '../i18n/locale';
 import { slotsTranslator } from '../i18n/messages/slots';
+import { getGuestResetExplanation } from '../i18n/messages/common';
 import { celebrateWin } from '../celebration/index';
 import { MAX_BET, MIN_BET } from './constants';
 import { GameSettingsManager } from './GameSettingsManager';
@@ -164,6 +167,7 @@ export function initSlotsClient(): void {
 		updateSpinEnabled();
 	});
 
+	const guestResetBtn = document.getElementById('btn-guest-reset') as HTMLButtonElement | null;
 	renderer.renderBalance(game.getBalance());
 	renderer.renderBet(game.getBet());
 	updateSpinEnabled();
@@ -191,12 +195,28 @@ export function initSlotsClient(): void {
 	const spinBtn = document.getElementById('btn-spin') as HTMLButtonElement | null;
 	spinBtn?.addEventListener('click', () => doSpin());
 
+	// Guest practice-chip reset: local-only restore to the default bankroll.
+	// Never offered mid-spin; clicks re-check both guards.
+	guestResetBtn?.addEventListener('click', () => {
+		if (!isGuest || spinInFlight) return;
+		if (!canOfferGuestReset(true, game.getBalance())) return;
+		game.setBalance(resetGuestBankroll('slots', clientUserId));
+		serverSyncedBalance = game.getBalance();
+		renderer.showStatus(getGuestResetExplanation(locale));
+	});
+
+	function updateGuestResetVisibility(): void {
+		if (!guestResetBtn) return;
+		guestResetBtn.hidden = !isGuest || spinInFlight || !canOfferGuestReset(true, game.getBalance());
+	}
+
 	function updateSpinEnabled(): void {
 		renderer.setSpinEnabled(
 			!spinInFlight &&
 				game.canSpin() &&
 				canStartSlotsSpin({ isGuestMode: isGuest, gate: settlementGate }),
 		);
+		updateGuestResetVisibility();
 	}
 
 	function doSpin(): void {

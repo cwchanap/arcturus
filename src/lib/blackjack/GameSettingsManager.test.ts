@@ -1,6 +1,6 @@
 import { describe, expect, test, beforeEach, afterEach, mock } from 'bun:test';
 import { GameSettingsManager } from './GameSettingsManager';
-import { DEFAULT_SETTINGS } from './constants';
+import { DEFAULT_SETTINGS, DEFAULT_MAX_BET, ABSOLUTE_MAX_BET } from './constants';
 import type { BlackjackSettings } from './types';
 
 const USER_ID = 'test-user';
@@ -60,7 +60,8 @@ describe('Blackjack GameSettingsManager', () => {
 		test('loads settings from localStorage when available', () => {
 			const custom: BlackjackSettings = {
 				...DEFAULT_SETTINGS,
-				startingChips: 2000,
+				minBet: 20,
+				maxBet: 2000,
 				dealerSpeed: 'fast',
 			};
 
@@ -68,7 +69,8 @@ describe('Blackjack GameSettingsManager', () => {
 			manager = new GameSettingsManager(USER_ID);
 
 			const settings = manager.getSettings();
-			expect(settings.startingChips).toBe(2000);
+			expect(settings.minBet).toBe(20);
+			expect(settings.maxBet).toBe(2000);
 			expect(settings.dealerSpeed).toBe('fast');
 		});
 
@@ -87,7 +89,7 @@ describe('Blackjack GameSettingsManager', () => {
 
 		test('merges partial settings with defaults', () => {
 			const partial = {
-				startingChips: 1500,
+				minBet: 25,
 				dealerSpeed: 'slow' as const,
 			};
 
@@ -95,9 +97,8 @@ describe('Blackjack GameSettingsManager', () => {
 			manager = new GameSettingsManager(USER_ID);
 
 			const settings = manager.getSettings();
-			expect(settings.startingChips).toBe(1500);
+			expect(settings.minBet).toBe(25);
 			expect(settings.dealerSpeed).toBe('slow');
-			expect(settings.minBet).toBe(DEFAULT_SETTINGS.minBet);
 			expect(settings.maxBet).toBe(DEFAULT_SETTINGS.maxBet);
 		});
 
@@ -142,10 +143,10 @@ describe('Blackjack GameSettingsManager', () => {
 
 		test('modifying returned object does not affect internal state', () => {
 			const settings = manager.getSettings();
-			settings.startingChips = 9999;
+			settings.minBet = 9999;
 
 			const next = manager.getSettings();
-			expect(next.startingChips).toBe(DEFAULT_SETTINGS.startingChips);
+			expect(next.minBet).toBe(DEFAULT_SETTINGS.minBet);
 		});
 	});
 
@@ -155,25 +156,23 @@ describe('Blackjack GameSettingsManager', () => {
 		});
 
 		test('updates single setting and saves to localStorage', () => {
-			manager.updateSettings({ startingChips: 2000 });
+			manager.updateSettings({ maxBet: 2000 });
 
 			const settings = manager.getSettings();
-			expect(settings.startingChips).toBe(2000);
+			expect(settings.maxBet).toBe(2000);
 			expect(mockLocalStorage.setItem).toHaveBeenCalled();
 			const saved = JSON.parse(mockLocalStorage.store[STORAGE_KEY]);
-			expect(saved.startingChips).toBe(2000);
+			expect(saved.maxBet).toBe(2000);
 		});
 
 		test('updates multiple settings', () => {
 			manager.updateSettings({
-				startingChips: 1500,
 				minBet: 20,
 				maxBet: 500,
 				dealerSpeed: 'fast',
 			});
 
 			const settings = manager.getSettings();
-			expect(settings.startingChips).toBe(1500);
 			expect(settings.minBet).toBe(20);
 			expect(settings.maxBet).toBe(500);
 			expect(settings.dealerSpeed).toBe('fast');
@@ -192,10 +191,10 @@ describe('Blackjack GameSettingsManager', () => {
 					throw new Error('localStorage full');
 				});
 
-				manager.updateSettings({ startingChips: 1800 });
+				manager.updateSettings({ maxBet: 1800 });
 
 				const settings = manager.getSettings();
-				expect(settings.startingChips).toBe(1800);
+				expect(settings.maxBet).toBe(1800);
 				expect(consoleErrorSpy).toHaveBeenCalled();
 			});
 		});
@@ -207,7 +206,7 @@ describe('Blackjack GameSettingsManager', () => {
 		});
 
 		test('resets all settings to defaults and saves', () => {
-			manager.updateSettings({ startingChips: 1234, dealerSpeed: 'fast' });
+			manager.updateSettings({ maxBet: 1234, dealerSpeed: 'fast' });
 			manager.resetToDefaults();
 
 			const settings = manager.getSettings();
@@ -263,21 +262,21 @@ describe('Blackjack GameSettingsManager', () => {
 	describe('persistence across instances', () => {
 		test('settings persist across multiple instances for same user', () => {
 			const m1 = new GameSettingsManager(USER_ID);
-			m1.updateSettings({ startingChips: 2222, dealerSpeed: 'fast' });
+			m1.updateSettings({ maxBet: 2222, dealerSpeed: 'fast' });
 
 			const m2 = new GameSettingsManager(USER_ID);
 			const settings = m2.getSettings();
-			expect(settings.startingChips).toBe(2222);
+			expect(settings.maxBet).toBe(2222);
 			expect(settings.dealerSpeed).toBe('fast');
 		});
 
 		test('settings are isolated per user id', () => {
 			const m1 = new GameSettingsManager('user-a');
-			m1.updateSettings({ startingChips: 1111 });
+			m1.updateSettings({ maxBet: 1111 });
 
 			const m2 = new GameSettingsManager('user-b');
 			const settingsB = m2.getSettings();
-			expect(settingsB.startingChips).toBe(DEFAULT_SETTINGS.startingChips);
+			expect(settingsB.maxBet).toBe(DEFAULT_SETTINGS.maxBet);
 		});
 	});
 
@@ -322,16 +321,19 @@ describe('Blackjack GameSettingsManager', () => {
 			expect(settings.maxBet).toBe(10000);
 		});
 
-		test('rejects negative startingChips and uses default', () => {
-			manager.updateSettings({ startingChips: -500 });
+		test('caps minBet at the default max bet so a practice reset stays playable', () => {
+			manager.updateSettings({ minBet: DEFAULT_MAX_BET + 500, maxBet: ABSOLUTE_MAX_BET });
 			const settings = manager.getSettings();
-			expect(settings.startingChips).toBe(DEFAULT_SETTINGS.startingChips);
+			expect(settings.minBet).toBe(DEFAULT_MAX_BET);
+			// min/max consistency is preserved by the cap, not by resetting both.
+			expect(settings.maxBet).toBe(ABSOLUTE_MAX_BET);
 		});
 
-		test('allows zero startingChips', () => {
-			manager.updateSettings({ startingChips: 0 });
+		test('allows minBet at the default max bet boundary', () => {
+			manager.updateSettings({ minBet: DEFAULT_MAX_BET, maxBet: DEFAULT_MAX_BET });
 			const settings = manager.getSettings();
-			expect(settings.startingChips).toBe(0);
+			expect(settings.minBet).toBe(DEFAULT_MAX_BET);
+			expect(settings.maxBet).toBe(DEFAULT_MAX_BET);
 		});
 
 		test('rejects minBet greater than maxBet and uses defaults for both', () => {
@@ -369,7 +371,6 @@ describe('Blackjack GameSettingsManager', () => {
 			const invalidSettings = {
 				minBet: -10,
 				maxBet: 0,
-				startingChips: -500,
 				dealerSpeed: 'ultra-fast',
 				['use' + 'LLM']: 'yes',
 			};
@@ -380,7 +381,6 @@ describe('Blackjack GameSettingsManager', () => {
 			const settings = newManager.getSettings();
 			expect(settings.minBet).toBe(DEFAULT_SETTINGS.minBet);
 			expect(settings.maxBet).toBe(DEFAULT_SETTINGS.maxBet);
-			expect(settings.startingChips).toBe(DEFAULT_SETTINGS.startingChips);
 			expect(settings.dealerSpeed).toBe(DEFAULT_SETTINGS.dealerSpeed);
 			expect(settings).not.toHaveProperty('use' + 'LLM');
 		});
@@ -397,10 +397,15 @@ describe('Blackjack GameSettingsManager', () => {
 			expect(settings.maxBet).toBe(DEFAULT_SETTINGS.maxBet);
 		});
 
-		test('rejects non-number startingChips and uses default', () => {
-			manager.updateSettings({ startingChips: '2000' as unknown as number });
-			const settings = manager.getSettings();
-			expect(settings.startingChips).toBe(DEFAULT_SETTINGS.startingChips);
+		test('normalizes an oversized stored minBet when loading from localStorage', () => {
+			mockLocalStorage.store[STORAGE_KEY] = JSON.stringify({
+				minBet: 5000,
+				maxBet: 6000,
+			});
+			const newManager = new GameSettingsManager(USER_ID);
+			const settings = newManager.getSettings();
+			expect(settings.minBet).toBe(DEFAULT_MAX_BET);
+			expect(settings.maxBet).toBe(6000);
 		});
 	});
 });

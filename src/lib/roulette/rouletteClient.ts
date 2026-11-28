@@ -5,11 +5,14 @@ import type { BetType, RouletteBet, RouletteGameState, SpinResult } from './type
 import type { AchievementId } from '../achievements/types';
 import {
 	GUEST_CLIENT_USER_ID,
+	canOfferGuestReset,
 	isGuestModeValue,
 	loadGuestBankroll,
 	persistGuestBankroll,
+	resetGuestBankroll,
 	shouldSyncAccountChips,
 } from '../public-game-session';
+import { canResetRouletteGuest } from './guestReset';
 import {
 	isNonCommittedSpinRejection,
 	messageForSpinRejection,
@@ -86,6 +89,7 @@ export function initRouletteClient(): void {
 
 	function updateAndPersist(): void {
 		ui.update(game.getState());
+		updateGuestResetVisibility();
 		persistSession();
 	}
 
@@ -97,19 +101,26 @@ export function initRouletteClient(): void {
 		ui.showResult(spinResult);
 	}
 
+	// True between the wheel animation start and its reveal; resets and
+	// balance mutations must not race the pending result.
+	let revealPending = false;
+
 	function animateAndScheduleReveal(
 		spinResult: SpinResult,
 		newAchievements?: SpinResponse['newAchievements'],
 	): void {
 		ui.animateWheel(spinResult.winningNumber);
+		revealPending = true;
 		let revealed = false;
 		let revealTimer: ReturnType<typeof setTimeout> | null = null;
 		let offWheelSettled: (() => void) | null = null;
 		const reveal = (): void => {
 			if (revealed) return;
 			revealed = true;
+			revealPending = false;
 			if (revealTimer !== null) clearTimeout(revealTimer);
 			offWheelSettled?.();
+			updateGuestResetVisibility();
 			revealSpin(spinResult);
 			// The `revealed` guard makes this single-fire, and restore/hydration
 			// paths never reach this closure, so a rehydrated spin never celebrates.
@@ -337,6 +348,37 @@ export function initRouletteClient(): void {
 		ui.clearResult();
 		updateAndPersist();
 	});
+
+	// Guest practice-chip reset: local-only restore of the anonymous bankroll
+	// to the default practice balance. Never races a pending wheel reveal and
+	// never sweeps live bets off the table; persistSession() updates both the
+	// bankroll key and the session snapshot so a reload cannot restore the old
+	// balance.
+	const guestResetBtn = document.getElementById('btn-guest-reset') as HTMLButtonElement | null;
+	function updateGuestResetVisibility(): void {
+		if (!guestResetBtn) return;
+		const state = game.getState();
+		guestResetBtn.hidden =
+			!isGuestMode ||
+			revealPending ||
+			state.phase === 'spinning' ||
+			state.activeBets.length > 0 ||
+			!canOfferGuestReset(true, game.getBalance());
+	}
+	guestResetBtn?.addEventListener('click', () => {
+		if (!isGuestMode) return;
+		const state = game.getState();
+		if (!canResetRouletteGuest({ revealPending, activeBetCount: state.activeBets.length })) {
+			return;
+		}
+		if (state.phase === 'spinning' || !canOfferGuestReset(true, game.getBalance())) return;
+		game.setBalance(resetGuestBankroll(gameKey, userId));
+		game.discardActiveBets();
+		ui.clearResult();
+		updateAndPersist();
+		showMessage(t('messageHint'));
+	});
+	updateGuestResetVisibility();
 
 	if (betsDroppedOnRefresh) showMessage(t('betsClearedOnRefresh'));
 }

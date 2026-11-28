@@ -7,7 +7,11 @@ import {
 	type VIDEO_POKER_MESSAGES,
 } from '../../lib/i18n/messages/video-poker';
 import { getGameName } from '../../lib/i18n/messages/games';
-import { formatChips } from '../../lib/i18n/messages/common';
+import {
+	formatChips,
+	getGuestResetExplanation,
+	getGuestResetLabel,
+} from '../../lib/i18n/messages/common';
 import type { MessageKey } from '../../lib/i18n/translate';
 import { PAYTABLE_ROWS, WAGER_OPTIONS } from '../../lib/video-poker';
 
@@ -118,6 +122,15 @@ const PAYTABLE_PAYOUT_KEYS: readonly MessageKey<typeof VIDEO_POKER_MESSAGES>[] =
 				</button>
 			</div>
 			<div id="video-poker-recovery-host"></div>
+			<button
+				type="button"
+				id="btn-guest-reset"
+				data-testid="btn-guest-reset"
+				class="hidden deco-btn mx-auto mt-3 rounded-lg px-4 py-2 text-sm"
+				title={getGuestResetExplanation(locale)}
+			>
+				{getGuestResetLabel(locale)}
+			</button>
 		</section>
 
 		<aside class="deco-panel mt-6 p-5">

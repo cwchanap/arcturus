@@ -5,7 +5,12 @@ import CasinoLayout from '../../layouts/casino.astro';
 import { createPublicGameSession } from '../../lib/public-game-session';
 import { slotsTranslator, getSlotsSymbolLabel } from '../../lib/i18n/messages/slots';
 import { getGameName } from '../../lib/i18n/messages/games';
-import { formatChips, getBalanceLabel } from '../../lib/i18n/messages/common';
+import {
+	formatChips,
+	getBalanceLabel,
+	getGuestResetExplanation,
+	getGuestResetLabel,
+} from '../../lib/i18n/messages/common';
 import {
 	BET_INCREMENTS,
 	PAYTABLE,
@@ -176,6 +181,15 @@ const clientUserId = gameSession.clientUserId;
 							{t('ready')}
 						</span>
 						<div id="game-status" data-testid="game-status" role="status" class="hidden"></div>
+						<button
+							type="button"
+							id="btn-guest-reset"
+							data-testid="btn-guest-reset"
+							class="hidden btn-gold px-4 py-2 rounded-lg text-sm font-bold"
+							title={getGuestResetExplanation(locale)}
+						>
+							{getGuestResetLabel(locale)}
+						</button>
 					</div>
 					<div class="slots-win-diamond">
 						<div class="slots-win-display">

@@ -651,7 +651,12 @@ export class CrapsGame {
 	}
 
 	public hasInsufficientChips(): boolean {
-		return this.state.chipBalance < this.state.settings.minBet;
+		// A live contract bet is still in play even at a broke balance: the
+		// overlay must not fire while money is on the table (it resolves on the
+		// next roll). Only a low balance with an empty table is a dead end.
+		return (
+			this.state.chipBalance < this.state.settings.minBet && this.state.activeBets.length === 0
+		);
 	}
 
 	// ─── settings ─────────────────────────────────────────────────────────────

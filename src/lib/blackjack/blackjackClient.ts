@@ -1,5 +1,6 @@
 import { BlackjackGame, type BlackjackActionUnavailableReason } from './BlackjackGame';
 import { GameSettingsManager } from './GameSettingsManager';
+import { DEFAULT_MAX_BET, DEFAULT_STARTING_CHIPS } from './constants';
 import {
 	getBlackjackAdvice,
 	getBlackjackStrategyAdvice,
@@ -15,9 +16,11 @@ import { blackjackTranslator } from '../i18n/messages/blackjack';
 import { formatChips } from '../i18n/messages/common';
 import { formatBlackjackHandValue } from './presentation';
 import {
+	canOfferGuestReset,
 	isGuestModeValue,
 	loadGuestBankroll,
 	persistGuestBankroll,
+	resetGuestBankroll,
 	shouldSyncAccountChips,
 } from '../public-game-session';
 import {
@@ -171,15 +174,17 @@ export function initBlackjackClient(): void {
 	let settings = settingsManager.getSettings();
 	let dealerDelay = settingsManager.getDealerDelay();
 
-	// Get initial balance from DOM; fall back to settings.startingChips if missing
+	// Get initial balance from DOM; fall back to the default practice bankroll
+	// when the balance element is missing or unparseable. Saved settings never
+	// set the balance.
 	const balanceEl = document.getElementById('player-balance');
-	const rawBalanceText = balanceEl?.textContent ?? `${settings.startingChips}`;
+	const rawBalanceText = balanceEl?.textContent ?? `${DEFAULT_STARTING_CHIPS}`;
 	const normalizedBalanceText = rawBalanceText.replace(/,/g, '');
 	const balanceMatch = normalizedBalanceText.match(/-?\d+(?:\.\d+)?/);
 	const parsedBalance = balanceMatch ? Number(balanceMatch[0]) : Number.NaN;
 	// Number.isFinite() rejects NaN and +/-Infinity, which is sufficient here (we only want a real
-	// numeric balance; anything else falls back to settings.startingChips).
-	const initialBalance = Number.isFinite(parsedBalance) ? parsedBalance : settings.startingChips;
+	// numeric balance; anything else falls back to the default practice bankroll).
+	const initialBalance = Number.isFinite(parsedBalance) ? parsedBalance : DEFAULT_STARTING_CHIPS;
 
 	const guestBankrollGameKey = 'blackjack';
 	const restoredGuestBalance = isGuestMode
@@ -223,6 +228,7 @@ export function initBlackjackClient(): void {
 	const btnDouble = document.getElementById('btn-double') as HTMLButtonElement;
 	const btnSplit = document.getElementById('btn-split') as HTMLButtonElement;
 	const btnNewRound = document.getElementById('btn-new-round') as HTMLButtonElement;
+	const btnGuestReset = document.getElementById('btn-guest-reset') as HTMLButtonElement | null;
 	const statusEl = document.getElementById('game-status') as HTMLElement;
 	const balanceDisplay = document.getElementById('player-balance') as HTMLElement;
 
@@ -308,9 +314,6 @@ export function initBlackjackClient(): void {
 		'btn-toggle-settings',
 	) as HTMLButtonElement | null;
 	const settingsPanel = document.getElementById('settings-panel') as HTMLElement | null;
-	const startingChipsInput = document.getElementById(
-		'setting-starting-chips',
-	) as HTMLInputElement | null;
 	const minBetInput = document.getElementById('setting-min-bet') as HTMLInputElement | null;
 	const maxBetInput = document.getElementById('setting-max-bet') as HTMLInputElement | null;
 	const dealerSpeedSelect = document.getElementById(
@@ -334,8 +337,7 @@ export function initBlackjackClient(): void {
 	}
 
 	function renderSettingsForm() {
-		if (!startingChipsInput || !minBetInput || !maxBetInput || !dealerSpeedSelect) return;
-		startingChipsInput.value = settings.startingChips.toString();
+		if (!minBetInput || !maxBetInput || !dealerSpeedSelect) return;
 		minBetInput.value = settings.minBet.toString();
 		maxBetInput.value = settings.maxBet.toString();
 		dealerSpeedSelect.value = settings.dealerSpeed;
@@ -348,7 +350,7 @@ export function initBlackjackClient(): void {
 			btnToggleSettings.setAttribute('aria-expanded', String(open));
 			if (open) {
 				settingsPanel.scrollIntoView?.({ block: 'nearest' });
-				startingChipsInput?.focus();
+				minBetInput?.focus();
 			} else if (settingsPanel.contains(document.activeElement)) {
 				btnToggleSettings.focus();
 			}
@@ -362,21 +364,12 @@ export function initBlackjackClient(): void {
 	}
 
 	// Save settings (only if elements exist)
-	if (btnSaveSettings && startingChipsInput && minBetInput && maxBetInput && dealerSpeedSelect) {
+	if (btnSaveSettings && minBetInput && maxBetInput && dealerSpeedSelect) {
 		btnSaveSettings.addEventListener('click', () => {
-			const newStartingChips = parseInt(
-				startingChipsInput.value || `${settings.startingChips}`,
-				10,
-			);
 			const newMinBet = parseInt(minBetInput.value || `${settings.minBet}`, 10);
 			const newMaxBet = parseInt(maxBetInput.value || `${settings.maxBet}`, 10);
 			const newDealerSpeed = (dealerSpeedSelect.value || settings.dealerSpeed) as
 				'slow' | 'normal' | 'fast';
-
-			if (Number.isNaN(newStartingChips) || newStartingChips <= 0) {
-				statusEl.textContent = t('settingsStartingChipsError');
-				return;
-			}
 
 			if (
 				Number.isNaN(newMinBet) ||
@@ -389,32 +382,29 @@ export function initBlackjackClient(): void {
 				return;
 			}
 
+			// A minimum above the default max bet would leave a practice-chip
+			// reset balance (1,000) unable to place even the smallest wager.
+			if (newMinBet > DEFAULT_MAX_BET) {
+				statusEl.textContent = t('settingsMinBetCapError', {
+					max: formatAmount(DEFAULT_MAX_BET),
+				});
+				return;
+			}
+
 			settingsManager.updateSettings({
-				startingChips: newStartingChips,
 				minBet: newMinBet,
 				maxBet: newMaxBet,
 				dealerSpeed: newDealerSpeed,
 			});
 
-			const previousStartingChips = settings.startingChips;
 			settings = settingsManager.getSettings();
 			dealerDelay = settingsManager.getDealerDelay();
 
-			// Update game instance bet limits so new rounds honor configured limits immediately
+			// Update game instance bet limits so new rounds honor configured limits
+			// immediately. Chip balance is never a settings value: authenticated
+			// balances are server-authoritative, and guest balances only change
+			// through play or the explicit practice-chip reset.
 			game.updateBetLimits(settings.minBet, settings.maxBet);
-
-			// Starting chips is a *settings* value. For authenticated users, chip balance is
-			// server-authoritative (to avoid rate-limit / optimistic-lock flakiness), so we do not
-			// attempt to sync or overwrite the user's real balance here.
-			// For guest sessions, apply it immediately to the in-memory game balance.
-			if (isGuestMode && newStartingChips !== previousStartingChips) {
-				const balanceUpdated = game.setBalance(newStartingChips);
-				if (balanceUpdated) {
-					serverSyncedBalance = newStartingChips;
-					persistGuestBankroll(guestBankrollGameKey, userId, newStartingChips);
-					renderGame();
-				}
-			}
 
 			applyBetConstraints();
 			renderSettingsForm();
@@ -605,11 +595,13 @@ export function initBlackjackClient(): void {
 		}
 	});
 
-	// New round button
-	btnNewRound.addEventListener('click', () => {
+	// New round button. The cleanup is shared with the guest practice-chip
+	// reset, which must return to the betting phase before setBalance() can
+	// adopt the restored bankroll.
+	function runNewRoundCleanup(): boolean {
 		if (!canStartBlackjackRound({ isGuestMode, gate: settlementGate })) {
 			showSettlementRecovery(t('settlementPending'));
-			return;
+			return false;
 		}
 
 		game.startNewRound();
@@ -629,6 +621,41 @@ export function initBlackjackClient(): void {
 		clearCardsContainer('player-cards', 2);
 		clearCardsContainer('dealer-cards', 2);
 
+		statusEl.textContent = t('placeBet');
+		return true;
+	}
+
+	btnNewRound.addEventListener('click', () => {
+		runNewRoundCleanup();
+	});
+
+	// Guest practice-chip reset: local-only restore of the anonymous bankroll
+	// to the default practice balance. Only the betting phase can adopt a new
+	// balance ('complete' is still unsettled before handleRoundComplete), so a
+	// completed round first reuses the New Round cleanup above.
+	function refreshGuestResetVisibility(): void {
+		if (!btnGuestReset) return;
+		btnGuestReset.hidden = !isGuestMode || !canOfferGuestReset(true, game.getBalance());
+	}
+
+	btnGuestReset?.addEventListener('click', () => {
+		if (!isGuestMode || !canOfferGuestReset(true, game.getBalance())) return;
+		const state = game.getState();
+		// settleRound() returns the domain to 'betting' while the completed hand
+		// is still on screen, so the settled-round state is detected through the
+		// New Round button; its cleanup restores the betting UI first. A mid-round
+		// phase (or a 'complete' still pending its settlement timer) refuses.
+		if (!btnNewRound.classList.contains('hidden')) {
+			if (!runNewRoundCleanup()) return;
+		} else if (state.phase !== 'betting') {
+			return;
+		}
+		const restored = resetGuestBankroll(guestBankrollGameKey, userId);
+		if (!game.setBalance(restored)) return;
+		serverSyncedBalance = restored;
+		applyBetConstraints();
+		renderGame();
+		refreshGuestResetVisibility();
 		statusEl.textContent = t('placeBet');
 	});
 
@@ -905,6 +932,9 @@ export function initBlackjackClient(): void {
 		} else {
 			btnSplit.title = unavailableLabel(actionInfo.split.reason, actionInfo.split.needed);
 		}
+
+		// Practice-chip reset tracks the live balance on every render.
+		refreshGuestResetVisibility();
 	}
 
 	// Handle round completion

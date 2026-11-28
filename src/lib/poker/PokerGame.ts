@@ -84,10 +84,11 @@ import { getDocumentLocale, type Locale } from '../i18n/locale';
 import { formatChips } from '../i18n/messages/common';
 import { getPokerHandName, pokerTranslator } from '../i18n/messages/poker';
 import {
-	DEFAULT_GUEST_GAME_BALANCE,
+	canOfferGuestReset,
 	isGuestModeValue,
 	loadGuestBankroll,
 	persistGuestBankroll,
+	resetGuestBankroll,
 } from '../public-game-session';
 import {
 	createSettlementGate,
@@ -1605,6 +1606,11 @@ export class PokerGame {
 		const active = this.bettingRound !== null;
 		const canAct = this.humanCanAct();
 		this.syncHumanTurn(canAct);
+		// The practice-chip reset lives in the idle/action refresh (not only the
+		// dealNewHand zero branch) so a restored short stack sees it on load and
+		// between hands.
+		const rebuyButton = document.getElementById('btn-rebuy') as HTMLButtonElement | null;
+		if (rebuyButton) rebuyButton.hidden = !this.canResetGuestChips();
 		const { call, canRaise } = this.getRaiseBounds();
 		const enabled = {
 			fold: canAct,
@@ -1874,26 +1880,44 @@ export class PokerGame {
 	}
 
 	/**
-	 * Reset a busted guest's bankroll to the default guest balance and deal a
-	 * fresh hand. Authenticated players cannot rebuy client-side — their chip
-	 * balance lives on the server and must be topped up through missions or
-	 * other server-side flows.
+	 * The single predicate for the guest practice-chip reset: it drives both
+	 * button visibility and the click path, so a stale click can never act.
+	 * Guest cash games only, strictly between hands, below the default
+	 * practice bankroll. Sit & Go and account balances are excluded.
 	 */
-	private async rebuyBustedGuest(): Promise<void> {
-		if (!this.isGuestMode || this.mode !== 'cash') return;
+	private canResetGuestChips(): boolean {
+		return (
+			this.isGuestMode &&
+			this.mode === 'cash' &&
+			!this.handInProgress &&
+			this.bettingRound === null &&
+			canOfferGuestReset(this.isGuestMode, this.players[0].chips)
+		);
+	}
 
-		this.serverSyncedBalance = DEFAULT_GUEST_GAME_BALANCE;
-		persistGuestBankroll(
+	/**
+	 * Reset a short-stacked guest's practice bankroll to the default guest
+	 * balance and park on the idle state. Authenticated players cannot reset
+	 * client-side — their chip balance lives on the server and must be topped
+	 * up through missions or other server-side flows. No hand is dealt
+	 * automatically; the player deals when ready.
+	 */
+	private rebuyBustedGuest(): void {
+		if (!this.canResetGuestChips()) return;
+		this.cancelPendingAutoDeal();
+		this.cancelPendingTurnTransitions();
+		this.serverSyncedBalance = resetGuestBankroll(
 			PokerGame.GUEST_BANKROLL_GAME_KEY,
 			this.clientUserId,
-			DEFAULT_GUEST_GAME_BALANCE,
 		);
 
-		// Reflect the restored balance in the DOM before dealing.
-		this.players[0] = { ...this.players[0], chips: DEFAULT_GUEST_GAME_BALANCE };
+		// Reflect the restored balance, clear the stale busted status and
+		// refresh the idle controls (deal countdown, wager bounds, reset
+		// visibility) through the shared action refresh.
+		this.players[0] = { ...this.players[0], chips: this.serverSyncedBalance };
 		this.ui.updateUI(this.pot, this.players[0]);
-		this.hideRebuyButton();
-		await this.dealNewHand();
+		this.updateGameStatus(this.t('startHint', { deal: this.t('dealNewHand') }));
+		this.updateActionButtons();
 	}
 
 	/**

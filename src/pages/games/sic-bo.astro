@@ -9,7 +9,12 @@ import CasinoLayout from '../../layouts/casino.astro';
 import { createPublicGameSession } from '../../lib/public-game-session';
 import { sicBoTranslator, type SIC_BO_MESSAGES } from '../../lib/i18n/messages/sic-bo';
 import { getGameName } from '../../lib/i18n/messages/games';
-import { formatChips, getBalanceLabel } from '../../lib/i18n/messages/common';
+import {
+	formatChips,
+	getBalanceLabel,
+	getGuestResetExplanation,
+	getGuestResetLabel,
+} from '../../lib/i18n/messages/common';
 import type { MessageKey } from '../../lib/i18n/translate';
 import { SIC_BO_CHIP_DENOMINATIONS, TOTAL_ODDS } from '../../lib/sic-bo';
 import type { SicBoBetKey } from '../../lib/sic-bo';
@@ -211,6 +216,15 @@ const paytableTotalRows: Array<{ label: string; odds: string }> = [4, 5, 6, 7, 8
 					{t('chooseDenomination')}
 				</div>
 				<div id="sic-bo-recovery-host" class="tc-controls"></div>
+				<button
+					type="button"
+					id="btn-guest-reset"
+					data-testid="btn-guest-reset"
+					class="hidden tc-button"
+					title={getGuestResetExplanation(locale)}
+				>
+					{getGuestResetLabel(locale)}
+				</button>
 			</section>
 		</div>
 		<CabinetDrawer id="sic-bo-paytable" title={t('paytableA')} closeLabel={cabinet('close')}>

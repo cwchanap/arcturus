@@ -8,6 +8,7 @@ import {
 	type THREE_CARD_SHOWDOWN_MESSAGES,
 } from '../i18n/messages/three-card-showdown';
 import { formatChips } from '../i18n/messages/common';
+import { canOfferGuestReset } from '../public-game-session';
 import type { MessageKey } from '../i18n/translate';
 import { ThreeCardShowdownGame, MAX_ANTE, MIN_ANTE } from './game';
 import { celebrateWin } from '../celebration/index';
@@ -93,6 +94,7 @@ export function initThreeCardShowdownClient(): void {
 	const newRoundBtn = document.getElementById(
 		'three-card-showdown-new-round',
 	) as HTMLButtonElement | null;
+	const guestResetBtn = document.getElementById('btn-guest-reset') as HTMLButtonElement | null;
 	const recoveryHost = document.getElementById('three-card-showdown-recovery-host');
 	const anteButtons = [...document.querySelectorAll<HTMLButtonElement>('[data-ante]')];
 	const dealerSlots = [0, 1, 2].map((i) =>
@@ -161,6 +163,19 @@ export function initThreeCardShowdownClient(): void {
 				statusEl.textContent = t('roundComplete');
 			}
 		}
+
+		updateGuestResetVisibility(state);
+	}
+
+	// Guest practice-chip reset offer: guests below the default practice
+	// bankroll outside an active decision. A completed round resets through
+	// its round path before the balance is adopted.
+	function updateGuestResetVisibility(state: ReturnType<ThreeCardShowdownGame['getState']>): void {
+		if (!guestResetBtn) return;
+		guestResetBtn.hidden =
+			!settlement.isGuestMode ||
+			state.phase === 'decision' ||
+			!canOfferGuestReset(true, state.balance);
 	}
 
 	const settlement = createPublicGameSettlementController({
@@ -236,6 +251,17 @@ export function initThreeCardShowdownClient(): void {
 		game.resetRound();
 		anteMessage = null;
 		render();
+	});
+
+	guestResetBtn?.addEventListener('click', () => {
+		if (!settlement.isGuestMode) return;
+		const state = game.getState();
+		if (state.phase === 'decision' || !canOfferGuestReset(true, state.balance)) return;
+		if (state.phase === 'complete') {
+			game.resetRound();
+			anteMessage = null;
+		}
+		if (settlement.resetGuestBalance(state.balance)) render();
 	});
 
 	render();

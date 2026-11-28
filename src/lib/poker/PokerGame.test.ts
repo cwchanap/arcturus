@@ -884,7 +884,7 @@ describe('PokerGame bankroll and auto-deal guards', () => {
 		expect(game.humanChipsBefore).toBe(0);
 	});
 
-	test('guest rebuy resets bankroll to default and deals a new hand', async () => {
+	test('guest rebuy resets the bankroll without dealing and refreshes idle controls', async () => {
 		const elements = mockPokerGameDOM();
 		elements['poker-root'] = {
 			addEventListener: () => {},
@@ -928,12 +928,15 @@ describe('PokerGame bankroll and auto-deal guards', () => {
 			players: Player[];
 			serverSyncedBalance: number;
 			humanChipsBefore: number;
+			handInProgress: boolean;
 			isGuestMode: boolean;
 			processAITurn: () => Promise<void>;
 			dealNewHand: () => Promise<void>;
-			rebuyBustedGuest: () => Promise<void>;
+			rebuyBustedGuest: () => void;
 		};
 
+		const dealSpy = mock(() => {});
+		game.dealNewHand = dealSpy as unknown as () => Promise<void>;
 		game.processAITurn = async () => {};
 		game.serverSyncedBalance = 0;
 		game.players[0] = { ...game.players[0], chips: 0 };
@@ -942,16 +945,238 @@ describe('PokerGame bankroll and auto-deal guards', () => {
 		await game.dealNewHand();
 		expect(game.players[0].chips).toBe(0);
 		expect(elements['btn-rebuy']?.hidden).toBe(false);
+		const dealsBeforeReset = dealSpy.mock.calls.length;
 
-		// Rebuy restores the default guest balance and deals. Blinds are
-		// posted during the deal, so chips will be slightly below the reset
-		// amount — the key assertions are the bankroll reset and that the
-		// player is no longer busted.
-		await game.rebuyBustedGuest();
+		// Rebuy restores the default guest balance but no longer deals: the
+		// game parks on the idle state and the player deals when ready.
+		game.rebuyBustedGuest();
 		expect(game.serverSyncedBalance).toBe(DEFAULT_GUEST_GAME_BALANCE);
-		expect(game.players[0].chips).toBeGreaterThan(0);
+		expect(game.players[0].chips).toBe(DEFAULT_GUEST_GAME_BALANCE);
 		expect(storage['poker-bankroll:guest-bust']).toBe(String(DEFAULT_GUEST_GAME_BALANCE));
 		expect(elements['btn-rebuy']?.hidden).toBe(true);
+		// No auto-deal: no new hand started and no deal was scheduled.
+		expect(game.handInProgress).toBe(false);
+		expect(dealSpy.mock.calls.length).toBe(dealsBeforeReset);
+		// Idle controls refreshed: the deal button is back and the stale
+		// busted status is replaced by the ready hint.
+		expect(elements['btn-deal']?.hidden).toBe(false);
+		expect(String(elements['game-status']?.textContent)).toContain('DEAL NEW HAND');
+	});
+
+	test('a restored short guest stack sees the reset button between hands', () => {
+		const elements = mockPokerGameDOM();
+		elements['poker-root'] = {
+			addEventListener: () => {},
+			dataset: { guestMode: 'true' },
+			innerHTML: '',
+			textContent: '',
+			classList: { add: () => {}, remove: () => {}, toggle: () => {} },
+			value: '0',
+		};
+		elements['player-balance'] = {
+			addEventListener: () => {},
+			dataset: {
+				balance: '500',
+				balanceAvailable: 'true',
+				guestMode: 'true',
+				userId: 'guest-short',
+			},
+			innerHTML: '',
+			textContent: '$500',
+			classList: { add: () => {}, remove: () => {}, toggle: () => {} },
+			value: '0',
+		};
+
+		const storage: Record<string, string> = {};
+		(globalThis as typeof globalThis & { localStorage: Storage }).localStorage = {
+			getItem: (key: string) => (key in storage ? storage[key] : null),
+			setItem: (key: string, value: string) => {
+				storage[key] = value;
+			},
+			removeItem: (key: string) => {
+				delete storage[key];
+			},
+			clear: () => {
+				for (const k of Object.keys(storage)) delete storage[k];
+			},
+			key: () => null,
+			length: 0,
+		};
+
+		const game = new PokerGame() as unknown as {
+			players: Player[];
+			updateActionButtons: () => void;
+			rebuyBustedGuest: () => void;
+			serverSyncedBalance: number;
+		};
+
+		// A restored 500-chip bankroll (no hand dealt yet) offers the reset.
+		game.players[0] = { ...game.players[0], chips: 500 };
+		game.updateActionButtons();
+		expect(elements['btn-rebuy']?.hidden).toBe(false);
+
+		game.rebuyBustedGuest();
+		expect(game.players[0].chips).toBe(DEFAULT_GUEST_GAME_BALANCE);
+		expect(game.serverSyncedBalance).toBe(DEFAULT_GUEST_GAME_BALANCE);
+		expect(storage['poker-bankroll:guest-short']).toBe(String(DEFAULT_GUEST_GAME_BALANCE));
+		// After the reset the offer is gone.
+		expect(elements['btn-rebuy']?.hidden).toBe(true);
+	});
+
+	test('reset is refused during an active hand and with a full stack', () => {
+		const elements = mockPokerGameDOM();
+		elements['poker-root'] = {
+			addEventListener: () => {},
+			dataset: { guestMode: 'true' },
+			innerHTML: '',
+			textContent: '',
+			classList: { add: () => {}, remove: () => {}, toggle: () => {} },
+			value: '0',
+		};
+		elements['player-balance'] = {
+			addEventListener: () => {},
+			dataset: {
+				balance: '500',
+				balanceAvailable: 'true',
+				guestMode: 'true',
+				userId: 'guest-guard',
+			},
+			innerHTML: '',
+			textContent: '$500',
+			classList: { add: () => {}, remove: () => {}, toggle: () => {} },
+			value: '0',
+		};
+
+		const storage: Record<string, string> = { 'poker-bankroll:guest-guard': '500' };
+		(globalThis as typeof globalThis & { localStorage: Storage }).localStorage = {
+			getItem: (key: string) => (key in storage ? storage[key] : null),
+			setItem: (key: string, value: string) => {
+				storage[key] = value;
+			},
+			removeItem: (key: string) => {
+				delete storage[key];
+			},
+			clear: () => {
+				for (const k of Object.keys(storage)) delete storage[k];
+			},
+			key: () => null,
+			length: 0,
+		};
+
+		const game = new PokerGame() as unknown as {
+			players: Player[];
+			handInProgress: boolean;
+			bettingRound: string | null;
+			updateActionButtons: () => void;
+			rebuyBustedGuest: () => void;
+		};
+
+		// Mid-hand: no reset offer, and a stale click is refused.
+		game.players[0] = { ...game.players[0], chips: 450 };
+		game.handInProgress = true;
+		game.bettingRound = 'flop';
+		game.updateActionButtons();
+		expect(elements['btn-rebuy']?.hidden).toBe(true);
+		game.rebuyBustedGuest();
+		expect(storage['poker-bankroll:guest-guard']).toBe('500');
+		expect(game.players[0].chips).toBe(450);
+
+		// Between hands with a full stack: no offer, stale click refused.
+		game.handInProgress = false;
+		game.bettingRound = null;
+		game.players[0] = { ...game.players[0], chips: DEFAULT_GUEST_GAME_BALANCE };
+		game.updateActionButtons();
+		expect(elements['btn-rebuy']?.hidden).toBe(true);
+		game.rebuyBustedGuest();
+		expect(game.players[0].chips).toBe(DEFAULT_GUEST_GAME_BALANCE);
+		expect(storage['poker-bankroll:guest-guard']).toBe('500');
+	});
+
+	test('reset is hidden and refused for Sit & Go and authenticated cash games', () => {
+		const elements = mockPokerGameDOM();
+		elements['poker-root'] = {
+			addEventListener: () => {},
+			dataset: { guestMode: 'true', pokerMode: 'sng' },
+			innerHTML: '',
+			textContent: '',
+			classList: { add: () => {}, remove: () => {}, toggle: () => {} },
+			value: '0',
+		};
+		elements['player-balance'] = {
+			addEventListener: () => {},
+			dataset: {
+				balance: '100',
+				balanceAvailable: 'true',
+				guestMode: 'true',
+				userId: 'guest-sng',
+			},
+			innerHTML: '',
+			textContent: '$100',
+			classList: { add: () => {}, remove: () => {}, toggle: () => {} },
+			value: '0',
+		};
+
+		const storage: Record<string, string> = {};
+		(globalThis as typeof globalThis & { localStorage: Storage }).localStorage = {
+			getItem: (key: string) => (key in storage ? storage[key] : null),
+			setItem: (key: string, value: string) => {
+				storage[key] = value;
+			},
+			removeItem: (key: string) => {
+				delete storage[key];
+			},
+			clear: () => {
+				for (const k of Object.keys(storage)) delete storage[k];
+			},
+			key: () => null,
+			length: 0,
+		};
+
+		const sngGame = new PokerGame() as unknown as {
+			players: Player[];
+			mode: 'cash' | 'sng';
+			updateActionButtons: () => void;
+			rebuyBustedGuest: () => void;
+		};
+		sngGame.players[0] = { ...sngGame.players[0], chips: 100 };
+		sngGame.updateActionButtons();
+		expect(elements['btn-rebuy']?.hidden).toBe(true);
+		sngGame.rebuyBustedGuest();
+		expect(sngGame.players[0].chips).toBe(100);
+
+		// Authenticated cash game: the server owns the balance, so no client reset.
+		elements['poker-root'] = {
+			addEventListener: () => {},
+			dataset: { guestMode: 'false' },
+			innerHTML: '',
+			textContent: '',
+			classList: { add: () => {}, remove: () => {}, toggle: () => {} },
+			value: '0',
+		};
+		elements['player-balance'] = {
+			addEventListener: () => {},
+			dataset: {
+				balance: '100',
+				balanceAvailable: 'true',
+				guestMode: 'false',
+				userId: 'u_auth',
+			},
+			innerHTML: '',
+			textContent: '$100',
+			classList: { add: () => {}, remove: () => {}, toggle: () => {} },
+			value: '0',
+		};
+		const authGame = new PokerGame() as unknown as {
+			players: Player[];
+			updateActionButtons: () => void;
+			rebuyBustedGuest: () => void;
+		};
+		authGame.players[0] = { ...authGame.players[0], chips: 100 };
+		authGame.updateActionButtons();
+		expect(elements['btn-rebuy']?.hidden).toBe(true);
+		authGame.rebuyBustedGuest();
+		expect(authGame.players[0].chips).toBe(100);
+		expect(storage['poker-bankroll:u_auth']).toBeUndefined();
 	});
 
 	test('guest settlement keeps serverSyncedBalance in step with the persisted bankroll', () => {

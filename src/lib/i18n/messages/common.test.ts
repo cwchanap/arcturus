@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { formatChips } from './common';
+import { formatChips, getGuestResetExplanation, getGuestResetLabel } from './common';
 import { SUPPORTED_LOCALES } from '../locale';
 
 describe('formatChips', () => {
@@ -31,5 +31,26 @@ describe('formatChips', () => {
 				expect(formatChips(value, locale).length).toBeGreaterThan(0);
 			}
 		}
+	});
+});
+
+describe('guest reset copy', () => {
+	test('label is non-empty in every supported locale', () => {
+		for (const locale of SUPPORTED_LOCALES) {
+			expect(getGuestResetLabel(locale).length).toBeGreaterThan(0);
+		}
+	});
+
+	test('explanation interpolates the localized restored amount', () => {
+		expect(getGuestResetExplanation('en')).toBe(
+			'Restore your practice balance to 1,000 chips. Practice chips live in this browser and never affect your account.',
+		);
+		expect(getGuestResetExplanation('zh-Hant')).toContain('1,000 籌碼');
+		expect(getGuestResetExplanation('zh-Hans')).toContain('1,000 筹码');
+		expect(getGuestResetExplanation('ja')).toContain('1,000 チップ');
+	});
+
+	test('explanation accepts a custom restored amount', () => {
+		expect(getGuestResetExplanation('en', 500)).toContain('500 chips');
 	});
 });

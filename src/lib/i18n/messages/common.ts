@@ -5,6 +5,7 @@
  */
 
 import { formatWholeNumber } from '../../formatting';
+import { DEFAULT_GUEST_GAME_BALANCE } from '../../public-game-session';
 import type { Locale } from '../locale';
 import { createTranslator, defineMessages } from '../translate';
 
@@ -41,6 +42,45 @@ const BALANCE_LABELS = defineMessages({
  */
 export function getBalanceLabel(locale: Locale, isGuest: boolean): string {
 	return createTranslator(BALANCE_LABELS, locale)(isGuest ? 'guest' : 'user');
+}
+
+const GUEST_RESET_MESSAGES = defineMessages({
+	en: {
+		label: 'Reset practice chips',
+		explanation:
+			'Restore your practice balance to {amount}. Practice chips live in this browser and never affect your account.',
+	},
+	'zh-Hant': {
+		label: '重設練習籌碼',
+		explanation: '將練習餘額恢復為 {amount}。練習籌碼僅存於此瀏覽器，絕不影響你的帳戶。',
+	},
+	'zh-Hans': {
+		label: '重置练习筹码',
+		explanation: '将练习余额恢复为 {amount}。练习筹码仅保存在此浏览器，绝不影响你的账户。',
+	},
+	ja: {
+		label: '練習チップをリセット',
+		explanation:
+			'練習残高を {amount} に戻します。練習チップはこのブラウザ内にのみ保存され、アカウントには一切影響しません。',
+	},
+});
+
+/** Localized "Reset practice chips" button label shared by every casual game. */
+export function getGuestResetLabel(locale: Locale): string {
+	return createTranslator(GUEST_RESET_MESSAGES, locale)('label');
+}
+
+/**
+ * Localized explanation for the practice-chip reset, interpolating the
+ * restored amount as a localized chip phrase.
+ */
+export function getGuestResetExplanation(
+	locale: Locale,
+	amount: number = DEFAULT_GUEST_GAME_BALANCE,
+): string {
+	return createTranslator(GUEST_RESET_MESSAGES, locale)('explanation', {
+		amount: formatChips(amount, locale),
+	});
 }
 
 /** Copy for the global shell: header, footer, and user navigation. */

@@ -27,6 +27,11 @@ type PublicGame = {
 	aiStatusSelector?: string;
 	shouldAvoidProviderRequests: boolean;
 	guestAiEnabled: boolean;
+	// Guest practice-chip reset journey: the anonymous bankroll key to seed,
+	// the below-default seed balance, and the game's own reset control.
+	bankrollKey: string;
+	seedBalance: number;
+	resetSelector: string;
 };
 
 test.describe('public single-player games', () => {
@@ -43,6 +48,9 @@ test.describe('public single-player games', () => {
 			aiStatusSelector: '#ai-rival-status',
 			shouldAvoidProviderRequests: true,
 			guestAiEnabled: false,
+			bankrollKey: 'poker-bankroll:anonymous',
+			seedBalance: 25,
+			resetSelector: '#btn-rebuy',
 		},
 		{
 			path: '/games/blackjack',
@@ -54,6 +62,33 @@ test.describe('public single-player games', () => {
 			aiStatusSelector: '#ai-rival-status',
 			shouldAvoidProviderRequests: true,
 			guestAiEnabled: true,
+			bankrollKey: 'blackjack-bankroll:anonymous',
+			seedBalance: 0,
+			resetSelector: '#btn-guest-reset',
+		},
+		{
+			path: '/games/slots',
+			rootSelector: '#slots-root',
+			balanceSelector: '#chip-balance',
+			heading: 'Slots',
+			metadataTarget: 'root',
+			shouldAvoidProviderRequests: false,
+			guestAiEnabled: false,
+			bankrollKey: 'slots-bankroll:anonymous',
+			seedBalance: 5,
+			resetSelector: '#btn-guest-reset',
+		},
+		{
+			path: '/games/keno',
+			rootSelector: '#keno-root',
+			balanceSelector: '#chip-balance',
+			heading: 'Keno',
+			metadataTarget: 'root',
+			shouldAvoidProviderRequests: false,
+			guestAiEnabled: false,
+			bankrollKey: 'keno-bankroll:anonymous',
+			seedBalance: 25,
+			resetSelector: '#btn-guest-reset',
 		},
 		{
 			path: '/games/baccarat',
@@ -63,6 +98,9 @@ test.describe('public single-player games', () => {
 			metadataTarget: 'root',
 			shouldAvoidProviderRequests: false,
 			guestAiEnabled: false,
+			bankrollKey: 'baccarat-bankroll:anonymous',
+			seedBalance: 25,
+			resetSelector: '#btn-guest-reset',
 		},
 		{
 			path: '/games/craps',
@@ -73,6 +111,69 @@ test.describe('public single-player games', () => {
 			accountOnlyButtonSelector: '#llm-advice-btn',
 			shouldAvoidProviderRequests: false,
 			guestAiEnabled: false,
+			bankrollKey: 'craps-bankroll:anonymous',
+			seedBalance: 25,
+			resetSelector: '#btn-guest-reset',
+		},
+		{
+			path: '/games/roulette',
+			rootSelector: '#roulette-root',
+			balanceSelector: '#chip-balance',
+			heading: 'Roulette',
+			metadataTarget: 'root',
+			shouldAvoidProviderRequests: false,
+			guestAiEnabled: false,
+			bankrollKey: 'roulette-bankroll:anonymous',
+			seedBalance: 25,
+			resetSelector: '#btn-guest-reset',
+		},
+		{
+			path: '/games/video-poker',
+			rootSelector: '#video-poker-root',
+			balanceSelector: '#chip-balance',
+			heading: 'Video Poker',
+			metadataTarget: 'root',
+			shouldAvoidProviderRequests: false,
+			guestAiEnabled: false,
+			bankrollKey: 'video-poker-bankroll:anonymous',
+			seedBalance: 25,
+			resetSelector: '#btn-guest-reset',
+		},
+		{
+			path: '/games/sic-bo',
+			rootSelector: '#sic-bo-root',
+			balanceSelector: '#chip-balance',
+			heading: 'Sic Bo',
+			metadataTarget: 'root',
+			shouldAvoidProviderRequests: false,
+			guestAiEnabled: false,
+			bankrollKey: 'sic-bo-bankroll:anonymous',
+			seedBalance: 25,
+			resetSelector: '#btn-guest-reset',
+		},
+		{
+			path: '/games/three-card-showdown',
+			rootSelector: '#three-card-showdown-root',
+			balanceSelector: '#chip-balance',
+			heading: 'Three-Card Showdown',
+			metadataTarget: 'root',
+			shouldAvoidProviderRequests: false,
+			guestAiEnabled: false,
+			bankrollKey: 'three-card-showdown-bankroll:anonymous',
+			seedBalance: 25,
+			resetSelector: '#btn-guest-reset',
+		},
+		{
+			path: '/games/pai-gow-poker',
+			rootSelector: '#pai-gow-root',
+			balanceSelector: '#chip-balance',
+			heading: 'Pai Gow Poker',
+			metadataTarget: 'root',
+			shouldAvoidProviderRequests: false,
+			guestAiEnabled: false,
+			bankrollKey: 'pai-gow-poker-bankroll:anonymous',
+			seedBalance: 25,
+			resetSelector: '#btn-guest-reset',
 		},
 	];
 
@@ -129,7 +230,244 @@ test.describe('public single-player games', () => {
 				expect(providerRequests).toEqual([]);
 			}
 		});
+
+		test(`${game.path} guest reset restores practice chips locally and survives a reload`, async ({
+			page,
+		}) => {
+			const walletRequests: string[] = [];
+			page.on('request', (request) => {
+				const url = request.url();
+				if (url.includes('/api/wallet/') || url.includes('/api/games/')) {
+					walletRequests.push(url);
+				}
+			});
+
+			const unrelatedKey =
+				game.bankrollKey === 'slots-bankroll:anonymous'
+					? 'roulette-bankroll:anonymous'
+					: 'slots-bankroll:anonymous';
+
+			// Seed the low bankroll (and an unrelated game's key) before any
+			// navigation so restoration reads the seeded value.
+			await page.addInitScript(
+				({ key, unrelated, seed }) => {
+					localStorage.setItem(key, seed);
+					localStorage.setItem(unrelated, '4321');
+				},
+				{ key: game.bankrollKey, unrelated: unrelatedKey, seed: String(game.seedBalance) },
+			);
+
+			await page.goto(game.path, { waitUntil: 'domcontentloaded' });
+			await expect(page.locator(game.rootSelector)).toHaveAttribute('data-guest-mode', 'true');
+			const balance = page.locator(game.balanceSelector);
+			await expect(balance).toContainText(`${game.seedBalance.toLocaleString('en-US')} chip`);
+
+			// Reset through the game's own control.
+			await page.locator(game.resetSelector).click();
+			await expect(balance).toContainText('1,000 chip');
+			await expect(page.locator(game.resetSelector)).toBeHidden();
+
+			// Local-only: no account mutation request fired, and the unrelated
+			// game's bankroll key is untouched.
+			await page.waitForLoadState('networkidle');
+			expect(walletRequests).toEqual([]);
+			expect(await page.evaluate((key) => localStorage.getItem(key), unrelatedKey)).toBe('4321');
+
+			// The restored bankroll survives a reload.
+			await page.reload({ waitUntil: 'domcontentloaded' });
+			await expect(page.locator(game.balanceSelector)).toContainText('1,000 chip');
+		});
 	}
+
+	test('guest poker plays a hand after a practice-chip reset', async ({ page }) => {
+		const walletRequests: string[] = [];
+		page.on('request', (request) => {
+			const url = request.url();
+			if (url.includes('/api/wallet/') || url.includes('/api/games/')) {
+				walletRequests.push(url);
+			}
+		});
+		await page.addInitScript(() => {
+			localStorage.setItem('poker-bankroll:anonymous', '25');
+		});
+
+		await page.goto('/games/poker', { waitUntil: 'domcontentloaded' });
+		await page.locator('#btn-rebuy').click();
+		await expect(page.locator('#player-balance')).toContainText('1,000 chip');
+
+		// The restored stack deals immediately: the hand starts and fold is live.
+		await page.locator('#btn-deal').click();
+		await expect(page.locator('#btn-fold')).toBeVisible();
+		await page.waitForLoadState('networkidle');
+		expect(walletRequests).toEqual([]);
+	});
+
+	test('guest blackjack plays a hand after a practice-chip reset', async ({ page }) => {
+		const walletRequests: string[] = [];
+		page.on('request', (request) => {
+			const url = request.url();
+			if (url.includes('/api/wallet/') || url.includes('/api/games/')) {
+				walletRequests.push(url);
+			}
+		});
+		await page.addInitScript(() => {
+			localStorage.setItem('blackjack-bankroll:anonymous', '0');
+		});
+
+		await page.goto('/games/blackjack', { waitUntil: 'domcontentloaded' });
+		await page.locator('#btn-guest-reset').click();
+		await expect(page.locator('#player-balance')).toContainText('1,000 chip');
+
+		await page.locator('#bet-amount').fill('10');
+		await page.getByRole('button', { name: 'Deal' }).click();
+		await expect(page.locator('#game-controls')).toBeVisible();
+		await page.waitForLoadState('networkidle');
+		expect(walletRequests).toEqual([]);
+	});
+
+	test('guest craps rolls a round after a practice-chip reset', async ({ page }) => {
+		const walletRequests: string[] = [];
+		page.on('request', (request) => {
+			const url = request.url();
+			if (url.includes('/api/wallet/') || url.includes('/api/games/')) {
+				walletRequests.push(url);
+			}
+		});
+		await page.addInitScript(() => {
+			localStorage.setItem('craps-bankroll:anonymous', '25');
+		});
+
+		await page.goto('/games/craps', { waitUntil: 'domcontentloaded' });
+		await page.locator('#btn-guest-reset').click();
+		await expect(page.locator('#chip-balance')).toContainText('1,000 chip');
+
+		// Place a pass-line bet and roll one legal round.
+		await page.locator('[data-bet-type="passLine"]').click();
+		await page.locator('#roll-button').click();
+		await expect(page.locator('#roll-total')).toHaveText(/\d+/);
+		await page.waitForLoadState('networkidle');
+		expect(walletRequests).toEqual([]);
+	});
+
+	test('guest roulette spins a round after a practice-chip reset', async ({ page }) => {
+		const walletRequests: string[] = [];
+		page.on('request', (request) => {
+			const url = request.url();
+			if (url.includes('/api/wallet/') || url.includes('/api/games/')) {
+				walletRequests.push(url);
+			}
+		});
+		await page.addInitScript(() => {
+			localStorage.setItem('roulette-bankroll:anonymous', '25');
+		});
+
+		await page.goto('/games/roulette', { waitUntil: 'domcontentloaded' });
+		await page.locator('#btn-guest-reset').click();
+		await expect(page.locator('#chip-balance')).toContainText('1,000 chip');
+
+		// Bet red and spin; the reveal appears after the wheel animation.
+		await page.locator('[data-bet-type="red"]').click();
+		await page.locator('#spin-button').click();
+		await expect(page.locator('#wheel-result')).toContainText(/\d+/, { timeout: 15000 });
+		await page.waitForLoadState('networkidle');
+		expect(walletRequests).toEqual([]);
+	});
+
+	test('guest video poker completes a hand after a practice-chip reset', async ({ page }) => {
+		const walletRequests: string[] = [];
+		page.on('request', (request) => {
+			const url = request.url();
+			if (url.includes('/api/wallet/') || url.includes('/api/games/')) {
+				walletRequests.push(url);
+			}
+		});
+		await page.addInitScript(() => {
+			localStorage.setItem('video-poker-bankroll:anonymous', '25');
+		});
+
+		await page.goto('/games/video-poker', { waitUntil: 'domcontentloaded' });
+		await page.locator('#btn-guest-reset').click();
+		await expect(page.locator('#chip-balance')).toContainText('1,000 chip');
+
+		// One legal controller-game round: deal, draw, round complete.
+		const action = page.locator('#video-poker-action');
+		await action.click();
+		await expect(action).toHaveText(/Draw/i);
+		await action.click();
+		await expect(action).toHaveText(/New Round/i);
+		await page.waitForLoadState('networkidle');
+		expect(walletRequests).toEqual([]);
+	});
+
+	test('guest craps with a zero balance and a live contract bet resolves without the overlay, then resets', async ({
+		page,
+	}) => {
+		const walletRequests: string[] = [];
+		page.on('request', (request) => {
+			const url = request.url();
+			if (url.includes('/api/wallet/') || url.includes('/api/games/')) {
+				walletRequests.push(url);
+			}
+		});
+
+		await page.addInitScript(() => {
+			// Point 6 with a live pass-line contract and a broke balance: the
+			// table is not a dead end, so the insufficient overlay must stay
+			// hidden until the contract resolves.
+			localStorage.setItem(
+				'craps-session:anonymous',
+				JSON.stringify({
+					gameState: {
+						phase: 'point',
+						point: 6,
+						lastRoll: null,
+						rollHistory: [],
+						activeBets: [{ id: 'live-pass', type: 'passLine', amount: 5, point: 6 }],
+						chipBalance: 0,
+						rollCount: 1,
+						settings: {
+							minBet: 5,
+							maxBet: 500,
+							maxOddsMultiplier: 2,
+							animationSpeed: 'normal',
+							llmEnabled: false,
+							soundEnabled: true,
+						},
+					},
+					selectedChipAmount: 5,
+				}),
+			);
+			localStorage.setItem('craps-bankroll:anonymous', '0');
+		});
+
+		await page.goto('/games/craps', { waitUntil: 'domcontentloaded' });
+
+		await expect(page.locator('#chip-balance')).toHaveText('0 chips');
+		await expect(page.locator('#insufficient-overlay')).toBeHidden();
+		await expect(page.locator('[data-testid="btn-guest-reset"]')).toBeHidden();
+
+		// Roll to resolve the live contract — the overlay must not fire while
+		// the contract is live, whatever the dice do.
+		await page.locator('#roll-button').click();
+		await expect(page.locator('#roll-total')).toHaveText(/\d+/);
+
+		// After the contract resolves, the bet-free table can reset at a safe
+		// boundary (idle control, or the overlay copy when a seven-out left a
+		// broke balance) and the restored bankroll survives a reload.
+		const resetControl = page
+			.locator('[data-testid="btn-guest-reset"]')
+			.and(page.locator(':not(.hidden)'))
+			.first();
+		await expect(resetControl).toBeVisible({ timeout: 10000 });
+		await resetControl.click();
+		await expect(page.locator('#chip-balance')).toContainText('1,000 chip');
+		await expect(page.locator('#insufficient-overlay')).toBeHidden();
+		await page.waitForLoadState('networkidle');
+		expect(walletRequests).toEqual([]);
+
+		await page.reload({ waitUntil: 'domcontentloaded' });
+		await expect(page.locator('#chip-balance')).toContainText('1,000 chip');
+	});
 
 	test('multiplayer poker lobby remains protected', async ({ page }) => {
 		await page.goto('/games/poker-mp', { waitUntil: 'domcontentloaded' });

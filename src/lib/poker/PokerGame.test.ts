@@ -12,6 +12,7 @@ import {
 	placeBet,
 	foldPlayer,
 } from './index';
+import { AI_DECISION_DELAY_MAX, AI_DECISION_DELAY_MIN } from './constants';
 import {
 	AUTO_DEAL_DELAY_MS,
 	AUTO_DEAL_STORAGE_KEY,
@@ -1310,13 +1311,18 @@ describe('PokerGame bankroll and auto-deal guards', () => {
 		const originalRandom = Math.random;
 		Math.random = () => 0.5;
 
-		// Only rival waits count, and they must sit inside the retuned Normal
-		// 600-900 ms band: the 1s street/runout and 5s auto-deal timers are
-		// outside it, and the old 800-1500 samples (e.g. 1150 ms) fail too.
-		const rivalWaits = (fromIndex: number) =>
-			timers.scheduledTimers
-				.slice(fromIndex)
-				.filter((timer) => !timer.cleared && timer.delay >= 600 && timer.delay <= 900);
+		// Count every live timer a turn schedules — independent of duration —
+		// before classifying any of them. This preflop orbit never completes a
+		// betting round and never ends a hand, so advanceTurn/processAITurn
+		// legitimately schedule nothing here but the AI-decision wait itself:
+		// there are no 1000 ms street/runout transitions and no auto-deal
+		// (AUTO_DEAL_DELAY_MS) timers to separate out. A rival that queued an
+		// extra wait of any delay (e.g. a stale 1150 ms sample) therefore fails
+		// the count instead of being silently discarded.
+		const liveTimersSince = (fromIndex: number) =>
+			timers.scheduledTimers.slice(fromIndex).filter((timer) => !timer.cleared);
+		const isAiDecisionWait = (timer: ScheduledTimer) =>
+			timer.delay >= AI_DECISION_DELAY_MIN && timer.delay <= AI_DECISION_DELAY_MAX;
 
 		try {
 			const game = new PokerGame() as unknown as {
@@ -1329,31 +1335,35 @@ describe('PokerGame bankroll and auto-deal guards', () => {
 			await game.dealNewHand();
 			await Promise.resolve();
 
-			// First actionable rival after the deal samples exactly one wait.
+			// First actionable rival after the deal schedules exactly one timer
+			// total, and that sole timer is an in-range AI-decision wait.
 			expect(game.currentPlayerIndex).toBe(4);
-			const firstWaits = rivalWaits(scheduled);
-			expect(firstWaits.length).toBe(1);
-			const firstWait = firstWaits[0];
+			const firstTurnTimers = liveTimersSince(scheduled);
+			expect(firstTurnTimers.length).toBe(1);
+			expect(isAiDecisionWait(firstTurnTimers[0])).toBe(true);
+			const firstWait = firstTurnTimers[0];
 
 			scheduled = timers.scheduledTimers.length;
 			firstWait.callback();
 			await Promise.resolve();
 			await Promise.resolve();
 
-			// The next rival in turn schedules exactly one new in-range wait.
+			// The next rival in turn schedules exactly one new timer — again a
+			// single, fresh, in-range wait.
 			expect(game.currentPlayerIndex).toBe(5);
-			const secondWaits = rivalWaits(scheduled);
-			expect(secondWaits.length).toBe(1);
-			expect(secondWaits[0]).not.toBe(firstWait);
+			const secondTurnTimers = liveTimersSince(scheduled);
+			expect(secondTurnTimers.length).toBe(1);
+			expect(isAiDecisionWait(secondTurnTimers[0])).toBe(true);
+			expect(secondTurnTimers[0]).not.toBe(firstWait);
 
 			scheduled = timers.scheduledTimers.length;
-			secondWaits[0].callback();
+			secondTurnTimers[0].callback();
 			await Promise.resolve();
 			await Promise.resolve();
 
-			// Action reaches the human seat: no further rival wait is scheduled.
+			// Action reaches the human seat: no timer of any kind is scheduled.
 			expect(game.currentPlayerIndex).toBe(0);
-			expect(rivalWaits(scheduled).length).toBe(0);
+			expect(liveTimersSince(scheduled).length).toBe(0);
 		} finally {
 			Math.random = originalRandom;
 			timers.restore();

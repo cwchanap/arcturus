@@ -5,6 +5,7 @@
 import type { GameSettings } from './types';
 import { isAIDifficulty } from './aiDifficulty';
 import { DEFAULT_SETTINGS } from './types';
+import { AI_DECISION_DELAY_MAX, AI_DECISION_DELAY_MIN } from './constants';
 
 const SETTINGS_KEY = 'poker_game_settings';
 
@@ -148,7 +149,7 @@ export class GameSettingsManager {
 				return { min: 300, max: 600 };
 			case 'normal':
 			default:
-				return { min: 800, max: 1500 };
+				return { min: AI_DECISION_DELAY_MIN, max: AI_DECISION_DELAY_MAX };
 		}
 	}
 }

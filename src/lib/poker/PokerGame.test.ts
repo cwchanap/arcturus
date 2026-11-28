@@ -1292,6 +1292,73 @@ describe('PokerGame bankroll and auto-deal guards', () => {
 			timers.restore();
 		}
 	});
+
+	test('each actionable rival samples exactly one in-range Normal wait, including successive actions', async () => {
+		const elements = mockPokerGameDOM();
+		elements['player-balance'] = {
+			addEventListener: () => {},
+			innerHTML: '',
+			textContent: '500',
+			classList: { add: () => {}, remove: () => {}, toggle: () => {} },
+			value: '0',
+		};
+
+		const timers = mockTrackedTimers();
+		// Pin the delay sampling to the midpoint so the expected wait is
+		// deterministic: 750 ms under the retuned 600-900 band, 1150 ms under
+		// the old 800-1500 band (which this test must reject).
+		const originalRandom = Math.random;
+		Math.random = () => 0.5;
+
+		// Only rival waits count, and they must sit inside the retuned Normal
+		// 600-900 ms band: the 1s street/runout and 5s auto-deal timers are
+		// outside it, and the old 800-1500 samples (e.g. 1150 ms) fail too.
+		const rivalWaits = (fromIndex: number) =>
+			timers.scheduledTimers
+				.slice(fromIndex)
+				.filter((timer) => !timer.cleared && timer.delay >= 600 && timer.delay <= 900);
+
+		try {
+			const game = new PokerGame() as unknown as {
+				players: Player[];
+				currentPlayerIndex: number;
+				dealNewHand: () => Promise<void>;
+			};
+
+			let scheduled = timers.scheduledTimers.length;
+			await game.dealNewHand();
+			await Promise.resolve();
+
+			// First actionable rival after the deal samples exactly one wait.
+			expect(game.currentPlayerIndex).toBe(4);
+			const firstWaits = rivalWaits(scheduled);
+			expect(firstWaits.length).toBe(1);
+			const firstWait = firstWaits[0];
+
+			scheduled = timers.scheduledTimers.length;
+			firstWait.callback();
+			await Promise.resolve();
+			await Promise.resolve();
+
+			// The next rival in turn schedules exactly one new in-range wait.
+			expect(game.currentPlayerIndex).toBe(5);
+			const secondWaits = rivalWaits(scheduled);
+			expect(secondWaits.length).toBe(1);
+			expect(secondWaits[0]).not.toBe(firstWait);
+
+			scheduled = timers.scheduledTimers.length;
+			secondWaits[0].callback();
+			await Promise.resolve();
+			await Promise.resolve();
+
+			// Action reaches the human seat: no further rival wait is scheduled.
+			expect(game.currentPlayerIndex).toBe(0);
+			expect(rivalWaits(scheduled).length).toBe(0);
+		} finally {
+			Math.random = originalRandom;
+			timers.restore();
+		}
+	});
 });
 
 describe('Game state consistency', () => {

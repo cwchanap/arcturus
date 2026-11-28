@@ -357,8 +357,8 @@ describe('GameSettingsManager', () => {
 			manager.updateSettings({ aiSpeed: 'normal' });
 
 			const delay = manager.getAIDelay();
-			expect(delay.min).toBe(800);
-			expect(delay.max).toBe(1500);
+			expect(delay.min).toBe(600);
+			expect(delay.max).toBe(900);
 		});
 
 		test('returns correct delay for fast speed', () => {
@@ -371,8 +371,8 @@ describe('GameSettingsManager', () => {
 
 		test('returns normal delay as default', () => {
 			const delay = manager.getAIDelay();
-			expect(delay.min).toBe(800);
-			expect(delay.max).toBe(1500);
+			expect(delay.min).toBe(600);
+			expect(delay.max).toBe(900);
 		});
 
 		test('min delay is always less than max delay', () => {
@@ -571,7 +571,7 @@ describe('GameSettingsManager', () => {
 
 			// Get AI delay based on current speed
 			let delay = manager.getAIDelay();
-			expect(delay.min).toBe(800); // normal speed
+			expect(delay.min).toBe(600); // normal speed
 
 			// Change AI speed
 			manager.updateSettings({ aiSpeed: 'fast' });

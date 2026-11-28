@@ -1306,21 +1306,24 @@ describe('PokerGame bankroll and auto-deal guards', () => {
 
 		const timers = mockTrackedTimers();
 		// Pin the delay sampling to the midpoint so the expected wait is
-		// deterministic: 750 ms under the retuned 600-900 band, 1150 ms under
-		// the old 800-1500 band (which this test must reject).
+		// deterministic: 750 ms under the 600-900 band imported from ./constants.
+		// This test enforces TIMER COUNT per turn window; each sole timer's delay
+		// is checked against the imported band, so reverting the production band
+		// to 800-1500 would not fail this test — GameSettingsManager.test.ts
+		// ("returns correct delay for normal speed") is the guard for the band.
 		const originalRandom = Math.random;
 		Math.random = () => 0.5;
 
-		// Count every live timer a turn schedules — independent of duration —
-		// before classifying any of them. This preflop orbit never completes a
-		// betting round and never ends a hand, so advanceTurn/processAITurn
-		// legitimately schedule nothing here but the AI-decision wait itself:
-		// there are no 1000 ms street/runout transitions and no auto-deal
-		// (AUTO_DEAL_DELAY_MS) timers to separate out. A rival that queued an
-		// extra wait of any delay (e.g. a stale 1150 ms sample) therefore fails
-		// the count instead of being silently discarded.
-		const liveTimersSince = (fromIndex: number) =>
-			timers.scheduledTimers.slice(fromIndex).filter((timer) => !timer.cleared);
+		// Enforce the TIMER COUNT per turn window against the raw schedule
+		// records — every setTimeout call, including timers cleared later —
+		// before checking any delay; no `cleared` filtering. This preflop orbit
+		// never completes a betting round and never ends a hand, so
+		// advanceTurn/processAITurn legitimately schedule nothing here but the
+		// AI-decision wait itself: no 1000 ms street/runout transition and no
+		// auto-deal (AUTO_DEAL_DELAY_MS) timer. A rival that queued an extra
+		// wait of any delay — even one it immediately cleared — fails the count
+		// instead of escaping it.
+		const timersScheduledSince = (fromIndex: number) => timers.scheduledTimers.slice(fromIndex);
 		const isAiDecisionWait = (timer: ScheduledTimer) =>
 			timer.delay >= AI_DECISION_DELAY_MIN && timer.delay <= AI_DECISION_DELAY_MAX;
 
@@ -1338,7 +1341,7 @@ describe('PokerGame bankroll and auto-deal guards', () => {
 			// First actionable rival after the deal schedules exactly one timer
 			// total, and that sole timer is an in-range AI-decision wait.
 			expect(game.currentPlayerIndex).toBe(4);
-			const firstTurnTimers = liveTimersSince(scheduled);
+			const firstTurnTimers = timersScheduledSince(scheduled);
 			expect(firstTurnTimers.length).toBe(1);
 			expect(isAiDecisionWait(firstTurnTimers[0])).toBe(true);
 			const firstWait = firstTurnTimers[0];
@@ -1351,7 +1354,7 @@ describe('PokerGame bankroll and auto-deal guards', () => {
 			// The next rival in turn schedules exactly one new timer — again a
 			// single, fresh, in-range wait.
 			expect(game.currentPlayerIndex).toBe(5);
-			const secondTurnTimers = liveTimersSince(scheduled);
+			const secondTurnTimers = timersScheduledSince(scheduled);
 			expect(secondTurnTimers.length).toBe(1);
 			expect(isAiDecisionWait(secondTurnTimers[0])).toBe(true);
 			expect(secondTurnTimers[0]).not.toBe(firstWait);
@@ -1363,7 +1366,7 @@ describe('PokerGame bankroll and auto-deal guards', () => {
 
 			// Action reaches the human seat: no timer of any kind is scheduled.
 			expect(game.currentPlayerIndex).toBe(0);
-			expect(liveTimersSince(scheduled).length).toBe(0);
+			expect(timersScheduledSince(scheduled).length).toBe(0);
 		} finally {
 			Math.random = originalRandom;
 			timers.restore();

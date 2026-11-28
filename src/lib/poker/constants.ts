@@ -39,8 +39,8 @@ export const SUITS: Array<'hearts' | 'diamonds' | 'clubs' | 'spades'> = [
 ];
 
 // AI delay ranges (milliseconds)
-export const AI_DECISION_DELAY_MIN = 800;
-export const AI_DECISION_DELAY_MAX = 1500;
+export const AI_DECISION_DELAY_MIN = 600;
+export const AI_DECISION_DELAY_MAX = 900;
 
 // Action animation delay (milliseconds)
 export const ACTION_ANIMATION_DELAY = 1000;

@@ -4,7 +4,12 @@ import CardSlot from '../../components/CardSlot.astro';
 import { createPublicGameSession } from '../../lib/public-game-session';
 import { paiGowPokerTranslator } from '../../lib/i18n/messages/pai-gow-poker';
 import { getGameName } from '../../lib/i18n/messages/games';
-import { formatChips, getBalanceLabel } from '../../lib/i18n/messages/common';
+import {
+	formatChips,
+	getBalanceLabel,
+	getGuestResetExplanation,
+	getGuestResetLabel,
+} from '../../lib/i18n/messages/common';
 import { WAGER_OPTIONS } from '../../lib/pai-gow-poker';
 
 const locale = Astro.locals.locale;
@@ -165,6 +170,15 @@ const gameSession = createPublicGameSession(user);
 				data-testid="pai-gow-recovery-host"
 				class="mt-4 flex justify-center"
 			></div>
+			<button
+				type="button"
+				id="btn-guest-reset"
+				data-testid="btn-guest-reset"
+				class="hidden deco-btn rounded-lg px-4 py-2 text-sm"
+				title={getGuestResetExplanation(locale)}
+			>
+				{getGuestResetLabel(locale)}
+			</button>
 		</section>
 
 		<aside class="deco-panel mt-6 p-5">

@@ -173,6 +173,11 @@ function buildVideoPokerDOM(options: {
 	recoveryHost.id = 'video-poker-recovery-host';
 	root.appendChild(recoveryHost);
 
+	const guestResetBtn = document.createElement('button');
+	guestResetBtn.id = 'btn-guest-reset';
+	guestResetBtn.className = 'hidden';
+	root.appendChild(guestResetBtn);
+
 	document.body.appendChild(root);
 	return root;
 }
@@ -517,6 +522,47 @@ describe('initVideoPokerClient — guest round flow', () => {
 			await waitFor(() => actionButton().textContent === 'Draw');
 			expect(actionButton().textContent).toBe('Draw');
 			expect(statusEl.textContent).toContain('Hold any cards');
+		} finally {
+			root.remove();
+		}
+	});
+});
+
+describe('initVideoPokerClient — guest practice-chip reset', () => {
+	test('offers the reset below the default bankroll, refuses mid-hand, resets at complete', async () => {
+		localStorage.clear();
+		localStorage.setItem('video-poker-bankroll:vp-guest-rst', '25');
+		installFetch();
+		const root = buildVideoPokerDOM({
+			guestMode: true,
+			userId: 'vp-guest-rst',
+			initialBalance: 25,
+		});
+		try {
+			initVideoPokerClient();
+
+			const resetBtn = document.getElementById('btn-guest-reset') as HTMLButtonElement;
+			expect(resetBtn.hidden).toBe(false);
+
+			// Deal → holding: the offer hides and a stale click is refused.
+			actionButton().click();
+			await waitFor(() => actionButton().textContent === 'Draw');
+			expect(resetBtn.hidden).toBe(true);
+			resetBtn.click();
+			expect(localStorage.getItem('video-poker-bankroll:vp-guest-rst')).toBe('25');
+
+			// Draw to complete the hand.
+			actionButton().click();
+			await waitFor(() => actionButton().textContent === 'New Round');
+
+			// Reset at complete: the round resets first, then 1,000 is adopted.
+			resetBtn.click();
+			await waitFor(() => actionButton().textContent === 'Deal');
+			expect(localStorage.getItem('video-poker-bankroll:vp-guest-rst')).toBe('1000');
+			expect((document.getElementById('chip-balance') as HTMLElement).textContent).toContain(
+				'1,000',
+			);
+			expect(resetBtn.hidden).toBe(true);
 		} finally {
 			root.remove();
 		}

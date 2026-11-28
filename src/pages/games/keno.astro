@@ -8,7 +8,12 @@ import '../../styles/keno.css';
 import CasinoLayout from '../../layouts/casino.astro';
 import { createPublicGameSession } from '../../lib/public-game-session';
 import { BET_INCREMENTS } from '../../lib/keno/constants';
-import { formatChips, getBalanceLabel } from '../../lib/i18n/messages/common';
+import {
+	formatChips,
+	getBalanceLabel,
+	getGuestResetExplanation,
+	getGuestResetLabel,
+} from '../../lib/i18n/messages/common';
 import { getGameName } from '../../lib/i18n/messages/games';
 import { kenoTranslator } from '../../lib/i18n/messages/keno';
 
@@ -100,6 +105,15 @@ const cabinet = cabinetTranslator(locale);
 						<div data-testid="game-status" role="status" aria-live="polite" class="keno-status">
 							{t('statusPickNumbers')}
 						</div>
+						<button
+							type="button"
+							id="btn-guest-reset"
+							data-testid="btn-guest-reset"
+							class="hidden tc-button"
+							title={getGuestResetExplanation(locale)}
+						>
+							{getGuestResetLabel(locale)}
+						</button>
 						<div class="keno-prize">
 							<div class="tc-diamond">
 								<strong data-keno-payout>—</strong>

@@ -40,7 +40,6 @@ export interface RoundOutcome {
 export type DealerSpeed = 'slow' | 'normal' | 'fast';
 
 export interface BlackjackSettings {
-	startingChips: number;
 	minBet: number;
 	maxBet: number;
 	dealerSpeed: DealerSpeed;

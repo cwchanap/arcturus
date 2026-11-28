@@ -37,7 +37,6 @@ export const DEALER_SPEED_FAST = 500;
 
 // Default settings
 export const DEFAULT_SETTINGS: BlackjackSettings = {
-	startingChips: DEFAULT_STARTING_CHIPS,
 	minBet: DEFAULT_MIN_BET,
 	maxBet: DEFAULT_MAX_BET,
 	dealerSpeed: 'normal',

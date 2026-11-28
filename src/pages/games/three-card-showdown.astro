@@ -4,7 +4,11 @@ import CardSlot from '../../components/CardSlot.astro';
 import { createPublicGameSession } from '../../lib/public-game-session';
 import { threeCardShowdownTranslator } from '../../lib/i18n/messages/three-card-showdown';
 import { getGameName } from '../../lib/i18n/messages/games';
-import { formatChips } from '../../lib/i18n/messages/common';
+import {
+	formatChips,
+	getGuestResetExplanation,
+	getGuestResetLabel,
+} from '../../lib/i18n/messages/common';
 import { ANTE_OPTIONS } from '../../lib/three-card-showdown';
 
 const locale = Astro.locals.locale;
@@ -139,6 +143,15 @@ const gameSession = createPublicGameSession(user);
 				</button>
 			</div>
 			<div id="three-card-showdown-recovery-host" class="mt-4 flex justify-center"></div>
+			<button
+				type="button"
+				id="btn-guest-reset"
+				data-testid="btn-guest-reset"
+				class="hidden deco-btn rounded-lg px-4 py-2 text-sm"
+				title={getGuestResetExplanation(locale)}
+			>
+				{getGuestResetLabel(locale)}
+			</button>
 		</section>
 
 		<aside class="deco-panel mt-6 p-5">

@@ -3,7 +3,12 @@ import CasinoLayout from '../../layouts/casino.astro';
 import PokerChip from '../../components/PokerChip.astro';
 import BaccaratCardContainer from '../../components/BaccaratCardContainer.astro';
 import { createPublicGameSession } from '../../lib/public-game-session';
-import { formatChips, getBalanceLabel } from '../../lib/i18n/messages/common';
+import {
+	formatChips,
+	getBalanceLabel,
+	getGuestResetExplanation,
+	getGuestResetLabel,
+} from '../../lib/i18n/messages/common';
 import { getGameName } from '../../lib/i18n/messages/games';
 import { baccaratTranslator } from '../../lib/i18n/messages/baccarat';
 import { formatWholeNumber } from '../../lib/formatting';
@@ -219,6 +224,17 @@ const clientUserId = gameSession.clientUserId;
 							</span>
 						</div>
 						<div class="flex gap-3">
+							{gameSession.isGuest && (
+								<button
+									type="button"
+									id="btn-guest-reset"
+									data-testid="btn-guest-reset"
+									class="hidden btn-gold px-4 py-2 rounded-lg font-bold"
+									title={getGuestResetExplanation(locale)}
+								>
+									{getGuestResetLabel(locale)}
+								</button>
+							)}
 							<button
 								id="clear-bets-button"
 								class="px-4 py-2 bg-[var(--deco-obsidian-3)] hover:bg-[var(--deco-line)] text-[var(--deco-ivory)] rounded-lg transition-colors"
@@ -317,6 +333,17 @@ const clientUserId = gameSession.clientUserId;
 				<div class="text-5xl mb-4">💸</div>
 				<h2 class="text-2xl font-bold text-[var(--deco-ivory)] mb-2">{t('insufficientTitle')}</h2>
 				<p class="text-[var(--deco-muted)] mb-6">{t('insufficientBody')}</p>
+				{gameSession.isGuest && (
+					<button
+						type="button"
+						id="btn-guest-reset-overlay"
+						data-testid="btn-guest-reset"
+						class="btn-gold px-8 py-3 rounded-lg font-bold inline-block mb-4"
+						title={getGuestResetExplanation(locale)}
+					>
+						{getGuestResetLabel(locale)}
+					</button>
+				)}
 				<a href="/games" class="btn-gold px-8 py-3 rounded-lg font-bold inline-block">
 					{t('returnToLobby')}
 				</a>
@@ -450,11 +477,14 @@ const clientUserId = gameSession.clientUserId;
 		BACCARAT_BET_VALIDATION_KEYS,
 	} from '../../lib/i18n/messages/baccarat';
 	import {
+		canOfferGuestReset,
 		isGuestModeValue,
 		loadGuestBankroll,
 		persistGuestBankroll,
+		resetGuestBankroll,
 		shouldSyncAccountChips,
 	} from '../../lib/public-game-session';
+	import { canResetBaccaratGuest } from '../../lib/baccarat/guestReset';
 	import {
 		createSettlementGate,
 		ensureSettlementRecoveryControls,
@@ -503,6 +533,10 @@ const clientUserId = gameSession.clientUserId;
 
 	// State
 	let selectedChipAmount = 50;
+	// A deal synchronously enters 'resolution' and then animates/settles
+	// asynchronously; this flag gates re-entry, new rounds and resets until the
+	// round is fully revealed and settled.
+	let dealInFlight = false;
 
 	const settlementGate = createSettlementGate();
 	let serverSyncedBalance = startingBalance;
@@ -681,72 +715,10 @@ const clientUserId = gameSession.clientUserId;
 		updateUI();
 	});
 
-	// Deal
-	dealButton.addEventListener('click', async () => {
-		if (shouldSyncAccountChips({ isGuestMode }) && settlementGate.isBlocked) {
-			showSettlementRecovery(t('settlementPending'));
-			return;
-		}
-		if (!game.canDeal()) return;
-
-		// Disable betting
-		bettingAreaEl.classList.add('betting-disabled');
-		dealButton.disabled = true;
-		roundResultEl.classList.add('hidden');
-		roundResultEl.classList.remove('flex');
-
-		// Clear hand displays
-		renderHand(playerHandEl, { cards: [] }, 'PLAYER', 'blue');
-		renderHand(bankerHandEl, { cards: [] }, 'BANKER', 'red');
-
-		showStatus(t('dealing'));
-
-		const balanceBeforeRound = game.getBalance();
-
-		// Deal and animate
-		const outcome = game.deal();
-		if (outcome) {
-			const balanceAfterRound = game.getBalance();
-			const roundNetDelta = balanceAfterRound - balanceBeforeRound;
-
-			// Update balance/total immediately so tests don't read stale values while animations/network run
-			updateUI();
-			// Persist guest bankroll before animations so a mid-round refresh restores
-			// the post-deal balance instead of the pre-round balance.
-			persistGuestBalance();
-
-			await animateRound(outcome);
-			showResult(outcome);
-			// One-shot on the just-visible result; stake is the money actually
-			// placed this round, from the same outcome the result panel renders.
-			celebrateWin({
-				win: roundNetDelta,
-				stake: outcome.betResults.reduce((sum, result) => sum + result.bet.amount, 0),
-			});
-			if (shouldSyncAccountChips({ isGuestMode })) {
-				await settleAuthenticatedRound(
-					buildBaccaratSettlementCommand(newSettlementId('baccarat'), roundNetDelta),
-				);
-			} else {
-				persistGuestBalance();
-			}
-
-			// Check insufficient chips
-			if (game.hasInsufficientChips()) {
-				insufficientOverlay.classList.remove('hidden');
-				insufficientOverlay.classList.add('flex');
-			}
-		}
-
-		updateUI();
-	});
-
-	// New round
-	newRoundButton.addEventListener('click', () => {
-		if (shouldSyncAccountChips({ isGuestMode }) && settlementGate.isBlocked) {
-			showSettlementRecovery(t('settlementPending'));
-			return;
-		}
+	// Return the table to the betting state: shared by the New Round button
+	// and the guest practice-chip reset (which must be back in 'betting'
+	// before the domain setBalance() accepts the restored bankroll).
+	function returnToBettingUI(): void {
 		game.newRound();
 		roundResultEl.classList.add('hidden');
 		roundResultEl.classList.remove('flex');
@@ -754,8 +726,117 @@ const clientUserId = gameSession.clientUserId;
 		renderHand(playerHandEl, { cards: [] }, 'PLAYER', 'blue');
 		renderHand(bankerHandEl, { cards: [] }, 'BANKER', 'red');
 		hideStatus();
+	}
+
+	// Deal
+	dealButton.addEventListener('click', async () => {
+		if (dealInFlight) return;
+		if (shouldSyncAccountChips({ isGuestMode }) && settlementGate.isBlocked) {
+			showSettlementRecovery(t('settlementPending'));
+			return;
+		}
+		if (!game.canDeal()) return;
+
+		dealInFlight = true;
+		dealButton.disabled = true;
+
+		try {
+			// Disable betting
+			bettingAreaEl.classList.add('betting-disabled');
+			roundResultEl.classList.add('hidden');
+			roundResultEl.classList.remove('flex');
+
+			// Clear hand displays
+			renderHand(playerHandEl, { cards: [] }, 'PLAYER', 'blue');
+			renderHand(bankerHandEl, { cards: [] }, 'BANKER', 'red');
+
+			showStatus(t('dealing'));
+
+			const balanceBeforeRound = game.getBalance();
+
+			// Deal and animate
+			const outcome = game.deal();
+			if (outcome) {
+				const balanceAfterRound = game.getBalance();
+				const roundNetDelta = balanceAfterRound - balanceBeforeRound;
+
+				// Update balance/total immediately so tests don't read stale values while animations/network run
+				updateUI();
+				// Persist guest bankroll before animations so a mid-round refresh restores
+				// the post-deal balance instead of the pre-round balance.
+				persistGuestBalance();
+
+				await animateRound(outcome);
+				showResult(outcome);
+				// One-shot on the just-visible result; stake is the money actually
+				// placed this round, from the same outcome the result panel renders.
+				celebrateWin({
+					win: roundNetDelta,
+					stake: outcome.betResults.reduce((sum, result) => sum + result.bet.amount, 0),
+				});
+				if (shouldSyncAccountChips({ isGuestMode })) {
+					await settleAuthenticatedRound(
+						buildBaccaratSettlementCommand(newSettlementId('baccarat'), roundNetDelta),
+					);
+				} else {
+					persistGuestBalance();
+				}
+
+				// Check insufficient chips
+				if (game.hasInsufficientChips()) {
+					insufficientOverlay.classList.remove('hidden');
+					insufficientOverlay.classList.add('flex');
+				}
+			}
+		} finally {
+			dealInFlight = false;
+		}
+
 		updateUI();
 	});
+
+	// New round
+	newRoundButton.addEventListener('click', () => {
+		if (dealInFlight) return;
+		if (shouldSyncAccountChips({ isGuestMode }) && settlementGate.isBlocked) {
+			showSettlementRecovery(t('settlementPending'));
+			return;
+		}
+		returnToBettingUI();
+		updateUI();
+	});
+
+	// Guest practice-chip reset: local-only restore of the anonymous bankroll
+	// to the default practice balance. Eligibility: no pending deal animation,
+	// and either a betting phase with no staged wagers or a finished
+	// resolution (which returns to betting before the balance is adopted).
+	const guestResetButtons = [
+		document.getElementById('btn-guest-reset'),
+		document.getElementById('btn-guest-reset-overlay'),
+	].filter((button): button is HTMLButtonElement => button instanceof HTMLButtonElement);
+	for (const guestResetBtn of guestResetButtons) {
+		guestResetBtn.addEventListener('click', () => {
+			if (!isGuestMode) return;
+			const state = game.getState();
+			if (
+				!canResetBaccaratGuest({
+					dealInFlight,
+					phase: state.phase,
+					activeBetCount: state.activeBets.length,
+				})
+			) {
+				return;
+			}
+			if (!canOfferGuestReset(true, game.getBalance())) return;
+			if (state.phase === 'resolution') returnToBettingUI();
+			const restored = resetGuestBankroll(guestBankrollGameKey, userId);
+			if (!game.setBalance(restored)) return;
+			serverSyncedBalance = restored;
+			insufficientOverlay.classList.add('hidden');
+			insufficientOverlay.classList.remove('flex');
+			updateUI();
+		});
+	}
 
 	// Animation helpers
 	async function animateRound(outcome: RoundOutcome) {
@@ -883,6 +964,18 @@ const clientUserId = gameSession.clientUserId;
 
 	function updateUI() {
 		const state = game.getState();
+
+		// Guest practice-chip reset offer (hidden for authenticated sessions —
+		// the idle button only renders for guests).
+		const idleGuestReset = document.getElementById('btn-guest-reset') as HTMLButtonElement | null;
+		idleGuestReset?.classList.toggle(
+			'hidden',
+			!canResetBaccaratGuest({
+				dealInFlight,
+				phase: state.phase,
+				activeBetCount: state.activeBets.length,
+			}) || !canOfferGuestReset(true, game.getBalance()),
+		);
 
 		// Balance
 		balanceEl.textContent = formatChips(state.chipBalance, locale);

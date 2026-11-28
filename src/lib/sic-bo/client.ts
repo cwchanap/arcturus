@@ -1,4 +1,5 @@
 import { createPublicGameSettlementController } from '../wallet';
+import { canOfferGuestReset } from '../public-game-session';
 import { getDocumentLocale } from '../i18n/locale';
 import { formatChips } from '../i18n/messages/common';
 import { cabinetTranslator } from '../i18n/messages/cabinet';
@@ -37,6 +38,7 @@ export function initSicBoClient(): void {
 	const resultEl = document.getElementById('sic-bo-result');
 	const action = document.getElementById('sic-bo-action') as HTMLButtonElement | null;
 	const clearBetsBtn = document.getElementById('sic-bo-clear-bets');
+	const guestResetBtn = document.getElementById('btn-guest-reset') as HTMLButtonElement | null;
 	const recoveryHost = document.getElementById('sic-bo-recovery-host');
 	const dieCells = [0, 1, 2].map((i) => document.getElementById(`sic-bo-die-${i}`));
 
@@ -127,6 +129,19 @@ export function initSicBoClient(): void {
 			action.disabled =
 				(state.phase === 'betting' && game.getRollError() !== null) || settlement.isBlocked;
 		}
+
+		updateGuestResetVisibility(state);
+	}
+
+	// Guest practice-chip reset offer: guests below the default practice
+	// bankroll. Betting with staged chips is not a reset boundary — the slip
+	// must be empty — and a completed round resets through its round path.
+	function updateGuestResetVisibility(state: ReturnType<SicBoGame['getState']>): void {
+		if (!guestResetBtn) return;
+		guestResetBtn.hidden =
+			!settlement.isGuestMode ||
+			(state.phase === 'betting' && game.getTotalStake() > 0) ||
+			!canOfferGuestReset(true, state.balance);
 	}
 
 	const settlement = createPublicGameSettlementController({
@@ -221,6 +236,16 @@ export function initSicBoClient(): void {
 			return;
 		}
 		render();
+	});
+
+	guestResetBtn?.addEventListener('click', () => {
+		if (!settlement.isGuestMode) return;
+		const state = game.getState();
+		const stake = game.getTotalStake();
+		if (state.phase === 'betting' && stake > 0) return;
+		if (!canOfferGuestReset(true, state.balance)) return;
+		if (state.phase === 'complete') game.resetRound();
+		if (settlement.resetGuestBalance(state.balance)) render();
 	});
 
 	render();

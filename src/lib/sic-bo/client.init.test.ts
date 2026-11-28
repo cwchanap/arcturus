@@ -168,6 +168,11 @@ function makeSicBoRoot(opts: { guestMode?: boolean; initialBalance?: number } = 
 
 	const recoveryHost = document.createElement('div');
 	recoveryHost.id = 'sic-bo-recovery-host';
+
+	const guestResetBtn = document.createElement('button');
+	guestResetBtn.id = 'btn-guest-reset';
+	guestResetBtn.className = 'hidden';
+	root.appendChild(guestResetBtn);
 	root.appendChild(recoveryHost);
 
 	document.body.appendChild(root);
@@ -513,6 +518,70 @@ describe('initSicBoClient — guest round flow', () => {
 			expect(actionButton().textContent).toBe('Roll');
 			expect(actionButton().disabled).toBe(true);
 			expect(betAmount('any-triple').textContent).toBe('');
+		} finally {
+			Math.random = origRandom;
+			root.remove();
+		}
+	});
+});
+
+describe('initSicBoClient — guest practice-chip reset', () => {
+	test('reset is refused with staged bets and restores 1,000 at a clean boundary', () => {
+		localStorage.clear();
+		localStorage.setItem(`sic-bo-bankroll:${USER_ID}`, '25');
+		installFetchSpy();
+		const origRandom = Math.random;
+		Math.random = () => 0;
+		const root = makeSicBoRoot({ guestMode: true, initialBalance: 25 });
+		try {
+			initSicBoClient();
+
+			const resetBtn = document.getElementById('btn-guest-reset') as HTMLButtonElement;
+			expect(resetBtn.hidden).toBe(false);
+
+			// Staged chips on the slip: the offer hides and the click is refused.
+			denomButton(5).click();
+			betButton('big').click();
+			expect(resetBtn.hidden).toBe(true);
+			resetBtn.click();
+			expect(localStorage.getItem(`sic-bo-bankroll:${USER_ID}`)).toBe('25');
+
+			// Clear the slip: the offer returns and the reset adopts 1,000.
+			betButton('big').click();
+			expect(resetBtn.hidden).toBe(false);
+			resetBtn.click();
+			expect(localStorage.getItem(`sic-bo-bankroll:${USER_ID}`)).toBe('1000');
+			expect(balanceEl().textContent).toBe('1,000 chips');
+			expect(resetBtn.hidden).toBe(true);
+		} finally {
+			Math.random = origRandom;
+			root.remove();
+		}
+	});
+
+	test('reset at a completed round resets the round first', () => {
+		localStorage.clear();
+		installFetchSpy();
+		const origRandom = Math.random;
+		Math.random = () => 0;
+		const root = makeSicBoRoot({ guestMode: true, initialBalance: 25 });
+		try {
+			initSicBoClient();
+
+			denomButton(1).click();
+			betButton('any-triple').click();
+			actionButton().click();
+			expect(actionButton().textContent).toBe('New Round');
+
+			const resetBtn = document.getElementById('btn-guest-reset') as HTMLButtonElement;
+			resetBtn.click();
+
+			expect(actionButton().textContent).toBe('Roll');
+			expect(localStorage.getItem(`sic-bo-bankroll:${USER_ID}`)).toBe('1000');
+			expect(balanceEl().textContent).toBe('1,000 chips');
+			// A second click after the reset is a no-op (full balance).
+			resetBtn.click();
+			expect(localStorage.getItem(`sic-bo-bankroll:${USER_ID}`)).toBe('1000');
 		} finally {
 			Math.random = origRandom;
 			root.remove();

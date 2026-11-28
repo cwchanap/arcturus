@@ -11,6 +11,7 @@ import {
 	type VIDEO_POKER_MESSAGES,
 } from '../i18n/messages/video-poker';
 import { formatChips } from '../i18n/messages/common';
+import { canOfferGuestReset } from '../public-game-session';
 import { celebrateWin } from '../celebration/index';
 import type { MessageKey } from '../i18n/translate';
 import type { VideoPokerRoundResult, VideoPokerWagerErrorCode } from './types';
@@ -67,6 +68,7 @@ export function initVideoPokerClient(): void {
 	const statusEl = document.getElementById('video-poker-status');
 	const resultEl = document.getElementById('video-poker-result');
 	const action = document.getElementById('video-poker-action') as HTMLButtonElement | null;
+	const guestResetBtn = document.getElementById('btn-guest-reset') as HTMLButtonElement | null;
 	const recoveryHost = document.getElementById('video-poker-recovery-host');
 	const cardButtons = [...document.querySelectorAll<HTMLButtonElement>('[data-card-index]')];
 	const wagerButtons = [...document.querySelectorAll<HTMLButtonElement>('[data-wager]')];
@@ -146,6 +148,19 @@ export function initVideoPokerClient(): void {
 							: t('roundComplete');
 			}
 		}
+
+		updateGuestResetVisibility(state);
+	}
+
+	// Guest practice-chip reset offer: guests below the default practice
+	// bankroll between hands. Holds only exist mid-hand ('holding'), which is
+	// never a reset boundary; the click path re-checks everything.
+	function updateGuestResetVisibility(state: ReturnType<VideoPokerGame['getState']>): void {
+		if (!guestResetBtn) return;
+		guestResetBtn.hidden =
+			!settlement.isGuestMode ||
+			state.phase === 'holding' ||
+			!canOfferGuestReset(true, state.balance);
 	}
 
 	const settlement = createPublicGameSettlementController({
@@ -253,6 +268,19 @@ export function initVideoPokerClient(): void {
 
 	action?.addEventListener('click', () => {
 		void onPrimaryAction();
+	});
+
+	guestResetBtn?.addEventListener('click', () => {
+		if (!settlement.isGuestMode) return;
+		const state = game.getState();
+		// Legal boundaries: an untouched ready hand, or a completed hand whose
+		// reset path runs before the balance is adopted. Holding is mid-hand.
+		if (state.phase === 'holding' || !canOfferGuestReset(true, state.balance)) return;
+		if (state.phase === 'complete') {
+			game.resetRound();
+			wagerMessage = null;
+		}
+		if (settlement.resetGuestBalance(state.balance)) render();
 	});
 
 	render();

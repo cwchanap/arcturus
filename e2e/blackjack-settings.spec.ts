@@ -22,7 +22,6 @@ async function openSettingsPanel(page: Page) {
 
 function getSettingsControls(page: Page) {
 	return {
-		startingChips: page.locator('#setting-starting-chips'),
 		minBet: page.locator('#setting-min-bet'),
 		maxBet: page.locator('#setting-max-bet'),
 		dealerSpeed: page.locator('#setting-dealer-speed'),
@@ -40,7 +39,6 @@ test.describe('Blackjack Game Settings', () => {
 
 		const controls = getSettingsControls(page);
 
-		await controls.startingChips.fill('1500');
 		await controls.minBet.fill('20');
 		await controls.maxBet.fill('200');
 		await controls.dealerSpeed.selectOption('fast');
@@ -50,7 +48,6 @@ test.describe('Blackjack Game Settings', () => {
 		await page.reload({ waitUntil: 'networkidle' });
 		await openSettingsPanel(page);
 
-		await expect(controls.startingChips).toHaveValue('1500');
 		await expect(controls.minBet).toHaveValue('20');
 		await expect(controls.maxBet).toHaveValue('200');
 		await expect(controls.dealerSpeed).toHaveValue('fast');
@@ -62,7 +59,6 @@ test.describe('Blackjack Game Settings', () => {
 
 		const controls = getSettingsControls(page);
 
-		await controls.startingChips.fill('2000');
 		await controls.minBet.fill('25');
 		await controls.maxBet.fill('250');
 		await controls.dealerSpeed.selectOption('fast');
@@ -70,7 +66,6 @@ test.describe('Blackjack Game Settings', () => {
 
 		await controls.resetButton.click();
 
-		await expect(controls.startingChips).toHaveValue('1000');
 		await expect(controls.minBet).toHaveValue('10');
 		await expect(controls.maxBet).toHaveValue('1000');
 		await expect(controls.dealerSpeed).toHaveValue('normal');

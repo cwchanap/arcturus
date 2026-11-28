@@ -177,6 +177,11 @@ function buildThreeCardShowdownDOM(options: {
 
 	const recoveryHost = document.createElement('div');
 	recoveryHost.id = 'three-card-showdown-recovery-host';
+
+	const guestResetBtn = document.createElement('button');
+	guestResetBtn.id = 'btn-guest-reset';
+	guestResetBtn.className = 'hidden';
+	root.appendChild(guestResetBtn);
 	root.appendChild(recoveryHost);
 
 	document.body.appendChild(root);
@@ -337,6 +342,46 @@ describe('initThreeCardShowdownClient — guest round flow', () => {
 			expect(slotStates('dealer')).toEqual(['card', 'card', 'card']);
 			expect(slotStates('player')).toEqual(['card', 'card', 'card']);
 			expect(localStorage.getItem('three-card-showdown-bankroll:anonymous')).toBe('990');
+			expect(calls).toEqual([]);
+		} finally {
+			Math.random = origRandom;
+			root.remove();
+		}
+	});
+
+	test('guest reset hides during decision, resets a completed round to 1,000', () => {
+		localStorage.clear();
+		localStorage.setItem('three-card-showdown-bankroll:anonymous', '25');
+		const { calls } = installFetch();
+		const origRandom = Math.random;
+		Math.random = () => 0;
+		const root = buildThreeCardShowdownDOM({
+			guestMode: true,
+			userId: 'anonymous',
+			initialBalance: 25,
+		});
+		try {
+			initThreeCardShowdownClient();
+
+			const resetBtn = document.getElementById('btn-guest-reset') as HTMLButtonElement;
+			expect(resetBtn.hidden).toBe(false);
+
+			// Ante and deal → decision: the offer hides and a stale click refuses.
+			anteButton(10).click();
+			dealButton().click();
+			expect(resetBtn.hidden).toBe(true);
+			resetBtn.click();
+			// The bankroll key still holds the seeded value — nothing persisted
+			// mid-hand and the reset was refused.
+			expect(localStorage.getItem('three-card-showdown-bankroll:anonymous')).toBe('25');
+
+			// Play through to complete, then reset: round path first, then 1,000.
+			playButton().click();
+			expect(resetBtn.hidden).toBe(false);
+			resetBtn.click();
+			expect(newRoundButton().hidden).toBe(true);
+			expect(localStorage.getItem('three-card-showdown-bankroll:anonymous')).toBe('1000');
+			expect(balanceEl().textContent).toBe('1,000 chips');
 			expect(calls).toEqual([]);
 		} finally {
 			Math.random = origRandom;

@@ -12,7 +12,11 @@ import {
 	MAX_BET_PER_POSITION,
 	MAX_TOTAL_BET,
 } from '../../lib/roulette/constants';
-import { formatChips } from '../../lib/i18n/messages/common';
+import {
+	formatChips,
+	getGuestResetExplanation,
+	getGuestResetLabel,
+} from '../../lib/i18n/messages/common';
 import { getGameName } from '../../lib/i18n/messages/games';
 import { rouletteTranslator } from '../../lib/i18n/messages/roulette';
 
@@ -213,6 +217,17 @@ const chipColors: Array<'red' | 'blue' | 'green' | 'gold' | 'black'> = [
 						<div id="game-message" role="status">
 							{t('messageHint')}
 						</div>
+						{gameSession.isGuest && (
+							<button
+								type="button"
+								id="btn-guest-reset"
+								data-testid="btn-guest-reset"
+								class="hidden mt-2 roulette-icon px-3 py-1.5 text-sm"
+								title={getGuestResetExplanation(locale)}
+							>
+								{getGuestResetLabel(locale)}
+							</button>
+						)}
 					</div>
 				</div>
 			</section>

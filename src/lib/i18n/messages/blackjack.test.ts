@@ -86,13 +86,15 @@ describe('blackjack message catalog', () => {
 
 	test('settings copy', () => {
 		const t = blackjackTranslator('en');
-		expect(t('startingChips')).toBe('Starting Chips');
 		expect(t('minimumBet')).toBe('Minimum Bet');
 		expect(t('maximumBet')).toBe('Maximum Bet');
 		expect(t('dealerSpeed')).toBe('Dealer Speed');
 		expect(t('dealerSpeedFast')).toBe('Fast (0.5s)');
 		expect(t('settingsSaved')).toBe('Settings saved. They will apply to new rounds.');
 		expect(t('settingsReset')).toBe('Settings reset to defaults.');
+		expect(t('settingsMinBetCapError', { max: '1,000 chips' })).toBe(
+			'Minimum bet cannot exceed 1,000 chips.',
+		);
 		expect(t('betRangeError', { min: '50 chips', max: '200 chips' })).toBe(
 			'Bet must be between 50 chips and 200 chips',
 		);

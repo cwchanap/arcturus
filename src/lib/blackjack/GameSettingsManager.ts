@@ -3,15 +3,10 @@
  */
 
 import type { BlackjackSettings } from './types';
-import { DEFAULT_SETTINGS, ABSOLUTE_MAX_BET } from './constants';
+import { DEFAULT_SETTINGS, ABSOLUTE_MAX_BET, DEFAULT_MAX_BET } from './constants';
 
 const SETTINGS_KEY_PREFIX = 'arcturus:blackjack:settings:';
-const SETTING_KEYS: Array<keyof BlackjackSettings> = [
-	'startingChips',
-	'minBet',
-	'maxBet',
-	'dealerSpeed',
-];
+const SETTING_KEYS: Array<keyof BlackjackSettings> = ['minBet', 'maxBet', 'dealerSpeed'];
 
 /**
  * Validates settings values are within acceptable ranges
@@ -53,17 +48,10 @@ function validateSettings(settings: Partial<BlackjackSettings>): Partial<Blackja
 	if (validated.maxBet !== undefined && validated.maxBet > ABSOLUTE_MAX_BET) {
 		validated.maxBet = ABSOLUTE_MAX_BET;
 	}
-
-	if (validated.startingChips !== undefined) {
-		if (typeof validated.startingChips !== 'number' || !Number.isFinite(validated.startingChips)) {
-			validated.startingChips = DEFAULT_SETTINGS.startingChips;
-		} else {
-			validated.startingChips = Math.trunc(validated.startingChips);
-			// startingChips can be 0, but not negative
-			if (validated.startingChips < 0) {
-				validated.startingChips = DEFAULT_SETTINGS.startingChips;
-			}
-		}
+	// The guest practice reset restores a 1,000-chip bankroll, so a minimum
+	// above the default max bet would make a reset balance unplayable.
+	if (validated.minBet !== undefined && validated.minBet > DEFAULT_MAX_BET) {
+		validated.minBet = DEFAULT_MAX_BET;
 	}
 
 	// Ensure minBet <= maxBet

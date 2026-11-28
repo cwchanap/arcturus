@@ -168,6 +168,11 @@ function buildPaiGowDOM(options: { guestMode?: boolean; initialBalance?: number 
 
 	const recoveryHost = document.createElement('div');
 	recoveryHost.id = 'pai-gow-recovery-host';
+
+	const guestResetBtn = document.createElement('button');
+	guestResetBtn.id = 'btn-guest-reset';
+	guestResetBtn.className = 'hidden';
+	root.appendChild(guestResetBtn);
 	root.appendChild(recoveryHost);
 	document.body.appendChild(root);
 	return root;
@@ -327,6 +332,41 @@ describe('initPaiGowPokerClient', () => {
 			confirmButton().click();
 			expect(status().textContent).toContain('Push');
 			expect(dealerSlotStates()).toEqual(['card', 'card', 'card', 'card', 'card', 'card', 'card']);
+		} finally {
+			Math.random = originalRandom;
+			root.remove();
+		}
+	});
+
+	test('guest reset hides while arranging, resets a completed hand to 1,000', () => {
+		localStorage.clear();
+		localStorage.setItem('pai-gow-poker-bankroll:anonymous', '25');
+		installFetch();
+		const originalRandom = Math.random;
+		Math.random = () => 0;
+		const root = buildPaiGowDOM({ guestMode: true, initialBalance: 25 });
+		try {
+			initPaiGowPokerClient();
+
+			const resetBtn = document.getElementById('btn-guest-reset') as HTMLButtonElement;
+			expect(resetBtn.hidden).toBe(false);
+
+			// Deal and arrange: the offer hides and a stale click refuses.
+			dealButton().click();
+			expect(resetBtn.hidden).toBe(true);
+			resetBtn.click();
+			expect(localStorage.getItem('pai-gow-poker-bankroll:anonymous')).toBe('25');
+
+			autoArrangeButton().click();
+			confirmButton().click();
+
+			// Completed hand: reset runs the round path, then adopts 1,000.
+			resetBtn.click();
+			expect((document.getElementById('new-round-button') as HTMLButtonElement).hidden).toBe(true);
+			expect(localStorage.getItem('pai-gow-poker-bankroll:anonymous')).toBe('1000');
+			expect((document.getElementById('chip-balance') as HTMLElement).textContent).toContain(
+				'1,000',
+			);
 		} finally {
 			Math.random = originalRandom;
 			root.remove();

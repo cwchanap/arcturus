@@ -8,7 +8,12 @@ import { cabinetTranslator } from '../../lib/i18n/messages/cabinet';
 import '../../styles/table-cabinet.css';
 import '../../styles/craps.css';
 import { createPublicGameSession } from '../../lib/public-game-session';
-import { formatChips, getBalanceLabel } from '../../lib/i18n/messages/common';
+import {
+	formatChips,
+	getBalanceLabel,
+	getGuestResetExplanation,
+	getGuestResetLabel,
+} from '../../lib/i18n/messages/common';
 import { crapsTranslator, getCrapsBetLabel } from '../../lib/i18n/messages/craps';
 import { getGameName } from '../../lib/i18n/messages/games';
 
@@ -102,6 +107,17 @@ const cabinet = cabinetTranslator(locale);
 						<div id="game-message" role="status">
 							{t('messagePlaceBets')}
 						</div>
+						{gameSession.isGuest && (
+							<button
+								type="button"
+								id="btn-guest-reset"
+								data-testid="btn-guest-reset"
+								class="hidden tc-button"
+								title={getGuestResetExplanation(locale)}
+							>
+								{getGuestResetLabel(locale)}
+							</button>
+						)}
 						<div id="roll-history" data-testid="roll-history" aria-label={t('rollHistory')}>
 							<span class="roll-history-placeholder">{t('noRollsYet')}</span>
 						</div>
@@ -503,6 +519,17 @@ const cabinet = cabinetTranslator(locale);
 				<div class="text-5xl mb-4">💸</div>
 				<h2 class="text-2xl font-bold text-[var(--deco-ivory)] mb-2">{t('insufficientTitle')}</h2>
 				<p class="text-[var(--deco-muted)] mb-6">{t('insufficientBody')}</p>
+				{gameSession.isGuest && (
+					<button
+						type="button"
+						id="btn-guest-reset-overlay"
+						data-testid="btn-guest-reset"
+						class="btn-gold px-8 py-3 rounded-lg font-bold inline-block mb-4"
+						title={getGuestResetExplanation(locale)}
+					>
+						{getGuestResetLabel(locale)}
+					</button>
+				)}
 				<a href="/games" class="btn-gold px-8 py-3 rounded-lg font-bold inline-block">
 					{t('returnToLobby')}
 				</a>
@@ -543,11 +570,14 @@ const cabinet = cabinetTranslator(locale);
 	} from '../../lib/i18n/messages/craps';
 	import type { MessageKey } from '../../lib/i18n/translate';
 	import {
+		canOfferGuestReset,
+		DEFAULT_GUEST_GAME_BALANCE,
 		isGuestModeValue,
 		loadGuestBankroll,
 		persistGuestBankroll,
 		shouldSyncAccountChips,
 	} from '../../lib/public-game-session';
+	import { canResetCrapsGuest } from '../../lib/craps/guestReset';
 	import { createSettlementGate, newSettlementId, type SettleRoundResult } from '../../lib/wallet';
 
 	// Browser locale handoff: AppLayout writes data-locale on <html>.
@@ -632,6 +662,9 @@ const cabinet = cabinetTranslator(locale);
 		// locally. The roll button stays disabled and retry falls through to reset
 		// until the user explicitly resets (re-syncing the authoritative balance).
 		let settlementBlocked = false;
+		// A roll awaits a dice animation before resolving; this flag gates
+		// re-entry and resets until the roll handler's finally releases it.
+		let rollInFlight = false;
 
 		function persistSession() {
 			const state = game.getState();
@@ -772,6 +805,43 @@ const cabinet = cabinetTranslator(locale);
 			updateUI();
 			showMessage(t('settlementReset'));
 			resetSettlementBtn.disabled = false;
+		});
+
+		// Guest practice-chip reset: local-only restore of the anonymous
+		// bankroll to the default practice balance. Live contract bets are
+		// never discarded — only a bet-free table between rolls can reset.
+		const guestResetBtn = document.getElementById('btn-guest-reset') as HTMLButtonElement | null;
+		function updateGuestResetVisibility(): void {
+			if (!guestResetBtn) return;
+			const state = game.getState();
+			guestResetBtn.hidden =
+				!isGuestMode ||
+				rollInFlight ||
+				state.activeBets.length > 0 ||
+				!canOfferGuestReset(true, state.chipBalance);
+		}
+		// The overlay copy serves guests stuck behind the insufficient-chips
+		// overlay; both entries share the same guarded reset.
+		const guestResetButtons = [
+			guestResetBtn,
+			document.getElementById('btn-guest-reset-overlay'),
+		].filter((button): button is HTMLButtonElement => button instanceof HTMLButtonElement);
+		guestResetButtons.forEach((guestResetBtn) => {
+			guestResetBtn.addEventListener('click', () => {
+				if (!isGuestMode) return;
+				const state = game.getState();
+				if (!canResetCrapsGuest({ rollInFlight, activeBetCount: state.activeBets.length })) {
+					return;
+				}
+				if (!canOfferGuestReset(true, state.chipBalance)) return;
+				game.reset(DEFAULT_GUEST_GAME_BALANCE);
+				serverSyncedBalance = DEFAULT_GUEST_GAME_BALANCE;
+				insufOverlay.classList.add('hidden');
+				insufOverlay.classList.remove('flex');
+				// persistSession drops the now-empty snapshot and writes the shared
+				// bankroll key, so a reload cannot resurrect the old balance.
+				updateUI();
+			});
 		});
 
 		function restoreSession() {
@@ -1005,6 +1075,7 @@ const cabinet = cabinetTranslator(locale);
 			// An authenticated roll cannot start while its previous resolved wagers
 			// still need wallet settlement. Guests remain local-only and are never gated.
 			rollButton.disabled =
+				rollInFlight ||
 				!game.canRoll() ||
 				(shouldSyncAccountChips({ isGuestMode }) &&
 					(settlementGate.isBlocked || settlementBlocked));
@@ -1107,6 +1178,7 @@ const cabinet = cabinetTranslator(locale);
 
 			// Active bets list
 			renderActiveBets(state.activeBets);
+			updateGuestResetVisibility();
 			if (persist) persistSession();
 		}
 
@@ -1405,6 +1477,7 @@ const cabinet = cabinetTranslator(locale);
 
 		// Roll button
 		rollButton.addEventListener('click', async () => {
+			if (rollInFlight) return;
 			if (
 				shouldSyncAccountChips({ isGuestMode }) &&
 				(settlementGate.isBlocked || settlementBlocked)
@@ -1412,6 +1485,7 @@ const cabinet = cabinetTranslator(locale);
 				showSettlementRecovery(t('settlementPending'));
 				return;
 			}
+			rollInFlight = true;
 			rollButton.disabled = true;
 			try {
 				const prevPhase = game.getState().phase;
@@ -1466,6 +1540,9 @@ const cabinet = cabinetTranslator(locale);
 				console.error('[CRAPS] Unexpected error in roll handler:', err);
 				showMessage(t('errorUnexpected'), 'error');
 			} finally {
+				// Release the in-flight flag before the control refresh so the
+				// roll button re-enables only once no roll is pending.
+				rollInFlight = false;
 				updateUI({ persist: false });
 			}
 		});

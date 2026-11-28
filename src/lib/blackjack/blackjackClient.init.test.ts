@@ -356,11 +356,10 @@ function buildBlackjackDOM(options: {
 	settingsPanel.className = 'hidden';
 	root.appendChild(settingsPanel);
 
-	const startingChipsInput = document.createElement('input');
-	startingChipsInput.id = 'setting-starting-chips';
-	startingChipsInput.type = 'number';
-	startingChipsInput.value = '1000';
-	settingsPanel.appendChild(startingChipsInput);
+	const btnGuestReset = document.createElement('button');
+	btnGuestReset.id = 'btn-guest-reset';
+	btnGuestReset.className = 'hidden';
+	statusWrapper.appendChild(btnGuestReset);
 
 	const minBetInput = document.createElement('input');
 	minBetInput.id = 'setting-min-bet';
@@ -731,7 +730,7 @@ describe('Blackjack client initialization and settlement flow', () => {
 
 		btnToggle.click();
 		expect(settingsPanel.classList.contains('hidden')).toBe(false);
-		expect(document.activeElement).toBe(document.getElementById('setting-starting-chips'));
+		expect(document.activeElement).toBe(document.getElementById('setting-min-bet'));
 
 		btnToggle.click();
 		expect(settingsPanel.classList.contains('hidden')).toBe(true);
@@ -860,6 +859,174 @@ describe('Blackjack client initialization and settlement flow', () => {
 		} finally {
 			delete document.documentElement.dataset.locale;
 			root.remove();
+		}
+	});
+
+	test('saving guest settings never writes the chip balance', async () => {
+		installFetch();
+		const root = buildBlackjackDOM({ guestMode: true, userId: 'guest-save', initialBalance: 750 });
+		initBlackjackClient();
+		await flush(5);
+
+		const minBetInput = document.getElementById('setting-min-bet') as HTMLInputElement;
+		const maxBetInput = document.getElementById('setting-max-bet') as HTMLInputElement;
+		minBetInput.value = '20';
+		maxBetInput.value = '400';
+		(document.getElementById('btn-save-settings') as HTMLButtonElement).click();
+		await flush(2);
+
+		const statusEl = document.getElementById('game-status') as HTMLElement;
+		expect(statusEl.textContent).toContain('Settings saved');
+		// The balance stays exactly as restored from the bankroll; settings
+		// are limits only.
+		expect((document.getElementById('player-balance') as HTMLElement).textContent).toContain('750');
+		// No round was played and no settings-save balance write happens, so
+		// the bankroll key is never touched.
+		expect(localStorage.getItem('blackjack-bankroll:guest-save')).toBeNull();
+
+		root.remove();
+	});
+
+	test('save settings rejects a minimum bet above the practice-reset cap', async () => {
+		installFetch();
+		const root = buildBlackjackDOM({ guestMode: true, userId: 'guest-cap', initialBalance: 1000 });
+		initBlackjackClient();
+		await flush(5);
+
+		const minBetInput = document.getElementById('setting-min-bet') as HTMLInputElement;
+		const maxBetInput = document.getElementById('setting-max-bet') as HTMLInputElement;
+		minBetInput.value = '2000';
+		maxBetInput.value = '5000';
+		(document.getElementById('btn-save-settings') as HTMLButtonElement).click();
+		await flush(2);
+
+		const statusEl = document.getElementById('game-status') as HTMLElement;
+		expect(statusEl.textContent).toContain('Minimum bet cannot exceed');
+		// Stored settings keep the previous valid values.
+		const stored = JSON.parse(
+			localStorage.getItem('arcturus:blackjack:settings:guest-cap') ?? '{}',
+		);
+		expect(stored.minBet).toBeUndefined();
+
+		root.remove();
+	});
+
+	test('guest reset restores the default bankroll from a settled busted hand', async () => {
+		installFetch();
+		// Math.random ~1 leaves the deck reading from its tail: the player is
+		// dealt K+Q (20), hits 9 and busts — deterministic.
+		const originalRandom = Math.random;
+		Math.random = () => 0.999999;
+		try {
+			const root = buildBlackjackDOM({
+				guestMode: true,
+				userId: 'guest-reset',
+				initialBalance: 100,
+			});
+			localStorage.setItem('blackjack-bankroll:guest-reset', '100');
+			initBlackjackClient();
+			await flush(5);
+
+			const btnGuestReset = document.getElementById('btn-guest-reset') as HTMLButtonElement;
+			// A balance below the default offers the reset while betting.
+			expect(btnGuestReset.hidden).toBe(false);
+
+			// Play a busted round to reach the settled 'complete' phase with the
+			// New Round button visible.
+			const betAmountInput = document.getElementById('bet-amount') as HTMLInputElement;
+			betAmountInput.value = '50';
+			clickDeal();
+			await flush(2);
+			const btnHit = document.getElementById('btn-hit') as HTMLButtonElement;
+			let hits = 0;
+			while (!btnHit.disabled && hits < 12) {
+				btnHit.click();
+				hits += 1;
+			}
+			await flush(10);
+
+			const btnNewRound = document.getElementById('btn-new-round') as HTMLButtonElement;
+			expect(btnNewRound.classList.contains('hidden')).toBe(false);
+
+			// Reset from the settled busted hand: New Round cleanup first, then
+			// adopt 1,000.
+			btnGuestReset.click();
+			await flush(5);
+
+			expect((document.getElementById('player-balance') as HTMLElement).textContent).toContain(
+				'1,000',
+			);
+			expect(localStorage.getItem('blackjack-bankroll:guest-reset')).toBe('1000');
+			expect(btnNewRound.classList.contains('hidden')).toBe(true);
+			// The betting UI is back and the offer is gone at the default balance.
+			expect(
+				(document.getElementById('betting-controls') as HTMLElement).classList.contains('hidden'),
+			).toBe(false);
+			expect(btnGuestReset.hidden).toBe(true);
+
+			root.remove();
+		} finally {
+			Math.random = originalRandom;
+		}
+	});
+
+	test('guest reset is denied while a busted round is still pending completion', async () => {
+		installFetch();
+		// Math.random = ~1 leaves the deck unshuffled: the player draws
+		// A+3 (soft 14), hits 5 (19), then 6 (bust) — deterministic.
+		const originalRandom = Math.random;
+		Math.random = () => 0.999999;
+		try {
+			const root = buildBlackjackDOM({
+				guestMode: true,
+				userId: 'guest-pending',
+				initialBalance: 100,
+			});
+			initBlackjackClient();
+			await flush(5);
+
+			const betAmountInput = document.getElementById('bet-amount') as HTMLInputElement;
+			betAmountInput.value = '50';
+			clickDeal();
+			await flush(2);
+
+			// Hit synchronously until the busting hit; the completion timer has
+			// not fired, so the round is 'complete' without the New Round button.
+			const btnHit = document.getElementById('btn-hit') as HTMLButtonElement;
+			let hits = 0;
+			while (!btnHit.disabled && hits < 12) {
+				btnHit.click();
+				hits += 1;
+			}
+			expect(hits).toBeLessThan(12);
+			const btnNewRound = document.getElementById('btn-new-round') as HTMLButtonElement;
+			expect(btnNewRound.classList.contains('hidden')).toBe(true);
+
+			// A reset click in the pending window is refused.
+			const btnGuestReset = document.getElementById('btn-guest-reset') as HTMLButtonElement;
+			btnGuestReset.click();
+			expect(localStorage.getItem('blackjack-bankroll:guest-pending')).toBe('50');
+			expect((document.getElementById('player-balance') as HTMLElement).textContent).toContain(
+				'50',
+			);
+
+			// After the completion timer fires the hand is settled (bust keeps the
+			// 50 remaining chips) and the same reset click restores the default
+			// bankroll.
+			await flush(10);
+			expect(btnNewRound.classList.contains('hidden')).toBe(false);
+			expect(localStorage.getItem('blackjack-bankroll:guest-pending')).toBe('50');
+			btnGuestReset.click();
+			await flush(5);
+
+			expect((document.getElementById('player-balance') as HTMLElement).textContent).toContain(
+				'1,000',
+			);
+			expect(localStorage.getItem('blackjack-bankroll:guest-pending')).toBe('1000');
+
+			root.remove();
+		} finally {
+			Math.random = originalRandom;
 		}
 	});
 });

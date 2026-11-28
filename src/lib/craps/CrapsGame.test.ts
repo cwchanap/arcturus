@@ -927,10 +927,30 @@ describe('CrapsGame — reset and restoreState edge cases', () => {
 		expect(state.lastRoll).toBeNull();
 	});
 
-	test('hasInsufficientChips reflects balance vs minBet', () => {
+	test('hasInsufficientChips reflects balance vs minBet with an empty table', () => {
 		const g = makeGame(1000);
 		expect(g.hasInsufficientChips()).toBe(false);
 		g.setBalance(3);
 		expect(g.hasInsufficientChips()).toBe(true);
+	});
+
+	test('hasInsufficientChips stays false with a live contract bet at a broke balance', () => {
+		const g = makeGame(10);
+		g.placeBet('passLine', 5);
+		setRoll(4, 2); // point 6 established
+		g.roll();
+		g.setBalance(0);
+		expect(g.getState().activeBets.length).toBeGreaterThan(0);
+		expect(g.hasInsufficientChips()).toBe(false);
+	});
+
+	test('hasInsufficientChips is false with off-only removable bets and a low balance', () => {
+		const g = makeGame(10);
+		// Place/buy/hardway bets sit off during the come-out; they are removable,
+		// so the player is not stuck and the overlay must not fire.
+		g.placeBet('place6', 5);
+		g.setBalance(0);
+		expect(g.getState().activeBets.length).toBe(1);
+		expect(g.hasInsufficientChips()).toBe(false);
 	});
 });

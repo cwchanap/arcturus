@@ -7,7 +7,11 @@ import SplitHandsContainer from '../../components/SplitHandsContainer.astro';
 import { createPublicGameSession } from '../../lib/public-game-session';
 import { blackjackTranslator } from '../../lib/i18n/messages/blackjack';
 import { getGameName } from '../../lib/i18n/messages/games';
-import { formatChips } from '../../lib/i18n/messages/common';
+import {
+	formatChips,
+	getGuestResetExplanation,
+	getGuestResetLabel,
+} from '../../lib/i18n/messages/common';
 
 const user = Astro.locals.user;
 const locale = Astro.locals.locale;
@@ -176,6 +180,13 @@ const clientUserId = gameSession.clientUserId;
 					<div id="game-status" role="status" aria-live="polite">
 						{t('placeBet')}
 					</div>
+					<button
+						id="btn-guest-reset"
+						class="hidden mt-2 deco-btn px-4 py-2 rounded-lg text-sm"
+						title={getGuestResetExplanation(locale)}
+					>
+						{getGuestResetLabel(locale)}
+					</button>
 				</div>
 				<div class="cabinet-advisor">
 					<button id="btn-ai-rival" class="cabinet-advice-button" title={t('aiAdvisorTitle')}>
@@ -275,22 +286,6 @@ const clientUserId = gameSession.clientUserId;
 							<h4 class="text-sm font-semibold text-[var(--deco-muted)] uppercase tracking-wide">
 								{t('bettingLimits')}
 							</h4>
-							<div>
-								<label
-									for="setting-starting-chips"
-									class="block text-sm text-[var(--deco-muted)] mb-1"
-								>
-									{t('startingChips')}
-								</label>
-								<input
-									type="number"
-									id="setting-starting-chips"
-									min="100"
-									max="100000"
-									value="1000"
-									class="w-full bg-[var(--deco-obsidian)] border border-[var(--deco-line)] rounded-lg px-4 py-2 text-[var(--deco-ivory)] focus:border-[var(--deco-brass)] focus:outline-none"
-								/>
-							</div>
 							<div>
 								<label for="setting-min-bet" class="block text-sm text-[var(--deco-muted)] mb-1">
 									{t('minimumBet')}

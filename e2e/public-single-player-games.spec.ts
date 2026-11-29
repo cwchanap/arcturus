@@ -486,6 +486,9 @@ test.describe('public single-player games', () => {
 
 		await page.reload({ waitUntil: 'domcontentloaded' });
 		await expect(page.locator('#chip-balance')).toContainText('1,000 chip');
+
+		// The local-only guarantee still holds after the reload.
+		expect(walletRequests).toEqual([]);
 	});
 
 	test('multiplayer poker lobby remains protected', async ({ page }) => {

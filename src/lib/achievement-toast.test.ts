@@ -32,6 +32,33 @@ const createMockElement = (): MockElement => {
 	};
 };
 
+type ToastMocks = {
+	toast: MockElement;
+	icon: MockElement;
+	name: MockElement;
+	announcer: MockElement;
+};
+
+// Mirrors the shipped markup: toast idle [hidden], the always-mounted live
+// region never hidden.
+const createToastMocks = (): ToastMocks => {
+	const announcer = createMockElement();
+	announcer.hidden = false;
+	return {
+		toast: createMockElement(),
+		icon: createMockElement(),
+		name: createMockElement(),
+		announcer,
+	};
+};
+
+const bindMocks = (mocks: ToastMocks) => ({
+	toast: mocks.toast as unknown as HTMLElement,
+	icon: mocks.icon as unknown as HTMLElement,
+	name: mocks.name as unknown as HTMLElement,
+	announcer: mocks.announcer as unknown as HTMLElement,
+});
+
 const originalWindow = Object.getOwnPropertyDescriptor(globalThis, 'window');
 const originalDocument = Object.getOwnPropertyDescriptor(globalThis, 'document');
 const happyWindow = new Window();
@@ -58,7 +85,17 @@ afterAll(() => {
 });
 
 describe('initAchievementToast', () => {
-	test('shows toast and sets text on enqueue', () => {
+	test('starts idle: empty announcer, nothing announced before a grant', () => {
+		const mocks = createToastMocks();
+
+		initAchievementToast(() => bindMocks(mocks));
+
+		// No placeholder copy in the live region before any grant arrives.
+		expect(mocks.announcer.textContent).toBe('');
+		expect(mocks.toast.hidden).toBe(true);
+	});
+
+	test('shows toast, sets text, and announces the named grant', () => {
 		const originalSetTimeout = global.setTimeout;
 		const timers: Array<() => void> = [];
 		global.setTimeout = ((callback: () => void) => {
@@ -67,24 +104,20 @@ describe('initAchievementToast', () => {
 		}) as typeof setTimeout;
 
 		try {
-			const toast = createMockElement();
-			const icon = createMockElement();
-			const name = createMockElement();
+			const mocks = createToastMocks();
 
-			const { enqueue } = initAchievementToast(() => ({
-				toast: toast as unknown as HTMLElement,
-				icon: icon as unknown as HTMLElement,
-				name: name as unknown as HTMLElement,
-			}));
+			const { enqueue } = initAchievementToast(() => bindMocks(mocks));
 
 			enqueue([{ id: 'high_roller', icon: '🏆' }]);
 
-			expect(icon.textContent).toBe('🏆');
-			expect(name.textContent).toBe('High Roller');
-			expect(toast.classList.has('opacity-100')).toBe(true);
-			expect(toast.classList.has('translate-y-0')).toBe(true);
+			expect(mocks.icon.textContent).toBe('🏆');
+			expect(mocks.name.textContent).toBe('High Roller');
+			// The live region receives the icon plus the localized name.
+			expect(mocks.announcer.textContent).toBe('🏆 High Roller');
+			expect(mocks.toast.classList.has('opacity-100')).toBe(true);
+			expect(mocks.toast.classList.has('translate-y-0')).toBe(true);
 			// Showing a named grant reveals the initially-hidden markup.
-			expect(toast.hidden).toBe(false);
+			expect(mocks.toast.hidden).toBe(false);
 		} finally {
 			global.setTimeout = originalSetTimeout;
 		}
@@ -100,27 +133,22 @@ describe('initAchievementToast', () => {
 		happyWindow.document.documentElement.dataset.locale = 'ja';
 
 		try {
-			const toast = createMockElement();
-			const icon = createMockElement();
-			const name = createMockElement();
+			const mocks = createToastMocks();
 
-			const { enqueue } = initAchievementToast(() => ({
-				toast: toast as unknown as HTMLElement,
-				icon: icon as unknown as HTMLElement,
-				name: name as unknown as HTMLElement,
-			}));
+			const { enqueue } = initAchievementToast(() => bindMocks(mocks));
 
 			enqueue([{ id: 'high_roller', icon: '🏆' }]);
 
-			expect(icon.textContent).toBe('🏆');
-			expect(name.textContent).toBe('ハイローラー');
+			expect(mocks.icon.textContent).toBe('🏆');
+			expect(mocks.name.textContent).toBe('ハイローラー');
+			expect(mocks.announcer.textContent).toBe('🏆 ハイローラー');
 		} finally {
 			delete happyWindow.document.documentElement.dataset.locale;
 			global.setTimeout = originalSetTimeout;
 		}
 	});
 
-	test('hides toast after timeout callbacks run', () => {
+	test('hides toast after timeout callbacks run and clears the announcer', () => {
 		const originalSetTimeout = global.setTimeout;
 		const timers: Array<() => void> = [];
 		global.setTimeout = ((callback: () => void) => {
@@ -129,33 +157,28 @@ describe('initAchievementToast', () => {
 		}) as typeof setTimeout;
 
 		try {
-			const toast = createMockElement();
-			const icon = createMockElement();
-			const name = createMockElement();
+			const mocks = createToastMocks();
 
-			const { enqueue } = initAchievementToast(() => ({
-				toast: toast as unknown as HTMLElement,
-				icon: icon as unknown as HTMLElement,
-				name: name as unknown as HTMLElement,
-			}));
+			const { enqueue } = initAchievementToast(() => bindMocks(mocks));
 
 			enqueue([{ id: 'high_roller', icon: '🏆' }]);
+			expect(mocks.announcer.textContent).not.toBe('');
 
 			const calledTimers = new Set<number>();
 			let hideToastIndex = -1;
 			for (let i = 0; i < timers.length; i++) {
-				const hadHidden = toast.classList.has('opacity-0');
+				const hadHidden = mocks.toast.classList.has('opacity-0');
 				timers[i]();
 				calledTimers.add(i);
-				if (!hadHidden && toast.classList.has('opacity-0')) {
+				if (!hadHidden && mocks.toast.classList.has('opacity-0')) {
 					hideToastIndex = i;
 					break;
 				}
 			}
 
 			expect(hideToastIndex).not.toBe(-1);
-			expect(toast.classList.has('opacity-0')).toBe(true);
-			expect(toast.classList.has('translate-y-4')).toBe(true);
+			expect(mocks.toast.classList.has('opacity-0')).toBe(true);
+			expect(mocks.toast.classList.has('translate-y-4')).toBe(true);
 
 			expect(timers.length).toBe(2);
 			// Find a timer that hasn't been called yet
@@ -173,12 +196,56 @@ describe('initAchievementToast', () => {
 				finishToast();
 			}
 
-			expect(icon.textContent).toBe('');
-			expect(name.textContent).toBe('');
-			expect(toast.classList.has('opacity-100')).toBe(false);
-			expect(toast.classList.has('translate-y-0')).toBe(false);
+			expect(mocks.icon.textContent).toBe('');
+			expect(mocks.name.textContent).toBe('');
+			// Back at idle the live region is empty again, so the next grant
+			// re-announces.
+			expect(mocks.announcer.textContent).toBe('');
+			expect(mocks.toast.classList.has('opacity-100')).toBe(false);
+			expect(mocks.toast.classList.has('translate-y-0')).toBe(false);
 			// The toast returns to the [hidden] idle state once the queue clears.
-			expect(toast.hidden).toBe(true);
+			expect(mocks.toast.hidden).toBe(true);
+		} finally {
+			global.setTimeout = originalSetTimeout;
+		}
+	});
+
+	test('dispose mid-show restores idle: hidden toast, idle classes, empty announcer', () => {
+		const originalSetTimeout = global.setTimeout;
+		const timers: Array<() => void> = [];
+		global.setTimeout = ((callback: () => void) => {
+			timers.push(callback);
+			return 0 as unknown as ReturnType<typeof setTimeout>;
+		}) as typeof setTimeout;
+
+		try {
+			const mocks = createToastMocks();
+
+			const { enqueue, dispose } = initAchievementToast(() => bindMocks(mocks));
+
+			enqueue([{ id: 'high_roller', icon: '🏆' }]);
+			expect(mocks.toast.hidden).toBe(false);
+			expect(mocks.announcer.textContent).toBe('🏆 High Roller');
+
+			// Dispose while the toast is on screen (no timer callbacks run).
+			dispose();
+
+			expect(mocks.toast.hidden).toBe(true);
+			expect(mocks.toast.classList.has('opacity-0')).toBe(true);
+			expect(mocks.toast.classList.has('pointer-events-none')).toBe(true);
+			expect(mocks.toast.classList.has('translate-y-4')).toBe(true);
+			expect(mocks.toast.classList.has('opacity-100')).toBe(false);
+			expect(mocks.toast.classList.has('translate-y-0')).toBe(false);
+			expect(mocks.icon.textContent).toBe('');
+			expect(mocks.name.textContent).toBe('');
+			expect(mocks.announcer.textContent).toBe('');
+
+			// Pending timers were cancelled: running the captured callbacks must
+			// not throw or resurrect state.
+			for (const callback of timers) {
+				expect(() => callback()).not.toThrow();
+			}
+			expect(mocks.toast.hidden).toBe(true);
 		} finally {
 			global.setTimeout = originalSetTimeout;
 		}

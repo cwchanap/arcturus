@@ -23,7 +23,10 @@ let shopState: ShopState | null = null;
 if (session) {
 	const d1 = Astro.locals.env?.DB;
 	if (!d1) {
-		return new Response(t('serviceUnavailable'), { status: 503 });
+		return new Response(t('serviceUnavailable'), {
+			status: 503,
+			headers: { 'Cache-Control': 'private, no-store' },
+		});
 	}
 	// The wallet read is the authoritative SSR balance; ownership/equipment come
 	// from the shop state read so the rendered tiles agree with the database.
@@ -37,7 +40,10 @@ if (session) {
 		return null;
 	});
 	if (!state) {
-		return new Response(t('serviceUnavailable'), { status: 503 });
+		return new Response(t('serviceUnavailable'), {
+			status: 503,
+			headers: { 'Cache-Control': 'private, no-store' },
+		});
 	}
 	const [walletBalance, stateRead] = state;
 	shopState = stateRead;

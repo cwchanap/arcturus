@@ -270,6 +270,8 @@ test.describe('missions guest preview', () => {
 		await expect(preview.locator('.claim-btn')).toHaveCount(0);
 		await expect(preview.locator('#claim-login-btn')).toHaveCount(0);
 		await expect(preview.locator('[data-testid^="progress-"]')).toHaveCount(0);
+		// No reroll affordance either: the preview has no live missions to reroll.
+		await expect(preview.locator('.reroll-btn')).toHaveCount(0);
 		await expect(page.locator('#missions-board')).toHaveCount(0);
 
 		await expect(page.getByTestId('missions-signin-cta')).toHaveAttribute('href', '/signin');
@@ -278,6 +280,7 @@ test.describe('missions guest preview', () => {
 		// used to disable every clicked button is scoped to #missions-board).
 		const sound = page.locator('[data-sound-toggle]');
 		await expect(sound).toBeEnabled();
+		await expect(sound).toHaveAttribute('aria-pressed', 'true');
 		await sound.click();
 		await expect(sound).toHaveAttribute('aria-pressed', 'false');
 		await expect(page.locator('[data-locale-picker]')).toBeEnabled();
@@ -291,6 +294,13 @@ test.describe('missions guest preview', () => {
 					path.startsWith('/api/wallet'),
 			),
 		).toEqual([]);
+
+		// The picker actually drives the locale (cookie + reload, same proof
+		// as i18n-activation.spec): the preview heading switches to zh-Hant.
+		const html = page.locator('html');
+		await page.locator('[data-locale-picker]').selectOption('zh-Hant');
+		await expect(html).toHaveAttribute('lang', 'zh-Hant', { timeout: 15_000 });
+		await expect(page.getByRole('heading', { name: '任務範例' })).toBeVisible();
 	});
 });
 
@@ -305,9 +315,17 @@ test.describe('missions board scoping', () => {
 
 		const sound = page.locator('[data-sound-toggle]');
 		await expect(sound).toBeEnabled();
+		await expect(sound).toHaveAttribute('aria-pressed', 'true');
 		await sound.click();
 		await expect(sound).toHaveAttribute('aria-pressed', 'false');
 		await sound.click();
 		await expect(sound).toHaveAttribute('aria-pressed', 'true');
+
+		// The picker actually drives the board's locale (cookie + reload, same
+		// proof as i18n-activation.spec).
+		const html = page.locator('html');
+		await page.locator('[data-locale-picker]').selectOption('zh-Hant');
+		await expect(html).toHaveAttribute('lang', 'zh-Hant', { timeout: 15_000 });
+		await expect(page.getByRole('heading', { name: '每日任務' })).toBeVisible();
 	});
 });

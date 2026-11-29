@@ -1,7 +1,8 @@
 /**
  * Shared big-win celebration: one viewport-center overlay with a chip burst
- * (plus ribbon, localized title and animated net amount on huge tiers), and
- * the shipped SFX clips, gated by the site-wide sound preference. Games call
+ * (plus the ribbon on huge tiers, or a static localized title/amount badge
+ * otherwise) and the shipped SFX clips, gated by the site-wide sound
+ * preference. Games call
  * `celebrateWin` (net win vs stake) or, for Poker, resolve the tier with
  * `winTier` against big blinds and call `showCelebration` directly. The
  * overlay is pointer-transparent and aria-hidden because every game already
@@ -72,7 +73,9 @@ export function showCelebration(tier: WinTier, amount: number): void {
 		if (!reduced) spawnBurst(host);
 		if (tier === 'huge') {
 			host.appendChild(buildRibbon(amount, locale, reduced));
-		} else if (reduced) {
+		} else {
+			// The big tier gets the same static badge in normal motion (so the
+			// win stays identifiable past the particle burst) and reduced motion.
 			host.appendChild(buildStaticAmount(amount, locale));
 		}
 		// Audio follows the mute preference alone; reduced motion limits visuals.
@@ -249,7 +252,6 @@ function buildRibbon(amount: number, locale: Locale, reduced: boolean): HTMLDivE
 
 function buildStaticAmount(amount: number, locale: Locale): HTMLDivElement {
 	const badge = document.createElement('div');
-	badge.textContent = formatChips(amount, locale);
 	const style = badge.style;
 	style.position = 'absolute';
 	style.left = '50%';
@@ -264,6 +266,21 @@ function buildStaticAmount(amount: number, locale: Locale): HTMLDivElement {
 	style.fontSize = 'clamp(24px, 4vw, 40px)';
 	style.textShadow = '0 2px 8px rgba(0, 0, 0, 0.9)';
 	style.whiteSpace = 'nowrap';
+	style.display = 'flex';
+	style.flexDirection = 'column';
+	style.alignItems = 'center';
+	style.gap = '6px';
+
+	const title = document.createElement('div');
+	title.dataset.celebrationTitle = '';
+	title.textContent = createTranslator(CELEBRATION_MESSAGES, locale)('title');
+
+	const amountText = document.createElement('div');
+	amountText.dataset.celebrationAmount = '';
+	amountText.textContent = formatChips(amount, locale);
+
+	badge.appendChild(title);
+	badge.appendChild(amountText);
 	return badge;
 }
 

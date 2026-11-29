@@ -165,6 +165,8 @@ export class PokerGame {
 	// Successful rival bubbles shown this hand; the renderer owns the DOM and
 	// its timer, so only the 0–2 quota lives here.
 	private rivalTalkShown = 0;
+	/** Betting chatter quota: one rolled bubble per hand, separate from hand-end reactions. */
+	private bettingTalkShown = 0;
 	private readonly talkRandom: () => number;
 	private pendingChipReset = false; // Flag to reset chips on next deal
 	private hasServerSyncedBalance = false;
@@ -461,7 +463,10 @@ export class PokerGame {
 	/**
 	 * Maybe show one decorative rival line. The hand quota and an active
 	 * betting bubble are checked before any RNG draw; a failed appearance roll
-	 * costs exactly one draw. Hand-end reactions may replace a visible bubble.
+	 * costs exactly one draw. Hand-end reactions may replace a visible bubble
+	 * and are the event itself: they skip the probability roll so an eligible
+	 * result reliably reacts, while betting chatter stays at 50% and one bubble
+	 * per hand.
 	 */
 	private tryRivalTalk(
 		playerId: number,
@@ -471,10 +476,16 @@ export class PokerGame {
 		if (this.rivalTalkShown >= 2) return;
 		const personality = this.aiConfigs.get(playerId)?.personality;
 		if (!personality) return;
-		if (!replace && this.ui.hasActiveRivalTalk()) return;
-		if (this.talkRandom() >= 0.5) return;
+		if (!replace) {
+			if (this.ui.hasActiveRivalTalk()) return;
+			if (this.bettingTalkShown >= 1) return;
+			if (this.talkRandom() >= 0.5) return;
+		}
 		const line = pickRivalLine(personality, event, this.talkRandom);
-		if (this.ui.showRivalTalk(playerId, line, { replace })) this.rivalTalkShown += 1;
+		if (this.ui.showRivalTalk(playerId, line, { replace })) {
+			this.rivalTalkShown += 1;
+			if (!replace) this.bettingTalkShown += 1;
+		}
 	}
 
 	/** Seat names and rival styles for the recap's avatars. */
@@ -1258,6 +1269,7 @@ export class PokerGame {
 		this.ui.clearHandResult();
 		this.ui.clearSeatActions();
 		this.rivalTalkShown = 0;
+		this.bettingTalkShown = 0;
 		this.ui.clearRivalTalk();
 
 		// Deal 2 cards to each funded player

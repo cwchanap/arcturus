@@ -1,5 +1,8 @@
-import { describe, expect, test } from 'bun:test';
+import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
+import { Window } from 'happy-dom';
 import type { CrapsBet, RollResult } from './types';
+import { celebrateWin } from '../celebration';
+import { formatChips } from '../i18n/messages/common';
 import {
 	buildCrapsSettlementCommand,
 	getAvailableCrapsBalance,
@@ -134,5 +137,80 @@ describe('Craps available balance', () => {
 	test('rejects an invalid active at-risk amount with a distinct message', () => {
 		expect(() => getAvailableCrapsBalance(1000, -1)).toThrow('Invalid active at-risk amount');
 		expect(() => getAvailableCrapsBalance(1000, 50.5)).toThrow('Invalid active at-risk amount');
+	});
+});
+
+describe('Craps big-win celebration seam', () => {
+	// Drives the exact celebrateWin call shape of the craps.astro roll handler
+	// against the real celebration renderer: a qualifying roll must celebrate
+	// once with the NET delta over the resolved stake — never the gross payout,
+	// and never a below-threshold net win.
+	const originalWindow = Object.getOwnPropertyDescriptor(globalThis, 'window');
+	const originalDocument = Object.getOwnPropertyDescriptor(globalThis, 'document');
+	const happyWindow = new Window();
+	const doc = happyWindow.document as unknown as Document;
+
+	beforeAll(() => {
+		Object.defineProperty(globalThis, 'window', {
+			configurable: true,
+			writable: true,
+			value: happyWindow,
+		});
+		Object.defineProperty(globalThis, 'document', {
+			configurable: true,
+			writable: true,
+			value: doc,
+		});
+	});
+
+	afterAll(() => {
+		happyWindow.close();
+		if (originalWindow) Object.defineProperty(globalThis, 'window', originalWindow);
+		else Reflect.deleteProperty(globalThis, 'window');
+		if (originalDocument) Object.defineProperty(globalThis, 'document', originalDocument);
+		else Reflect.deleteProperty(globalThis, 'document');
+	});
+
+	test('a sub-threshold net win never celebrates', () => {
+		const result = rollResult({
+			evaluations: [
+				{
+					bet: { id: 'pass', type: 'passLine', amount: 10, odds: 50 },
+					outcome: 'win',
+					payout: 70,
+				},
+			],
+			netDelta: 100,
+		});
+
+		celebrateWin({ win: result.netDelta, stake: resolvedCrapsStake(result) });
+
+		// 100 net over the 60 resolved stake is 1.67x — below the 5x threshold.
+		expect(doc.querySelectorAll('[data-celebration-overlay]')).toHaveLength(0);
+	});
+
+	test('a qualifying net win celebrates once with the net delta as the badge amount', () => {
+		const result = rollResult({
+			evaluations: [
+				{
+					bet: { id: 'pass', type: 'passLine', amount: 10, odds: 50 },
+					outcome: 'win',
+					payout: 70,
+				},
+				{ bet: bet('continue', 'place8'), outcome: 'continue', payout: 0 },
+			],
+			netDelta: 320,
+		});
+
+		celebrateWin({ win: result.netDelta, stake: resolvedCrapsStake(result) });
+
+		expect(doc.querySelectorAll('[data-celebration-overlay]')).toHaveLength(1);
+		// The 320 net (5.3x the 60 stake) is celebrated, not the gross payout.
+		expect(doc.querySelector('[data-celebration-amount]')?.textContent).toBe(
+			formatChips(320, 'en'),
+		);
+		expect(doc.querySelector('[data-celebration-title]')?.textContent).toBe('Big Win');
+		expect(doc.querySelector('[data-celebration-ribbon]')).toBeNull();
+		expect(doc.querySelectorAll('[data-celebration-overlay] img').length).toBeGreaterThan(0);
 	});
 });

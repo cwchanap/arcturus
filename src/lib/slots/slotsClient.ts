@@ -168,6 +168,7 @@ export function initSlotsClient(): void {
 	});
 
 	const guestResetBtn = document.getElementById('btn-guest-reset') as HTMLButtonElement | null;
+	const guestResetCaption = document.getElementById('btn-guest-reset-caption');
 	renderer.renderBalance(game.getBalance());
 	renderer.renderBet(game.getBet());
 	updateSpinEnabled();
@@ -208,6 +209,7 @@ export function initSlotsClient(): void {
 	function updateGuestResetVisibility(): void {
 		if (!guestResetBtn) return;
 		guestResetBtn.hidden = !isGuest || spinInFlight || !canOfferGuestReset(true, game.getBalance());
+		if (guestResetCaption) guestResetCaption.hidden = guestResetBtn.hidden;
 	}
 
 	function updateSpinEnabled(): void {

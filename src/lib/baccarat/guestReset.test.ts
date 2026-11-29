@@ -155,7 +155,7 @@ describe('applyBaccaratGuestReset (client reset path)', () => {
 		expect(storage['baccarat-bankroll:guest-path']).toBeUndefined();
 	});
 
-	test('the production overlay click recovers the UI through the real DOM wiring', () => {
+	test('the production result-panel click recovers a finished round through the real DOM wiring', () => {
 		const storage = installStorage();
 		const game = makeResolvedGame();
 
@@ -176,8 +176,11 @@ describe('applyBaccaratGuestReset (client reset path)', () => {
 		});
 		try {
 			win.document.body.innerHTML = `
-				<div id="insufficient-chips-overlay" class="fixed inset-0 flex items-center justify-center">
+				<div id="insufficient-chips-overlay" class="hidden">
 					<button id="btn-guest-reset-overlay" type="button"></button>
+				</div>
+				<div id="round-result">
+					<button id="btn-guest-reset-result" type="button" class="hidden"></button>
 				</div>
 				<div id="betting-area" class="betting-disabled"></div>
 				<span id="chip-balance"></span>
@@ -209,18 +212,17 @@ describe('applyBaccaratGuestReset (client reset path)', () => {
 				},
 			});
 
-			// Pre-click: the insufficient overlay is up and betting is locked.
-			expect(overlay.classList.contains('hidden')).toBe(false);
-			expect(overlay.classList.contains('flex')).toBe(true);
+			// Pre-click: the finished round shows the result-panel entry while the
+			// insufficient overlay stays down and betting is locked.
+			expect(overlay.classList.contains('hidden')).toBe(true);
 			expect(bettingArea.classList.contains('betting-disabled')).toBe(true);
 
-			(document.getElementById('btn-guest-reset-overlay') as HTMLButtonElement).click();
+			(document.getElementById('btn-guest-reset-result') as HTMLButtonElement).click();
 
-			// Full UI recovery through the production wiring: the overlay is
-			// dismissed, betting is usable again and the screen shows the
-			// restored 1,000 — with the bankroll persisted.
+			// Full UI recovery through the production wiring: the screen shows the
+			// restored 1,000, betting is usable again and the bankroll persisted —
+			// the untouched overlay never opened.
 			expect(overlay.classList.contains('hidden')).toBe(true);
-			expect(overlay.classList.contains('flex')).toBe(false);
 			expect(bettingArea.classList.contains('betting-disabled')).toBe(false);
 			expect(balanceEl.textContent).toBe('1,000 chips');
 			expect(game.getState().phase).toBe('betting');

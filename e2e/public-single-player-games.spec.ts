@@ -1,6 +1,10 @@
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
 
+// Matches playwright.config.ts baseURL; the bankroll seed init script only
+// runs on this origin's main document.
+const APP_ORIGIN = 'http://localhost:2000';
+
 async function dealBlackjackHand(page: Page, bet: number = 50) {
 	for (let attempt = 0; attempt < 5; attempt++) {
 		await page.fill('#bet-amount', String(bet));
@@ -274,13 +278,33 @@ test.describe('public single-player games', () => {
 			// run exactly once, so the reload after the reset re-seeds nothing and
 			// proves what the reset itself persisted.
 			await page.addInitScript(
-				({ key, unrelated, seed }) => {
-					if (sessionStorage.getItem('e2e-bankroll-seeded')) return;
-					sessionStorage.setItem('e2e-bankroll-seeded', '1');
+				({ key, unrelated, seed, origin }) => {
+					// Main document on the app origin only: never seed iframes or
+					// unrelated origins that share storage partitions.
+					if (window.top !== window || location.origin !== origin) return;
+					let alreadySeeded = false;
+					try {
+						alreadySeeded = sessionStorage.getItem('e2e-bankroll-seeded') === '1';
+					} catch {
+						// Storage can be unavailable; treat the tab as not yet seeded.
+					}
+					if (alreadySeeded) return;
 					localStorage.setItem(key, seed);
 					localStorage.setItem(unrelated, '4321');
+					try {
+						// The marker is written only after both seeds succeeded so a
+						// failed seed retries on the next load.
+						sessionStorage.setItem('e2e-bankroll-seeded', '1');
+					} catch {
+						// Without the marker the next load re-seeds; harmless fallback.
+					}
 				},
-				{ key: game.bankrollKey, unrelated: unrelatedKey, seed: String(game.seedBalance) },
+				{
+					key: game.bankrollKey,
+					unrelated: unrelatedKey,
+					seed: String(game.seedBalance),
+					origin: APP_ORIGIN,
+				},
 			);
 			await page.goto(game.path, { waitUntil: 'domcontentloaded' });
 			await expect(page.locator(game.rootSelector)).toHaveAttribute('data-guest-mode', 'true');

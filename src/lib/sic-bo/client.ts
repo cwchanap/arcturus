@@ -39,6 +39,7 @@ export function initSicBoClient(): void {
 	const action = document.getElementById('sic-bo-action') as HTMLButtonElement | null;
 	const clearBetsBtn = document.getElementById('sic-bo-clear-bets');
 	const guestResetBtn = document.getElementById('btn-guest-reset') as HTMLButtonElement | null;
+	const guestResetCaption = document.getElementById('btn-guest-reset-caption');
 	const recoveryHost = document.getElementById('sic-bo-recovery-host');
 	const dieCells = [0, 1, 2].map((i) => document.getElementById(`sic-bo-die-${i}`));
 
@@ -142,6 +143,7 @@ export function initSicBoClient(): void {
 			!settlement.isGuestMode ||
 			(state.phase === 'betting' && game.getTotalStake() > 0) ||
 			!canOfferGuestReset(true, state.balance);
+		if (guestResetCaption) guestResetCaption.hidden = guestResetBtn.hidden;
 	}
 
 	const settlement = createPublicGameSettlementController({

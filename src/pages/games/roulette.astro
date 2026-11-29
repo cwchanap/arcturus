@@ -229,6 +229,11 @@ const chipColors: Array<'red' | 'blue' | 'green' | 'gold' | 'black'> = [
 								{getGuestResetLabel(locale)}
 							</button>
 						)}
+						{gameSession.isGuest && (
+							<p id="btn-guest-reset-caption" hidden class="mt-1 text-xs text-[var(--deco-muted)]">
+								{getGuestResetExplanation(locale)}
+							</p>
+						)}
 					</div>
 				</div>
 			</section>

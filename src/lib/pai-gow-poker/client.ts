@@ -111,6 +111,7 @@ export function initPaiGowPokerClient(): void {
 	const confirmButton = root.querySelector<HTMLButtonElement>('#confirm-button');
 	const newRoundButton = root.querySelector<HTMLButtonElement>('#new-round-button');
 	const guestResetBtn = document.getElementById('btn-guest-reset') as HTMLButtonElement | null;
+	const guestResetCaption = document.getElementById('btn-guest-reset-caption');
 	let wagerMessage: string | null = null;
 
 	function renderDealerSlots(state: ReturnType<PaiGowPokerGame['getState']>): void {
@@ -227,6 +228,7 @@ export function initPaiGowPokerClient(): void {
 			!settlement.isGuestMode ||
 			state.phase === 'arranging' ||
 			!canOfferGuestReset(true, state.balance);
+		if (guestResetCaption) guestResetCaption.hidden = guestResetBtn.hidden;
 	}
 
 	const settlement = createPublicGameSettlementController({

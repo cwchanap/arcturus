@@ -48,20 +48,22 @@ const GUEST_RESET_MESSAGES = defineMessages({
 	en: {
 		label: 'Reset practice chips',
 		explanation:
-			'Restore your practice balance to {amount}. Practice chips live in this browser and never affect your account.',
+			"Restore this game's practice balance to {amount}. Practice chips live in this browser, are per game, and never affect your account.",
 	},
 	'zh-Hant': {
 		label: '重設練習籌碼',
-		explanation: '將練習餘額恢復為 {amount}。練習籌碼僅存於此瀏覽器，絕不影響你的帳戶。',
+		explanation:
+			'將本遊戲的練習餘額恢復為 {amount}。練習籌碼僅存於此瀏覽器、每個遊戲各自保存，絕不影響你的帳戶。',
 	},
 	'zh-Hans': {
 		label: '重置练习筹码',
-		explanation: '将练习余额恢复为 {amount}。练习筹码仅保存在此浏览器，绝不影响你的账户。',
+		explanation:
+			'将本游戏的练习余额恢复为 {amount}。练习筹码仅保存在此浏览器、每个游戏各自保存，绝不影响你的账户。',
 	},
 	ja: {
 		label: '練習チップをリセット',
 		explanation:
-			'練習残高を {amount} に戻します。練習チップはこのブラウザ内にのみ保存され、アカウントには一切影響しません。',
+			'このゲームの練習残高を {amount} に戻します。練習チップはこのブラウザ内にゲームごとに保存され、アカウントには一切影響しません。',
 	},
 });
 

@@ -1623,7 +1623,10 @@ export class PokerGame {
 		// dealNewHand zero branch) so a restored short stack sees it on load and
 		// between hands.
 		const rebuyButton = document.getElementById('btn-rebuy') as HTMLButtonElement | null;
-		if (rebuyButton) rebuyButton.hidden = !this.canResetGuestChips();
+		const rebuyHidden = !this.canResetGuestChips();
+		if (rebuyButton) rebuyButton.hidden = rebuyHidden;
+		const rebuyCaption = document.getElementById('btn-rebuy-caption');
+		if (rebuyCaption) rebuyCaption.hidden = rebuyHidden;
 		const { call, canRaise } = this.getRaiseBounds();
 		const enabled = {
 			fold: canAct,

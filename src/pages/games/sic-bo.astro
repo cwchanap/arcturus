@@ -226,6 +226,13 @@ const paytableTotalRows: Array<{ label: string; odds: string }> = [4, 5, 6, 7, 8
 				>
 					{getGuestResetLabel(locale)}
 				</button>
+				<p
+					id="btn-guest-reset-caption"
+					hidden
+					class="mt-1 text-center text-xs text-[var(--deco-muted)]"
+				>
+					{getGuestResetExplanation(locale)}
+				</p>
 			</section>
 		</div>
 		<CabinetDrawer id="sic-bo-paytable" title={t('paytableA')} closeLabel={cabinet('close')}>

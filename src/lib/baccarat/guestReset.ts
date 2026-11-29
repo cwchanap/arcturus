@@ -73,7 +73,7 @@ export function bindBaccaratGuestReset(input: {
 	buildResetInput: () => Parameters<typeof applyBaccaratGuestReset>[0];
 	refreshUI: () => void;
 }): void {
-	for (const buttonId of ['btn-guest-reset', 'btn-guest-reset-overlay']) {
+	for (const buttonId of ['btn-guest-reset', 'btn-guest-reset-overlay', 'btn-guest-reset-result']) {
 		const button = document.getElementById(buttonId);
 		if (!(button instanceof HTMLButtonElement)) continue;
 		button.addEventListener('click', () => {

@@ -9,6 +9,7 @@ import {
 	formatChips,
 	getBalanceLabel,
 	getGuestResetExplanation,
+	getGuestResetLabel,
 } from '../../lib/i18n/messages/common';
 import { getGameName } from '../../lib/i18n/messages/games';
 import { getPokerHandName, pokerTranslator } from '../../lib/i18n/messages/poker';
@@ -469,15 +470,24 @@ const clientUserId = gameSession.clientUserId;
 						<span>{t('autoDeal')}</span>
 					</label>
 					{!isSng && (
-						<button
-							id="btn-rebuy"
-							data-testid="btn-rebuy"
-							class="poker-action poker-gold"
-							hidden
-							title={getGuestResetExplanation(locale)}
-						>
-							{t('rebuyChips')}
-						</button>
+						<>
+							<button
+								id="btn-rebuy"
+								data-testid="btn-rebuy"
+								class="poker-action poker-gold"
+								hidden
+								title={getGuestResetExplanation(locale)}
+							>
+								{getGuestResetLabel(locale)}
+							</button>
+							<p
+								id="btn-rebuy-caption"
+								hidden
+								class="w-full text-center text-xs text-[var(--deco-muted)]"
+							>
+								{getGuestResetExplanation(locale)}
+							</p>
+						</>
 					)}
 				</div>
 				<div class="poker-bet-picker">
@@ -673,7 +683,7 @@ const clientUserId = gameSession.clientUserId;
 					</div>
 
 					<!-- AI Speed -->
-					<div>
+					<div class="md:col-span-2">
 						<label for="setting-ai-speed" class="block text-xs text-[var(--deco-muted)] mb-1">
 							{t('aiSpeed')}
 						</label>

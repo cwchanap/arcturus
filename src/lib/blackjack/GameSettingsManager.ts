@@ -138,8 +138,10 @@ export class GameSettingsManager {
 	 * Validates all updates before applying
 	 */
 	public updateSettings(newSettings: Partial<BlackjackSettings>): void {
-		// Validate updates before merging
-		const validated = validateSettings(newSettings);
+		// Validate the merged settings, not just the update: cross-field rules
+		// (min <= max) must hold against the stored values, so updating only one
+		// limit can never persist an invalid pair against the other stored one.
+		const validated = validateSettings({ ...this.settings, ...newSettings });
 		this.settings = {
 			...this.settings,
 			...validated,

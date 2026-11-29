@@ -112,7 +112,8 @@ const cabinet = cabinetTranslator(locale);
 								type="button"
 								id="btn-guest-reset"
 								data-testid="btn-guest-reset"
-								class="hidden tc-button"
+								hidden
+								class="tc-button"
 								title={getGuestResetExplanation(locale)}
 							>
 								{getGuestResetLabel(locale)}
@@ -838,6 +839,9 @@ const cabinet = cabinetTranslator(locale);
 				serverSyncedBalance = DEFAULT_GUEST_GAME_BALANCE;
 				insufOverlay.classList.add('hidden');
 				insufOverlay.classList.remove('flex');
+				// Domain last-roll/history are gone; drop the stale dice, total,
+				// result message and history badges so the table matches a reload.
+				clearTableDisplay();
 				// persistSession drops the now-empty snapshot and writes the shared
 				// bankroll key, so a reload cannot resurrect the old balance.
 				updateUI();
@@ -1386,6 +1390,30 @@ const cabinet = cabinetTranslator(locale);
 		}
 
 		// ─── Roll result display ─────────────────────────────────────────────────────
+
+		// Restore the dice, total, result message and history to a freshly
+		// rendered table so a guest reset matches what a reload would show
+		// (the domain reset clears lastRoll/rollHistory; the DOM must follow).
+		function clearTableDisplay() {
+			for (const id of ['die1-dots', 'die2-dots']) {
+				const dotsEl = document.getElementById(id);
+				if (!dotsEl) continue;
+				const die = dotsEl.closest('.die-display');
+				die?.setAttribute('data-value', '0');
+				die?.setAttribute('aria-label', cabinetTranslator(locale)('die', { value: '—' }));
+				dotsEl.innerHTML = '';
+			}
+			rollTotalEl.textContent = '—';
+			showMessage(t('messagePlaceBets'));
+			const placeholder = rollHistoryEl.querySelector('.roll-history-placeholder');
+			if (!placeholder) {
+				rollHistoryEl.replaceChildren();
+				const empty = document.createElement('span');
+				empty.className = 'roll-history-placeholder';
+				empty.textContent = t('noRollsYet');
+				rollHistoryEl.appendChild(empty);
+			}
+		}
 
 		function rollResultMessage(
 			result: RollResult,

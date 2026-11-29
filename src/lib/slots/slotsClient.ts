@@ -233,6 +233,9 @@ export function initSlotsClient(): void {
 			return;
 		}
 		spinInFlight = true;
+		// Hide the reset offer for the delayed spin; the idle refresh in the
+		// finally below shows it again if the guest is still eligible.
+		updateGuestResetVisibility();
 		const settlementId = newSettlementId('slots');
 		renderer.setSpinEnabled(false);
 		renderer.clearHighlight();

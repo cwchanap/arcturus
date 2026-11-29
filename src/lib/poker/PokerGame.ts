@@ -1199,7 +1199,9 @@ export class PokerGame {
 							// Rebuy is guest-only; authed balances live on the server and
 							// must be topped up through missions or other server flows.
 							if (this.isGuestMode) {
-								this.showRebuyButton();
+								// Route the offer through the shared idle refresh so the
+								// single predicate owns its visibility.
+								this.updateActionButtons();
 							}
 							return; // Stop the game
 						}
@@ -1306,7 +1308,6 @@ export class PokerGame {
 		this.ui.updateOpponentUI(this.players);
 		this.ui.updateUI(this.pot, this.players[0]);
 		this.aiRival.highlightSuggestedMove(null);
-		this.hideRebuyButton();
 
 		if (isBettingRoundComplete(this.players)) {
 			// The blinds themselves ran every live seat all-in (reachable
@@ -1862,20 +1863,6 @@ export class PokerGame {
 			);
 			this.updateActionButtons();
 			this.processAITurn();
-		}
-	}
-
-	private showRebuyButton(): void {
-		const rebuyBtn = document.getElementById('btn-rebuy') as HTMLButtonElement | null;
-		if (rebuyBtn) {
-			rebuyBtn.hidden = false;
-		}
-	}
-
-	private hideRebuyButton(): void {
-		const rebuyBtn = document.getElementById('btn-rebuy') as HTMLButtonElement | null;
-		if (rebuyBtn) {
-			rebuyBtn.hidden = true;
 		}
 	}
 

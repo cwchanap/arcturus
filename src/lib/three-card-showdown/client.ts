@@ -95,6 +95,7 @@ export function initThreeCardShowdownClient(): void {
 		'three-card-showdown-new-round',
 	) as HTMLButtonElement | null;
 	const guestResetBtn = document.getElementById('btn-guest-reset') as HTMLButtonElement | null;
+	const guestResetCaption = document.getElementById('btn-guest-reset-caption');
 	const recoveryHost = document.getElementById('three-card-showdown-recovery-host');
 	const anteButtons = [...document.querySelectorAll<HTMLButtonElement>('[data-ante]')];
 	const dealerSlots = [0, 1, 2].map((i) =>
@@ -176,6 +177,7 @@ export function initThreeCardShowdownClient(): void {
 			!settlement.isGuestMode ||
 			state.phase === 'decision' ||
 			!canOfferGuestReset(true, state.balance);
+		if (guestResetCaption) guestResetCaption.hidden = guestResetBtn.hidden;
 	}
 
 	const settlement = createPublicGameSettlementController({

@@ -115,9 +115,33 @@ const clientUserId = gameSession.clientUserId;
 							<div class="result-scores text-xl text-[var(--deco-ivory-dim)] mb-4"></div>
 							<div class="result-pairs text-lg text-[var(--deco-jade)] mb-4"></div>
 							<div class="result-bets space-y-2 mb-6"></div>
-							<button id="new-round-button" class="btn-gold px-8 py-3 rounded-lg font-bold text-lg">
-								{t('newRoundButton')}
-							</button>
+							<div class="flex flex-wrap items-center justify-center gap-3">
+								<button
+									id="new-round-button"
+									class="btn-gold px-8 py-3 rounded-lg font-bold text-lg"
+								>
+									{t('newRoundButton')}
+								</button>
+								{gameSession.isGuest && (
+									<button
+										type="button"
+										id="btn-guest-reset-result"
+										data-testid="btn-guest-reset"
+										class="hidden btn-gold px-4 py-2 rounded-lg font-bold"
+										title={getGuestResetExplanation(locale)}
+									>
+										{getGuestResetLabel(locale)}
+									</button>
+								)}
+							</div>
+							{gameSession.isGuest && (
+								<p
+									id="btn-guest-reset-result-caption"
+									class="hidden mt-2 text-xs text-[var(--deco-muted)]"
+								>
+									{getGuestResetExplanation(locale)}
+								</p>
+							)}
 						</div>
 					</div>
 				</div>
@@ -245,7 +269,7 @@ const clientUserId = gameSession.clientUserId;
 					finished resolution leaves that area pointer-disabled, so a
 					reset offered on the result must stay clickable here. -->
 				{gameSession.isGuest && (
-					<div class="mt-3 flex justify-center">
+					<div class="mt-3 flex flex-col items-center gap-1">
 						<button
 							type="button"
 							id="btn-guest-reset"
@@ -255,6 +279,12 @@ const clientUserId = gameSession.clientUserId;
 						>
 							{getGuestResetLabel(locale)}
 						</button>
+						<p
+							id="btn-guest-reset-caption"
+							class="hidden text-center text-xs text-[var(--deco-muted)]"
+						>
+							{getGuestResetExplanation(locale)}
+						</p>
 					</div>
 				)}
 			</div>
@@ -349,6 +379,9 @@ const clientUserId = gameSession.clientUserId;
 					>
 						{getGuestResetLabel(locale)}
 					</button>
+				)}
+				{gameSession.isGuest && (
+					<p class="mb-4 text-xs text-[var(--deco-muted)]">{getGuestResetExplanation(locale)}</p>
 				)}
 				<a href="/games" class="btn-gold px-8 py-3 rounded-lg font-bold inline-block">
 					{t('returnToLobby')}
@@ -970,14 +1003,33 @@ const clientUserId = gameSession.clientUserId;
 		// Guest practice-chip reset offer (hidden for authenticated sessions —
 		// the idle button only renders for guests).
 		const idleGuestReset = document.getElementById('btn-guest-reset') as HTMLButtonElement | null;
-		idleGuestReset?.classList.toggle(
-			'hidden',
+		const idleGuestResetHidden =
 			!canResetBaccaratGuest({
 				dealInFlight,
 				phase: state.phase,
 				activeBetCount: state.activeBets.length,
-			}) || !canOfferGuestReset(true, game.getBalance()),
-		);
+			}) || !canOfferGuestReset(true, game.getBalance());
+		idleGuestReset?.classList.toggle('hidden', idleGuestResetHidden);
+		document
+			.getElementById('btn-guest-reset-caption')
+			?.classList.toggle('hidden', idleGuestResetHidden);
+
+		// The finished-round entry sits on the result panel beside New Round; the
+		// idle entry above keeps covering the betting-no-bets state.
+		const showResultGuestReset =
+			state.phase === 'resolution' &&
+			canResetBaccaratGuest({
+				dealInFlight,
+				phase: state.phase,
+				activeBetCount: state.activeBets.length,
+			}) &&
+			canOfferGuestReset(true, game.getBalance());
+		document
+			.getElementById('btn-guest-reset-result')
+			?.classList.toggle('hidden', !showResultGuestReset);
+		document
+			.getElementById('btn-guest-reset-result-caption')
+			?.classList.toggle('hidden', !showResultGuestReset);
 
 		// Balance
 		balanceEl.textContent = formatChips(state.chipBalance, locale);

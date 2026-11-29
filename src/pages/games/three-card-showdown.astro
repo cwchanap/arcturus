@@ -153,6 +153,13 @@ const gameSession = createPublicGameSession(user);
 			>
 				{getGuestResetLabel(locale)}
 			</button>
+			<p
+				id="btn-guest-reset-caption"
+				hidden
+				class="mt-1 text-center text-xs text-[var(--deco-muted)]"
+			>
+				{getGuestResetExplanation(locale)}
+			</p>
 		</section>
 
 		<aside class="deco-panel mt-6 p-5">

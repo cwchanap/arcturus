@@ -497,7 +497,9 @@ describe('createPublicGameSettlementController', () => {
 			expect(changed).toBe(true);
 			expect(adopted).toEqual([1000]);
 			expect(localStorage.getItem(`${GAME_KEY}-bankroll:anonymous`)).toBe('1000');
-			expect(renders).toHaveLength(1);
+			// The controller itself never renders: callers render after their own
+			// resetRound cleanup, so a controller render here would be redundant.
+			expect(renders).toHaveLength(0);
 			// The guest reset is not a settlement recovery: the round path and
 			// achievement events stay untouched.
 			expect(resets).toEqual([]);

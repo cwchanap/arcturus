@@ -41,13 +41,16 @@ describe('guest reset copy', () => {
 		}
 	});
 
-	test('explanation interpolates the localized restored amount', () => {
+	test('explanation interpolates the localized restored amount and scopes to this game', () => {
 		expect(getGuestResetExplanation('en')).toBe(
-			'Restore your practice balance to 1,000 chips. Practice chips live in this browser and never affect your account.',
+			"Restore this game's practice balance to 1,000 chips. Practice chips live in this browser, are per game, and never affect your account.",
 		);
 		expect(getGuestResetExplanation('zh-Hant')).toContain('1,000 籌碼');
+		expect(getGuestResetExplanation('zh-Hant')).toContain('本遊戲');
 		expect(getGuestResetExplanation('zh-Hans')).toContain('1,000 筹码');
+		expect(getGuestResetExplanation('zh-Hans')).toContain('本游戏');
 		expect(getGuestResetExplanation('ja')).toContain('1,000 チップ');
+		expect(getGuestResetExplanation('ja')).toContain('このゲーム');
 	});
 
 	test('explanation accepts a custom restored amount', () => {

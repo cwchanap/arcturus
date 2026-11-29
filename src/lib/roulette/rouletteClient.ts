@@ -360,6 +360,7 @@ export function initRouletteClient(): void {
 	// bankroll key and the session snapshot so a reload cannot restore the old
 	// balance.
 	const guestResetBtn = document.getElementById('btn-guest-reset') as HTMLButtonElement | null;
+	const guestResetCaption = document.getElementById('btn-guest-reset-caption');
 	function updateGuestResetVisibility(): void {
 		if (!guestResetBtn) return;
 		const state = game.getState();
@@ -369,6 +370,7 @@ export function initRouletteClient(): void {
 			state.phase === 'spinning' ||
 			state.activeBets.length > 0 ||
 			!canOfferGuestReset(true, game.getBalance());
+		if (guestResetCaption) guestResetCaption.hidden = guestResetBtn.hidden;
 	}
 	guestResetBtn?.addEventListener('click', () => {
 		if (!isGuestMode) return;

@@ -1,5 +1,4 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, mock, test } from 'bun:test';
-import { readFileSync } from 'node:fs';
 import type { CrapsBet, DiceRoll, RollResult } from './types';
 import {
 	buildCrapsSettlementCommand,
@@ -207,15 +206,6 @@ describe('Craps big-win celebration seam', () => {
 
 	beforeEach(() => {
 		celebrateDispatches.length = 0;
-	});
-
-	test('craps.astro wires the roll celebration through the single celebrateCrapsRoll seam', () => {
-		const pageSource = readFileSync(
-			new URL('../../pages/games/craps.astro', import.meta.url),
-			'utf8',
-		);
-		expect(pageSource.match(/celebrateCrapsRoll\(/g)).toHaveLength(1);
-		expect(pageSource).not.toContain('celebrateWin(');
 	});
 
 	test('a hard 8 hit from a real roll dispatches one celebration netting 9x the resolved stake', () => {

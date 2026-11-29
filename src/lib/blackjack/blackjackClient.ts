@@ -229,6 +229,7 @@ export function initBlackjackClient(): void {
 	const btnSplit = document.getElementById('btn-split') as HTMLButtonElement;
 	const btnNewRound = document.getElementById('btn-new-round') as HTMLButtonElement;
 	const btnGuestReset = document.getElementById('btn-guest-reset') as HTMLButtonElement | null;
+	const btnGuestResetCaption = document.getElementById('btn-guest-reset-caption');
 	const statusEl = document.getElementById('game-status') as HTMLElement;
 	const balanceDisplay = document.getElementById('player-balance') as HTMLElement;
 
@@ -642,6 +643,7 @@ export function initBlackjackClient(): void {
 			!isGuestMode ||
 			game.getState().phase !== 'betting' ||
 			!canOfferGuestReset(true, game.getBalance());
+		if (btnGuestResetCaption) btnGuestResetCaption.hidden = btnGuestReset.hidden;
 	}
 
 	btnGuestReset?.addEventListener('click', () => {

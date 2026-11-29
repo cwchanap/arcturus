@@ -90,10 +90,12 @@ export function initKenoClient(): void {
 	// Guest practice-chip reset: local-only restore to the default bankroll.
 	// Never offered mid-draw; clicks re-check both guards.
 	const guestResetBtn = document.getElementById('btn-guest-reset') as HTMLButtonElement | null;
+	const guestResetCaption = document.getElementById('btn-guest-reset-caption');
 	function updateGuestResetVisibility(): void {
 		if (!guestResetBtn) return;
 		guestResetBtn.hidden =
 			!isGuestMode || drawInFlight || !canOfferGuestReset(true, game.getBalance());
+		if (guestResetCaption) guestResetCaption.hidden = guestResetBtn.hidden;
 	}
 	guestResetBtn?.addEventListener('click', () => {
 		if (!isGuestMode || drawInFlight) return;

@@ -108,16 +108,25 @@ const cabinet = cabinetTranslator(locale);
 							{t('messagePlaceBets')}
 						</div>
 						{gameSession.isGuest && (
-							<button
-								type="button"
-								id="btn-guest-reset"
-								data-testid="btn-guest-reset"
-								hidden
-								class="tc-button"
-								title={getGuestResetExplanation(locale)}
-							>
-								{getGuestResetLabel(locale)}
-							</button>
+							<>
+								<button
+									type="button"
+									id="btn-guest-reset"
+									data-testid="btn-guest-reset"
+									hidden
+									class="tc-button"
+									title={getGuestResetExplanation(locale)}
+								>
+									{getGuestResetLabel(locale)}
+								</button>
+								<p
+									id="btn-guest-reset-caption"
+									hidden
+									class="mt-1 text-xs text-[var(--deco-muted)]"
+								>
+									{getGuestResetExplanation(locale)}
+								</p>
+							</>
 						)}
 						<div id="roll-history" data-testid="roll-history" aria-label={t('rollHistory')}>
 							<span class="roll-history-placeholder">{t('noRollsYet')}</span>
@@ -521,15 +530,18 @@ const cabinet = cabinetTranslator(locale);
 				<h2 class="text-2xl font-bold text-[var(--deco-ivory)] mb-2">{t('insufficientTitle')}</h2>
 				<p class="text-[var(--deco-muted)] mb-6">{t('insufficientBody')}</p>
 				{gameSession.isGuest && (
-					<button
-						type="button"
-						id="btn-guest-reset-overlay"
-						data-testid="btn-guest-reset"
-						class="btn-gold px-8 py-3 rounded-lg font-bold inline-block mb-4"
-						title={getGuestResetExplanation(locale)}
-					>
-						{getGuestResetLabel(locale)}
-					</button>
+					<>
+						<button
+							type="button"
+							id="btn-guest-reset-overlay"
+							data-testid="btn-guest-reset"
+							class="btn-gold px-8 py-3 rounded-lg font-bold inline-block mb-4"
+							title={getGuestResetExplanation(locale)}
+						>
+							{getGuestResetLabel(locale)}
+						</button>
+						<p class="mb-4 text-xs text-[var(--deco-muted)]">{getGuestResetExplanation(locale)}</p>
+					</>
 				)}
 				<a href="/games" class="btn-gold px-8 py-3 rounded-lg font-bold inline-block">
 					{t('returnToLobby')}
@@ -811,6 +823,7 @@ const cabinet = cabinetTranslator(locale);
 		// bankroll to the default practice balance. Live contract bets are
 		// never discarded — only a bet-free table between rolls can reset.
 		const guestResetBtn = document.getElementById('btn-guest-reset') as HTMLButtonElement | null;
+		const guestResetCaption = document.getElementById('btn-guest-reset-caption');
 		function updateGuestResetVisibility(): void {
 			if (!guestResetBtn) return;
 			const state = game.getState();
@@ -819,6 +832,7 @@ const cabinet = cabinetTranslator(locale);
 				rollInFlight ||
 				state.activeBets.length > 0 ||
 				!canOfferGuestReset(true, state.chipBalance);
+			if (guestResetCaption) guestResetCaption.hidden = guestResetBtn.hidden;
 		}
 		// The overlay copy serves guests stuck behind the insufficient-chips
 		// overlay; both entries share the same guarded reset.

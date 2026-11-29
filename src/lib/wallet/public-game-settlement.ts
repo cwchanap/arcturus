@@ -118,7 +118,8 @@ export function createPublicGameSettlementController(options: {
 		const balance = resetGuestBankroll(options.gameKey, clientUserId);
 		serverSyncedBalance = balance;
 		options.onAdoptBalance(balance);
-		options.render();
+		// Rendering stays with the caller: every guest-reset caller renders after
+		// its own round cleanup, so a controller render here was always redundant.
 		return true;
 	}
 

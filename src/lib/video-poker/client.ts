@@ -69,6 +69,7 @@ export function initVideoPokerClient(): void {
 	const resultEl = document.getElementById('video-poker-result');
 	const action = document.getElementById('video-poker-action') as HTMLButtonElement | null;
 	const guestResetBtn = document.getElementById('btn-guest-reset') as HTMLButtonElement | null;
+	const guestResetCaption = document.getElementById('btn-guest-reset-caption');
 	const recoveryHost = document.getElementById('video-poker-recovery-host');
 	const cardButtons = [...document.querySelectorAll<HTMLButtonElement>('[data-card-index]')];
 	const wagerButtons = [...document.querySelectorAll<HTMLButtonElement>('[data-wager]')];
@@ -161,6 +162,7 @@ export function initVideoPokerClient(): void {
 			!settlement.isGuestMode ||
 			state.phase === 'holding' ||
 			!canOfferGuestReset(true, state.balance);
+		if (guestResetCaption) guestResetCaption.hidden = guestResetBtn.hidden;
 	}
 
 	const settlement = createPublicGameSettlementController({

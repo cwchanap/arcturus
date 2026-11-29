@@ -1,5 +1,10 @@
 import { afterEach, describe, expect, test } from 'bun:test';
-import { applyBaccaratGuestReset, canResetBaccaratGuest } from './guestReset';
+import { Window } from 'happy-dom';
+import {
+	applyBaccaratGuestReset,
+	bindBaccaratGuestReset,
+	canResetBaccaratGuest,
+} from './guestReset';
 import { BaccaratGame } from './BaccaratGame';
 import { DEFAULT_GUEST_GAME_BALANCE, resetGuestBankroll } from '../public-game-session';
 
@@ -7,6 +12,9 @@ import { DEFAULT_GUEST_GAME_BALANCE, resetGuestBankroll } from '../public-game-s
 // can be asserted (PokerGame.test.ts pattern).
 function installStorage(): Record<string, string> {
 	const storage: Record<string, string> = {};
+	// Capture immediately before replacing so afterEach restores exactly what
+	// this install displaced (or deletes when localStorage was absent).
+	savedStorageDescriptor = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
 	(globalThis as typeof globalThis & { localStorage: Storage }).localStorage = {
 		getItem: (key: string) => (key in storage ? storage[key] : null),
 		setItem: (key: string, value: string) => {
@@ -25,11 +33,14 @@ function installStorage(): Record<string, string> {
 }
 
 // Bun runs the whole suite in one process, so the mock above must not leak
-// into later suites — restore whatever was installed before each test.
-const originalLocalStorage = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+// into later suites — restore exactly what installStorage displaced, or
+// delete the property when localStorage was originally absent.
+let savedStorageDescriptor: PropertyDescriptor | undefined;
 afterEach(() => {
-	if (originalLocalStorage) {
-		Object.defineProperty(globalThis, 'localStorage', originalLocalStorage);
+	if (savedStorageDescriptor) {
+		Object.defineProperty(globalThis, 'localStorage', savedStorageDescriptor);
+	} else {
+		Reflect.deleteProperty(globalThis, 'localStorage');
 	}
 });
 
@@ -138,52 +149,83 @@ describe('applyBaccaratGuestReset (client reset path)', () => {
 		expect(storage['baccarat-bankroll:guest-path']).toBeUndefined();
 	});
 
-	test('the overlay reset click recovers the UI: overlay hidden, betting back, balance 1,000', () => {
+	test('the production overlay click recovers the UI through the real DOM wiring', () => {
 		const storage = installStorage();
 		const game = makeResolvedGame();
 
-		// Stand-ins for the page state the baccarat.astro click handler owns.
-		// Held in one object so the click-closure updates are visible to the
-		// assertions (plain `let`s would be control-flow-narrowed to their
-		// initializers and fail to typecheck).
-		const ui = {
-			overlayHidden: false,
-			overlayFlex: true,
-			bettingControlsDisabled: true,
-			renderedBalance: null as number | null,
-		};
+		// Real DOM with the page's element ids so the shared bind function
+		// binds exactly the way baccarat.astro does (document.getElementById).
+		const win = new Window();
+		const documentDesc = Object.getOwnPropertyDescriptor(globalThis, 'document');
+		const buttonCtorDesc = Object.getOwnPropertyDescriptor(globalThis, 'HTMLButtonElement');
+		Object.defineProperty(globalThis, 'document', {
+			configurable: true,
+			writable: true,
+			value: win.document,
+		});
+		Object.defineProperty(globalThis, 'HTMLButtonElement', {
+			configurable: true,
+			writable: true,
+			value: win.HTMLButtonElement,
+		});
+		try {
+			win.document.body.innerHTML = `
+				<div id="insufficient-chips-overlay" class="fixed inset-0 flex items-center justify-center">
+					<button id="btn-guest-reset-overlay" type="button"></button>
+				</div>
+				<div id="betting-area" class="betting-disabled"></div>
+				<span id="chip-balance"></span>
+			`;
+			const overlay = document.getElementById('insufficient-chips-overlay') as HTMLElement;
+			const bettingArea = document.getElementById('betting-area') as HTMLElement;
+			const balanceEl = document.getElementById('chip-balance') as HTMLElement;
 
-		// Drives the page's overlay-button composition: the guarded reset, then
-		// (only when applied) overlay dismissal and the UI refresh.
-		const clickOverlayReset = () => {
-			const outcome = applyBaccaratGuestReset({
-				isGuestMode: true,
-				dealInFlight: false,
-				phase: game.getState().phase,
-				activeBetCount: game.getState().activeBets.length,
-				getBalance: () => game.getBalance(),
-				returnToBetting: () => game.newRound(),
-				setBalance: (balance) => game.setBalance(balance),
-				updateBaseline: () => {},
-				resetBankroll: () => resetGuestBankroll('baccarat', 'guest-path'),
+			// Page composition stand-ins mirroring baccarat.astro: returnToBetting
+			// is the page's returnToBettingUI (new round + betting re-enabled) and
+			// refreshUI renders the domain balance the way updateUI does.
+			bindBaccaratGuestReset({
+				buildResetInput: () => ({
+					isGuestMode: true,
+					dealInFlight: false,
+					phase: game.getState().phase,
+					activeBetCount: game.getState().activeBets.length,
+					getBalance: () => game.getBalance(),
+					returnToBetting: () => {
+						game.newRound();
+						bettingArea.classList.remove('betting-disabled');
+					},
+					setBalance: (balance) => game.setBalance(balance),
+					updateBaseline: () => {},
+					resetBankroll: () => resetGuestBankroll('baccarat', 'guest-path'),
+				}),
+				refreshUI: () => {
+					balanceEl.textContent = `${game.getBalance().toLocaleString('en-US')} chips`;
+				},
 			});
-			if (outcome !== 'applied') return;
-			ui.overlayHidden = true;
-			ui.overlayFlex = false;
-			ui.bettingControlsDisabled = false;
-			ui.renderedBalance = game.getBalance();
-		};
 
-		clickOverlayReset();
+			// Pre-click: the insufficient overlay is up and betting is locked.
+			expect(overlay.classList.contains('hidden')).toBe(false);
+			expect(overlay.classList.contains('flex')).toBe(true);
+			expect(bettingArea.classList.contains('betting-disabled')).toBe(true);
 
-		// Full UI recovery: the insufficient overlay is dismissed, betting is
-		// usable again and the screen shows the restored 1,000.
-		expect(ui.overlayHidden).toBe(true);
-		expect(ui.overlayFlex).toBe(false);
-		expect(ui.bettingControlsDisabled).toBe(false);
-		expect(ui.renderedBalance).toBe(DEFAULT_GUEST_GAME_BALANCE);
-		expect(game.getState().phase).toBe('betting');
-		expect(storage['baccarat-bankroll:guest-path']).toBe(String(DEFAULT_GUEST_GAME_BALANCE));
+			(document.getElementById('btn-guest-reset-overlay') as HTMLButtonElement).click();
+
+			// Full UI recovery through the production wiring: the overlay is
+			// dismissed, betting is usable again and the screen shows the
+			// restored 1,000 — with the bankroll persisted.
+			expect(overlay.classList.contains('hidden')).toBe(true);
+			expect(overlay.classList.contains('flex')).toBe(false);
+			expect(bettingArea.classList.contains('betting-disabled')).toBe(false);
+			expect(balanceEl.textContent).toBe('1,000 chips');
+			expect(game.getState().phase).toBe('betting');
+			expect(storage['baccarat-bankroll:guest-path']).toBe(String(DEFAULT_GUEST_GAME_BALANCE));
+		} finally {
+			if (documentDesc) Object.defineProperty(globalThis, 'document', documentDesc);
+			else Reflect.deleteProperty(globalThis, 'document');
+			if (buttonCtorDesc) Object.defineProperty(globalThis, 'HTMLButtonElement', buttonCtorDesc);
+			else Reflect.deleteProperty(globalThis, 'HTMLButtonElement');
+			win.close();
+		}
 	});
 });
 

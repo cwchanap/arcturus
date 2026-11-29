@@ -195,6 +195,17 @@ describe('Blackjack GameSettingsManager', () => {
 			expect(saved).toEqual({ minBet: 10, maxBet: 1000, dealerSpeed: 'normal' });
 		});
 
+		test('an explicit undefined value is a no-op for that field', () => {
+			manager.updateSettings({ minBet: 50 });
+			// A type-valid patch with an explicit `undefined` must not erase the
+			// stored field from memory or the persisted JSON.
+			manager.updateSettings({ minBet: undefined });
+
+			expect(manager.getSettings().minBet).toBe(50);
+			const saved = JSON.parse(mockLocalStorage.store[STORAGE_KEY]);
+			expect(saved.minBet).toBe(50);
+		});
+
 		test('ignores removed provider-toggle data in updates', () => {
 			manager.updateSettings({ ['use' + 'LLM']: true } as Partial<BlackjackSettings>);
 

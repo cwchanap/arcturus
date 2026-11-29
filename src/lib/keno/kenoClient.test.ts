@@ -428,7 +428,8 @@ describe('kenoClient gameplay coverage', () => {
 			root = makeKenoRoot({ guestMode: 'true', initialBalance: '25' });
 			installFetch([{ status: 200, body: { balance: 0 } }]);
 
-			initKenoClient();
+			const game = initKenoClient();
+			if (!game) throw new Error('keno client failed to initialize');
 			const resetButton = document.getElementById('btn-guest-reset') as HTMLButtonElement;
 			const balanceEl = document.querySelector('[data-testid="chip-balance"]') as HTMLElement;
 			// A low balance offers the reset while idle (initial refresh), and the
@@ -445,11 +446,13 @@ describe('kenoClient gameplay coverage', () => {
 			// has already rendered and persisted).
 			const displayedInFlight = balanceEl.textContent;
 			const storedInFlight = localStorage.getItem(`keno-bankroll:${USER_ID}`);
+			const domainInFlight = game.getBalance();
 			resetButton.click();
 			// The stale click changed nothing: the displayed balance, the domain
 			// balance behind it and the stored bankroll all keep their pre-click
-			// values (an adoption would render and persist 1,000 here).
+			// values (an adoption would render, mutate and persist 1,000 here).
 			expect(balanceEl.textContent).toBe(displayedInFlight);
+			expect(game.getBalance()).toBe(domainInFlight);
 			expect(localStorage.getItem(`keno-bankroll:${USER_ID}`)).toBe(storedInFlight);
 
 			// The draw settles locally for the guest; the stored bankroll is

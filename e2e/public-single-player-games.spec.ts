@@ -267,20 +267,23 @@ test.describe('public single-player games', () => {
 					? 'roulette-bankroll:anonymous'
 					: 'slots-bankroll:anonymous';
 
-			// Seed once, after the first load: an addInitScript would re-run on
-			// the reload below and reseed the low balance (and the unrelated
-			// key), so the final reload could not prove what the reset itself
-			// persisted.
-			await page.goto(game.path, { waitUntil: 'domcontentloaded' });
-			await expect(page.locator(game.rootSelector)).toHaveAttribute('data-guest-mode', 'true');
-			await page.evaluate(
+			// Seed before the first load rather than after it: Poker persists its
+			// in-memory stack on `beforeunload`, so seeding a page that already
+			// holds the default 1,000 and then reloading would let the old page
+			// overwrite the seed. A sessionStorage guard makes the init script
+			// run exactly once, so the reload after the reset re-seeds nothing and
+			// proves what the reset itself persisted.
+			await page.addInitScript(
 				({ key, unrelated, seed }) => {
+					if (sessionStorage.getItem('e2e-bankroll-seeded')) return;
+					sessionStorage.setItem('e2e-bankroll-seeded', '1');
 					localStorage.setItem(key, seed);
 					localStorage.setItem(unrelated, '4321');
 				},
 				{ key: game.bankrollKey, unrelated: unrelatedKey, seed: String(game.seedBalance) },
 			);
-			await page.reload({ waitUntil: 'domcontentloaded' });
+			await page.goto(game.path, { waitUntil: 'domcontentloaded' });
+			await expect(page.locator(game.rootSelector)).toHaveAttribute('data-guest-mode', 'true');
 
 			const balance = page.locator(game.balanceSelector);
 			await expect(balance).toContainText(`${game.seedBalance.toLocaleString('en-US')} chip`);

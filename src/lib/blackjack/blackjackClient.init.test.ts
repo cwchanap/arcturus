@@ -778,7 +778,7 @@ describe('Blackjack client initialization and settlement flow', () => {
 		(document.getElementById('btn-save-settings') as HTMLButtonElement).click();
 
 		const statusEl = document.getElementById('game-status') as HTMLElement;
-		expect(statusEl.textContent).toContain('Minimum bet must be less than maximum bet');
+		expect(statusEl.textContent).toContain('Minimum bet must not exceed maximum bet');
 
 		root.remove();
 	});
@@ -1023,6 +1023,134 @@ describe('Blackjack client initialization and settlement flow', () => {
 				'1,000',
 			);
 			expect(localStorage.getItem('blackjack-bankroll:guest-pending')).toBe('1000');
+
+			root.remove();
+		} finally {
+			Math.random = originalRandom;
+		}
+	});
+
+	test('guest reset is denied while a hand is live (player turn and dealer turn)', async () => {
+		installFetch();
+		// Math.random ~1 leaves the deck reading from its tail: the player is
+		// dealt K+Q (20) and the dealer J+10 (20), so dealing reaches a live
+		// player turn and standing reaches the dealer turn deterministically.
+		const originalRandom = Math.random;
+		Math.random = () => 0.999999;
+		try {
+			const root = buildBlackjackDOM({
+				guestMode: true,
+				userId: 'guest-live',
+				initialBalance: 100,
+			});
+			localStorage.setItem('blackjack-bankroll:guest-live', '100');
+			initBlackjackClient();
+			await flush(5);
+
+			const btnGuestReset = document.getElementById('btn-guest-reset') as HTMLButtonElement;
+			// Idle betting phase with a short stack offers the reset.
+			expect(btnGuestReset.hidden).toBe(false);
+
+			const betAmountInput = document.getElementById('bet-amount') as HTMLInputElement;
+			betAmountInput.value = '50';
+			clickDeal();
+			await flush(2);
+
+			// Player turn is live: the offer hides and a stale click cannot
+			// restore the bankroll mid-hand.
+			expect(btnGuestReset.hidden).toBe(true);
+			btnGuestReset.click();
+			expect(localStorage.getItem('blackjack-bankroll:guest-live')).toBe('50');
+
+			// Dealer turn: standing hands over immediately; the reset stays
+			// blocked while the dealer plays.
+			clickStand();
+			expect(btnGuestReset.hidden).toBe(true);
+			btnGuestReset.click();
+			expect(localStorage.getItem('blackjack-bankroll:guest-live')).toBe('50');
+			expect((document.getElementById('player-balance') as HTMLElement).textContent).toContain(
+				'50',
+			);
+
+			// Once the dealer settles (20 vs 20 push keeps 50), the round is
+			// back in the betting phase and the same click restores the default
+			// bankroll through the New Round cleanup.
+			await flush(10);
+			const btnNewRound = document.getElementById('btn-new-round') as HTMLButtonElement;
+			expect(btnNewRound.classList.contains('hidden')).toBe(false);
+			btnGuestReset.click();
+			await flush(5);
+			expect(localStorage.getItem('blackjack-bankroll:guest-live')).toBe('1000');
+
+			root.remove();
+		} finally {
+			Math.random = originalRandom;
+		}
+	});
+
+	test('guest reset is denied while an active split hand is live', async () => {
+		installFetch();
+		// Scripted Fisher-Yates: the first four shuffle calls pull K♥, K♠, 5♣ and
+		// 9♦ to the deck tail (floor(r*(i+1)) === j selects each swap); every
+		// later call returns ~1, an identity no-op swap. Dealing then gives the
+		// player a splittable pair of kings against a dealer 5+9, reaching an
+		// active two-hand player turn deterministically.
+		const originalRandom = Math.random;
+		const swapTargets = [12, 12, 30, 21];
+		let shuffleCall = 0;
+		Math.random = () => {
+			shuffleCall += 1;
+			if (shuffleCall <= swapTargets.length) {
+				const i = 52 - shuffleCall;
+				return (swapTargets[shuffleCall - 1] + 0.5) / (i + 1);
+			}
+			return 0.999999;
+		};
+		try {
+			const root = buildBlackjackDOM({
+				guestMode: true,
+				userId: 'guest-split',
+				initialBalance: 100,
+			});
+			localStorage.setItem('blackjack-bankroll:guest-split', '100');
+			initBlackjackClient();
+			await flush(5);
+
+			const btnGuestReset = document.getElementById('btn-guest-reset') as HTMLButtonElement;
+			// Idle betting phase with a short stack offers the reset.
+			expect(btnGuestReset.hidden).toBe(false);
+
+			const betAmountInput = document.getElementById('bet-amount') as HTMLInputElement;
+			betAmountInput.value = '50';
+			clickDeal();
+			await flush(2);
+
+			const btnSplit = document.getElementById('btn-split') as HTMLButtonElement;
+			expect(btnSplit.disabled).toBe(false);
+			btnSplit.click();
+			await flush(2);
+
+			// The split is live (two hands on the player turn): the offer hides
+			// and a stale click cannot restore the bankroll mid-hand (the split
+			// stakes the second bet, so the persisted bankroll is the live 0).
+			expect(btnGuestReset.hidden).toBe(true);
+			btnGuestReset.click();
+			expect(localStorage.getItem('blackjack-bankroll:guest-split')).toBe('0');
+			expect((document.getElementById('player-balance') as HTMLElement).textContent).not.toContain(
+				'1,000',
+			);
+
+			// Standing both hands lets the dealer play (5+9 draws 9♠, busting at
+			// 23); the round settles the split winnings and the New Round cleanup
+			// path then accepts the reset.
+			clickStand();
+			clickStand();
+			await flush(10);
+			const btnNewRound = document.getElementById('btn-new-round') as HTMLButtonElement;
+			expect(btnNewRound.classList.contains('hidden')).toBe(false);
+			btnGuestReset.click();
+			await flush(5);
+			expect(localStorage.getItem('blackjack-bankroll:guest-split')).toBe('1000');
 
 			root.remove();
 		} finally {

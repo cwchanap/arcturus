@@ -569,15 +569,18 @@ describe('createPublicGameSettlementController', () => {
 	test('recovery reset still adopts the updated guest baseline after a practice reset', () => {
 		localStorage.clear();
 		const adopted: number[] = [];
-		const root = buildRoot({ guestMode: true, userId: 'anonymous', initialBalance: 1000 });
+		// A distinct restored balance (500) makes this meaningful: the recovery
+		// reset must adopt the practice-reset baseline (1,000), not the stale
+		// page-load balance.
+		const root = buildRoot({ guestMode: true, userId: 'anonymous', initialBalance: 500 });
 		try {
 			const settlement = makeController(root, {
 				onAdoptBalance: (balance) => adopted.push(balance),
 			});
-			settlement.resetGuestBalance(25);
+			expect(settlement.resetGuestBalance(25)).toBe(true);
 			resetButton()!.click();
 			// The guest recovery reset adopts the last synced balance — now the
-			// practice reset baseline, not the stale page-load balance.
+			// practice reset baseline, not the stale 500 page-load balance.
 			expect(adopted).toEqual([1000, 1000]);
 		} finally {
 			root.remove();

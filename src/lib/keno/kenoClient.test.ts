@@ -161,6 +161,7 @@ function makeKenoRoot(opts: { guestMode?: string; initialBalance?: string } = {}
 		<button id="btn-clear" data-testid="btn-clear">Clear</button>
 		<button id="btn-repeat" data-testid="btn-repeat">Repeat</button>
 		<button id="btn-draw" data-testid="btn-draw" disabled>Draw</button>
+		<button id="btn-guest-reset" data-testid="btn-guest-reset" hidden></button>
 		<div id="settlement-paused-banner" data-testid="settlement-paused-banner" class="hidden">
 			<button id="btn-retry-settlement" data-testid="btn-retry-settlement">Retry Settlement</button>
 		</div>
@@ -419,6 +420,32 @@ describe('kenoClient gameplay coverage', () => {
 			const bankroll = localStorage.getItem(`keno-bankroll:${USER_ID}`);
 			expect(bankroll).not.toBeNull();
 			expect(Number(bankroll)).toBeGreaterThanOrEqual(0);
+		});
+
+		test('a stale reset click mid-draw leaves balance and bankroll untouched', async () => {
+			root.remove();
+			localStorage.setItem(`keno-bankroll:${USER_ID}`, '25');
+			root = makeKenoRoot({ guestMode: 'true', initialBalance: '25' });
+			installFetch([{ status: 200, body: { balance: 0 } }]);
+
+			initKenoClient();
+			const resetButton = document.getElementById('btn-guest-reset') as HTMLButtonElement;
+			// A low balance offers the reset while idle (initial refresh).
+			expect(resetButton.hidden).toBe(false);
+
+			clickQuickPick();
+			clickDraw();
+			// In-flight: the offer hides and a stale click cannot restore 1,000.
+			expect(resetButton.hidden).toBe(true);
+			resetButton.click();
+			expect(localStorage.getItem(`keno-bankroll:${USER_ID}`)).not.toBe('1000');
+
+			// The draw settles locally for the guest; the stored bankroll is
+			// whatever the draw left, never a phantom restore.
+			await flush(5);
+			const stored = localStorage.getItem(`keno-bankroll:${USER_ID}`);
+			expect(stored).not.toBe('1000');
+			expect(resetButton.hidden).toBe(Number(stored) < 1000 ? false : true);
 		});
 	});
 

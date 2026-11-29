@@ -55,6 +55,7 @@ const ALL_IDS = [
 	'spin-button',
 	'clear-bets-button',
 	'new-round-button',
+	'btn-guest-reset',
 	'game-phase',
 	'net-delta',
 	'bet-results',
@@ -626,5 +627,71 @@ describe('roulette client authenticated flow', () => {
 		expect(s.netDelta.textContent).toBe('');
 		expect(s.newRoundBtn.hidden).toBe(true);
 		expect(s.balanceEl.textContent).toBe('995 chips');
+	});
+});
+
+describe('roulette guest practice-chip reset (client path)', () => {
+	it('restores 1,000 from a settled losing round and persists the new snapshot', async () => {
+		const s = setup({ guestMode: true, userId: 'guest-reset', guestBankroll: 500 });
+		const resetBtn = s.doc.elements['btn-guest-reset'];
+		expect(resetBtn.hidden).toBe(false);
+
+		s.betCells.red.dispatchEvent(new MockEvent('click'));
+		s.spinBtn.dispatchEvent(new MockEvent('click'));
+		await flush();
+		s.timers.flush();
+
+		// Settled losing round: 495 left, the offer returns for the reveal.
+		expect(s.balanceEl.textContent).toBe('495 chips');
+		expect(resetBtn.hidden).toBe(false);
+
+		resetBtn.dispatchEvent(new MockEvent('click'));
+
+		// UI adopts 1,000 and storage holds the new snapshot, so a reload
+		// cannot resurrect the old balance or the settled result.
+		expect(s.balanceEl.textContent).toBe('1,000 chips');
+		expect(s.storage.getItem('roulette-bankroll:guest-reset')).toBe('1000');
+		const session = s.storage.getItem('roulette-session:guest-reset');
+		expect(session).toContain('"phase":"betting"');
+		expect(session).not.toContain('"phase":"settled"');
+		expect(resetBtn.hidden).toBe(true);
+	});
+
+	it('refuses a reset while the wheel reveal is pending', async () => {
+		const s = setup({ guestMode: true, userId: 'guest-reveal', guestBankroll: 500 });
+		const resetBtn = s.doc.elements['btn-guest-reset'];
+		s.betCells.red.dispatchEvent(new MockEvent('click'));
+		s.spinBtn.dispatchEvent(new MockEvent('click'));
+		await flush();
+
+		// Reveal pending: the settled 495 exists in storage but is not revealed
+		// yet; the reset click must not fire through the pending window.
+		resetBtn.dispatchEvent(new MockEvent('click'));
+		expect(s.storage.getItem('roulette-bankroll:guest-reveal')).toBe('495');
+		// The pre-spin paint already shows the post-bet 495.
+		expect(s.balanceEl.textContent).toBe('495 chips');
+
+		// After the reveal the same click restores the default bankroll.
+		s.timers.flush();
+		expect(resetBtn.hidden).toBe(false);
+		resetBtn.dispatchEvent(new MockEvent('click'));
+		expect(s.balanceEl.textContent).toBe('1,000 chips');
+		expect(s.storage.getItem('roulette-bankroll:guest-reveal')).toBe('1000');
+	});
+
+	it('refuses New Round while the reveal is pending (no early flag clear)', async () => {
+		const s = setup({ guestMode: true, userId: 'guest-nr', guestBankroll: 500 });
+		s.betCells.red.dispatchEvent(new MockEvent('click'));
+		s.spinBtn.dispatchEvent(new MockEvent('click'));
+		await flush();
+
+		s.newRoundBtn.dispatchEvent(new MockEvent('click'));
+		// Still locked on the pre-spin view: the pending reveal owns the table.
+		expect(s.gamePhase.textContent).toBe('No More Bets');
+		expect(s.balanceEl.textContent).toBe('495 chips');
+
+		s.timers.flush();
+		expect(s.gamePhase.textContent).toBe('Round Complete');
+		expect(s.balanceEl.textContent).toBe('495 chips');
 	});
 });

@@ -658,11 +658,13 @@ describe('roulette guest practice-chip reset (client path)', () => {
 		expect(session).toContain('"chipBalance":1000');
 		expect(resetBtn.hidden).toBe(true);
 
-		// A reload restores 1,000 from that snapshot: reconstruct the client
-		// from storage the way a fresh page load would.
+		// A reload restores 1,000 from that snapshot alone: the bankroll key and
+		// the page fallback are both set to other values first, so a client
+		// that ignored the snapshot would restore 7, not 1,000.
+		s.storage.setItem('roulette-bankroll:guest-reset', '7');
+		s.doc.elements['roulette-root'].dataset.initialBalance = '300';
 		initRouletteClient();
 		expect(s.balanceEl.textContent).toBe('1,000 chips');
-		expect(s.storage.getItem('roulette-bankroll:guest-reset')).toBe('1000');
 		expect(s.doc.elements['btn-guest-reset'].hidden).toBe(true);
 	});
 

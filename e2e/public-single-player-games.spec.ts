@@ -234,6 +234,16 @@ test.describe('public single-player games', () => {
 		test(`${game.path} guest reset restores practice chips locally and survives a reload`, async ({
 			page,
 		}) => {
+			// Guest journeys must stay local-only. The guard watches every
+			// account-state endpoint the games can reach: /api/wallet/ (chip
+			// settlement), /api/games/ (authenticated game actions),
+			// /api/roulette/spin (roulette's authenticated spin),
+			// /api/achievements/sng-champion (SNG champion write) and
+			// /api/missions/ (the Poker table mission strip renders only for
+			// authenticated sessions, so POST /api/missions/claim is unreachable
+			// for guests — included so a regression fails loudly). Safe to
+			// exclude: BYOK AI requests go directly to the user-configured
+			// provider host, never through /api/.
 			const walletRequests: string[] = [];
 			page.on('request', (request) => {
 				const url = request.url();
@@ -241,7 +251,8 @@ test.describe('public single-player games', () => {
 					url.includes('/api/wallet/') ||
 					url.includes('/api/games/') ||
 					url.includes('/api/roulette/spin') ||
-					url.includes('/api/achievements/sng-champion')
+					url.includes('/api/achievements/sng-champion') ||
+					url.includes('/api/missions/')
 				) {
 					walletRequests.push(url);
 				}

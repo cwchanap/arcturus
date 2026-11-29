@@ -168,7 +168,8 @@ describe('Slots wallet settlement client', () => {
 		localStorage.setItem('slots-bankroll:slots-test-user', '25');
 		const root = makeSlotsRoot();
 		try {
-			initSlotsClient();
+			const game = initSlotsClient();
+			if (!game) throw new Error('slots client failed to initialize');
 			const resetButton = document.getElementById('btn-guest-reset') as HTMLButtonElement;
 			const balanceEl = document.getElementById('chip-balance') as HTMLElement;
 			// A low balance offers the reset while idle, and the pre-spin baseline
@@ -184,11 +185,13 @@ describe('Slots wallet settlement client', () => {
 			// has already rendered and persisted).
 			const displayedInFlight = balanceEl.textContent;
 			const storedInFlight = localStorage.getItem('slots-bankroll:slots-test-user');
+			const domainInFlight = game.getBalance();
 			resetButton.click();
 			// The stale click changed nothing: the displayed balance, the domain
 			// balance behind it and the stored bankroll all keep their pre-click
-			// values (an adoption would render and persist 1,000 here).
+			// values (an adoption would render, mutate and persist 1,000 here).
 			expect(balanceEl.textContent).toBe(displayedInFlight);
+			expect(game.getBalance()).toBe(domainInFlight);
 			expect(localStorage.getItem('slots-bankroll:slots-test-user')).toBe(storedInFlight);
 
 			// The delayed reveal settles the spin; the offer only returns for a

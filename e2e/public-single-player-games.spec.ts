@@ -237,7 +237,12 @@ test.describe('public single-player games', () => {
 			const walletRequests: string[] = [];
 			page.on('request', (request) => {
 				const url = request.url();
-				if (url.includes('/api/wallet/') || url.includes('/api/games/')) {
+				if (
+					url.includes('/api/wallet/') ||
+					url.includes('/api/games/') ||
+					url.includes('/api/roulette/spin') ||
+					url.includes('/api/achievements/sng-champion')
+				) {
 					walletRequests.push(url);
 				}
 			});
@@ -270,6 +275,13 @@ test.describe('public single-player games', () => {
 			await expect(balance).toContainText('1,000 chip');
 			await expect(page.locator(game.resetSelector)).toBeHidden();
 
+			// The reset itself wrote 1,000: the reload below would also display
+			// 1,000 if the key were merely deleted (the default), so assert the
+			// persisted value directly before reloading.
+			expect(await page.evaluate((key) => localStorage.getItem(key), game.bankrollKey)).toBe(
+				'1000',
+			);
+
 			// Local-only: no account mutation request fired, and the unrelated
 			// game's bankroll key is untouched.
 			await page.waitForLoadState('networkidle');
@@ -290,7 +302,12 @@ test.describe('public single-player games', () => {
 		const walletRequests: string[] = [];
 		page.on('request', (request) => {
 			const url = request.url();
-			if (url.includes('/api/wallet/') || url.includes('/api/games/')) {
+			if (
+				url.includes('/api/wallet/') ||
+				url.includes('/api/games/') ||
+				url.includes('/api/roulette/spin') ||
+				url.includes('/api/achievements/sng-champion')
+			) {
 				walletRequests.push(url);
 			}
 		});
@@ -315,7 +332,12 @@ test.describe('public single-player games', () => {
 		const walletRequests: string[] = [];
 		page.on('request', (request) => {
 			const url = request.url();
-			if (url.includes('/api/wallet/') || url.includes('/api/games/')) {
+			if (
+				url.includes('/api/wallet/') ||
+				url.includes('/api/games/') ||
+				url.includes('/api/roulette/spin') ||
+				url.includes('/api/achievements/sng-champion')
+			) {
 				walletRequests.push(url);
 			}
 		});
@@ -338,7 +360,12 @@ test.describe('public single-player games', () => {
 		const walletRequests: string[] = [];
 		page.on('request', (request) => {
 			const url = request.url();
-			if (url.includes('/api/wallet/') || url.includes('/api/games/')) {
+			if (
+				url.includes('/api/wallet/') ||
+				url.includes('/api/games/') ||
+				url.includes('/api/roulette/spin') ||
+				url.includes('/api/achievements/sng-champion')
+			) {
 				walletRequests.push(url);
 			}
 		});
@@ -362,7 +389,12 @@ test.describe('public single-player games', () => {
 		const walletRequests: string[] = [];
 		page.on('request', (request) => {
 			const url = request.url();
-			if (url.includes('/api/wallet/') || url.includes('/api/games/')) {
+			if (
+				url.includes('/api/wallet/') ||
+				url.includes('/api/games/') ||
+				url.includes('/api/roulette/spin') ||
+				url.includes('/api/achievements/sng-champion')
+			) {
 				walletRequests.push(url);
 			}
 		});
@@ -386,7 +418,12 @@ test.describe('public single-player games', () => {
 		const walletRequests: string[] = [];
 		page.on('request', (request) => {
 			const url = request.url();
-			if (url.includes('/api/wallet/') || url.includes('/api/games/')) {
+			if (
+				url.includes('/api/wallet/') ||
+				url.includes('/api/games/') ||
+				url.includes('/api/roulette/spin') ||
+				url.includes('/api/achievements/sng-champion')
+			) {
 				walletRequests.push(url);
 			}
 		});
@@ -414,7 +451,12 @@ test.describe('public single-player games', () => {
 		const walletRequests: string[] = [];
 		page.on('request', (request) => {
 			const url = request.url();
-			if (url.includes('/api/wallet/') || url.includes('/api/games/')) {
+			if (
+				url.includes('/api/wallet/') ||
+				url.includes('/api/games/') ||
+				url.includes('/api/roulette/spin') ||
+				url.includes('/api/achievements/sng-champion')
+			) {
 				walletRequests.push(url);
 			}
 		});
@@ -484,6 +526,12 @@ test.describe('public single-player games', () => {
 		await page.locator('#btn-guest-reset-overlay').click();
 		await expect(page.locator('#chip-balance')).toContainText('1,000 chip');
 		await expect(page.locator('#insufficient-overlay')).toBeHidden();
+		// The reset wrote 1,000: the reload below would also display 1,000 if
+		// the key were merely deleted (the default), so assert the persisted
+		// value directly before reloading.
+		expect(await page.evaluate(() => localStorage.getItem('craps-bankroll:anonymous'))).toBe(
+			'1000',
+		);
 		await page.waitForLoadState('networkidle');
 		expect(walletRequests).toEqual([]);
 

@@ -654,7 +654,16 @@ describe('roulette guest practice-chip reset (client path)', () => {
 		const session = s.storage.getItem('roulette-session:guest-reset');
 		expect(session).toContain('"phase":"betting"');
 		expect(session).not.toContain('"phase":"settled"');
+		// The saved snapshot itself carries the restored balance.
+		expect(session).toContain('"chipBalance":1000');
 		expect(resetBtn.hidden).toBe(true);
+
+		// A reload restores 1,000 from that snapshot: reconstruct the client
+		// from storage the way a fresh page load would.
+		initRouletteClient();
+		expect(s.balanceEl.textContent).toBe('1,000 chips');
+		expect(s.storage.getItem('roulette-bankroll:guest-reset')).toBe('1000');
+		expect(s.doc.elements['btn-guest-reset'].hidden).toBe(true);
 	});
 
 	it('refuses a reset while the wheel reveal is pending', async () => {

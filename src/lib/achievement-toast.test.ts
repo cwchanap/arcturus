@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import { Window } from 'happy-dom';
-import { initAchievementToast } from './achievement-toast';
+import { bindAchievementToast, initAchievementToast } from './achievement-toast';
 
 type MockElement = {
 	textContent: string;
@@ -210,6 +210,51 @@ describe('initAchievementToast', () => {
 		}
 	});
 
+	test('clears the announcer on every fade so queued grants announce fresh', () => {
+		const originalSetTimeout = global.setTimeout;
+		const timers: Array<() => void> = [];
+		global.setTimeout = ((callback: () => void) => {
+			timers.push(callback);
+			return 0 as unknown as ReturnType<typeof setTimeout>;
+		}) as typeof setTimeout;
+
+		try {
+			const mocks = createToastMocks();
+
+			const { enqueue } = initAchievementToast(() => bindMocks(mocks));
+
+			enqueue([
+				{ id: 'high_roller', icon: '🏆' },
+				{ id: 'big_score', icon: '💎' },
+			]);
+			expect(mocks.announcer.textContent).toBe('🏆 High Roller');
+
+			// First hide: the fade starts and the live region empties even
+			// though another grant is still queued.
+			timers[0]();
+			expect(mocks.toast.classList.has('opacity-0')).toBe(true);
+			expect(mocks.announcer.textContent).toBe('');
+
+			// Fade completes: the queued grant reveals and announces fresh.
+			timers[1]();
+			expect(mocks.name.textContent).toBe('Big Score');
+			expect(mocks.announcer.textContent).toBe('💎 Big Score');
+
+			// Second hide clears the announcer again.
+			timers[2]();
+			expect(mocks.announcer.textContent).toBe('');
+
+			// Queue drained: full idle reset, including [hidden].
+			timers[3]();
+			expect(mocks.icon.textContent).toBe('');
+			expect(mocks.name.textContent).toBe('');
+			expect(mocks.announcer.textContent).toBe('');
+			expect(mocks.toast.hidden).toBe(true);
+		} finally {
+			global.setTimeout = originalSetTimeout;
+		}
+	});
+
 	test('dispose mid-show restores idle: hidden toast, idle classes, empty announcer', () => {
 		const originalSetTimeout = global.setTimeout;
 		const timers: Array<() => void> = [];
@@ -247,6 +292,46 @@ describe('initAchievementToast', () => {
 			}
 			expect(mocks.toast.hidden).toBe(true);
 		} finally {
+			global.setTimeout = originalSetTimeout;
+		}
+	});
+});
+
+describe('bindAchievementToast', () => {
+	test('binds without an announcer: visual toast still works, no throw', () => {
+		const originalSetTimeout = global.setTimeout;
+		const timers: Array<() => void> = [];
+		global.setTimeout = ((callback: () => void) => {
+			timers.push(callback);
+			return 0 as unknown as ReturnType<typeof setTimeout>;
+		}) as typeof setTimeout;
+
+		const doc = happyWindow.document;
+		const toast = doc.createElement('div');
+		toast.id = 'achievement-toast';
+		toast.hidden = true;
+		const icon = doc.createElement('span');
+		icon.id = 'achievement-icon';
+		const name = doc.createElement('span');
+		name.id = 'achievement-name';
+		const created = [toast, icon, name];
+		let controller: ReturnType<typeof bindAchievementToast> = null;
+		try {
+			for (const element of created) doc.body.appendChild(element);
+
+			// Visual markup mounted, but no #achievement-announcer live region.
+			controller = bindAchievementToast(doc as unknown as Document);
+
+			expect(controller).not.toBeNull();
+			expect(() => controller!.enqueue([{ id: 'high_roller', icon: '🏆' }])).not.toThrow();
+			// The visual toast still reveals with the localized grant name.
+			expect(icon.textContent).toBe('🏆');
+			expect(name.textContent).toBe('High Roller');
+			expect(toast.classList.contains('opacity-100')).toBe(true);
+			expect(toast.hidden).toBe(false);
+		} finally {
+			controller?.dispose();
+			for (const element of created) element.remove();
 			global.setTimeout = originalSetTimeout;
 		}
 	});

@@ -53,6 +53,7 @@ function makeSlotsRoot(): HTMLElement {
 		<span id="chip-balance">1000</span>
 		<span id="current-bet">1</span>
 		<button id="btn-spin">Spin</button>
+		<button id="btn-guest-reset" hidden></button>
 		<div id="game-status" class="hidden"></div>
 		<div id="last-result"></div>
 		<div id="last-win"></div>
@@ -153,6 +154,40 @@ describe('Slots wallet settlement client', () => {
 
 			spinButton.click();
 			expect(spinButton.disabled).toBe(false);
+		} finally {
+			root.remove();
+		}
+	});
+
+	test('a stale guest reset click during an in-flight spin leaves balance and bankroll untouched', async () => {
+		localStorage.clear();
+		localStorage.setItem(
+			'arcturus:slots:settings:slots-test-user',
+			JSON.stringify({ quickSpin: false, spinSpeed: 'fast' }),
+		);
+		localStorage.setItem('slots-bankroll:slots-test-user', '25');
+		const root = makeSlotsRoot();
+		try {
+			initSlotsClient();
+			const resetButton = document.getElementById('btn-guest-reset') as HTMLButtonElement;
+			// A low balance offers the reset while idle.
+			expect(resetButton.hidden).toBe(false);
+
+			(document.getElementById('btn-spin') as HTMLButtonElement).click();
+			// In-flight: the offer hides and a stale click cannot restore 1,000.
+			expect(resetButton.hidden).toBe(true);
+			resetButton.click();
+			expect(localStorage.getItem('slots-bankroll:slots-test-user')).not.toBe('1000');
+			expect((document.getElementById('chip-balance') as HTMLElement).textContent).not.toContain(
+				'1,000',
+			);
+
+			// The delayed reveal settles the spin; the offer only returns for a
+			// balance still below the default — never for a phantom restore.
+			await new Promise((resolve) => setTimeout(resolve, 700));
+			const stored = localStorage.getItem('slots-bankroll:slots-test-user');
+			expect(stored).not.toBe('1000');
+			expect(resetButton.hidden).toBe(stored !== null && Number(stored) < 1000 ? false : true);
 		} finally {
 			root.remove();
 		}

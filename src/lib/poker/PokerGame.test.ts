@@ -908,7 +908,7 @@ describe('PokerGame bankroll and auto-deal guards', () => {
 			value: '0',
 		};
 
-		const storage: Record<string, string> = {};
+		const storage: Record<string, string> = { 'poker-bankroll:guest-bust': '0' };
 		(globalThis as typeof globalThis & { localStorage: Storage }).localStorage = {
 			getItem: (key: string) => (key in storage ? storage[key] : null),
 			setItem: (key: string, value: string) => {
@@ -927,25 +927,35 @@ describe('PokerGame bankroll and auto-deal guards', () => {
 		const game = new PokerGame() as unknown as {
 			players: Player[];
 			serverSyncedBalance: number;
-			humanChipsBefore: number;
 			handInProgress: boolean;
-			isGuestMode: boolean;
-			processAITurn: () => Promise<void>;
+			handNumber: number;
+			bettingRound: string | null;
+			autoDealEnabled: boolean;
+			autoDealTimeoutId: ReturnType<typeof setTimeout> | null;
+			scheduleAutoDeal: (delayMs: number) => void;
 			dealNewHand: () => Promise<void>;
 			rebuyBustedGuest: () => void;
 		};
 
-		const dealSpy = mock(() => {});
-		game.dealNewHand = dealSpy as unknown as () => Promise<void>;
-		game.processAITurn = async () => {};
-		game.serverSyncedBalance = 0;
-		game.players[0] = { ...game.players[0], chips: 0 };
+		// The constructor's initial idle refresh — not a manual mutation — must
+		// reveal the offer for a seeded busted bankroll.
+		expect(elements['btn-rebuy']?.hidden).toBe(false);
 
-		// Busted guest deals → Game Over, rebuy button shown.
+		// A pending auto-deal countdown is live when the busted deal runs.
+		game.autoDealEnabled = true;
+		game.scheduleAutoDeal(AUTO_DEAL_DELAY_MS);
+		expect(game.autoDealTimeoutId).not.toBeNull();
+
+		// Real busted deal path: Game Over status, reset offered, nothing dealt.
 		await game.dealNewHand();
 		expect(game.players[0].chips).toBe(0);
 		expect(elements['btn-rebuy']?.hidden).toBe(false);
-		const dealsBeforeReset = dealSpy.mock.calls.length;
+		expect(String(elements['game-status']?.textContent)).toContain('Game Over');
+		// The pending countdown is cancelled and no deal happens immediately.
+		expect(game.autoDealTimeoutId).toBeNull();
+		expect(String(elements['btn-deal']?.dataset?.countdown)).toBe('false');
+		expect(game.handNumber).toBe(0);
+		expect(game.handInProgress).toBe(false);
 
 		// Rebuy restores the default guest balance but no longer deals: the
 		// game parks on the idle state and the player deals when ready.
@@ -954,9 +964,6 @@ describe('PokerGame bankroll and auto-deal guards', () => {
 		expect(game.players[0].chips).toBe(DEFAULT_GUEST_GAME_BALANCE);
 		expect(storage['poker-bankroll:guest-bust']).toBe(String(DEFAULT_GUEST_GAME_BALANCE));
 		expect(elements['btn-rebuy']?.hidden).toBe(true);
-		// No auto-deal: no new hand started and no deal was scheduled.
-		expect(game.handInProgress).toBe(false);
-		expect(dealSpy.mock.calls.length).toBe(dealsBeforeReset);
 		// Idle controls refreshed: the deal button is back and the stale
 		// busted status is replaced by the ready hint.
 		expect(elements['btn-deal']?.hidden).toBe(false);
@@ -987,7 +994,7 @@ describe('PokerGame bankroll and auto-deal guards', () => {
 			value: '0',
 		};
 
-		const storage: Record<string, string> = {};
+		const storage: Record<string, string> = { 'poker-bankroll:guest-short': '500' };
 		(globalThis as typeof globalThis & { localStorage: Storage }).localStorage = {
 			getItem: (key: string) => (key in storage ? storage[key] : null),
 			setItem: (key: string, value: string) => {
@@ -1005,14 +1012,14 @@ describe('PokerGame bankroll and auto-deal guards', () => {
 
 		const game = new PokerGame() as unknown as {
 			players: Player[];
-			updateActionButtons: () => void;
-			rebuyBustedGuest: () => void;
 			serverSyncedBalance: number;
+			rebuyBustedGuest: () => void;
 		};
 
-		// A restored 500-chip bankroll (no hand dealt yet) offers the reset.
-		game.players[0] = { ...game.players[0], chips: 500 };
-		game.updateActionButtons();
+		// The restored 500-chip bankroll (no hand dealt yet) is revealed by the
+		// constructor's initial idle refresh alone — no manual stack mutation
+		// or manual refresh.
+		expect(game.players[0].chips).toBe(500);
 		expect(elements['btn-rebuy']?.hidden).toBe(false);
 
 		game.rebuyBustedGuest();

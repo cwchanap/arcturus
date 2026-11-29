@@ -237,6 +237,39 @@ describe('showCelebration overlay', () => {
 	});
 });
 
+describe('big tier badge', () => {
+	test('normal-motion big shows a static title/amount badge, no ribbon and no sting', () => {
+		const coinBefore = coinAudio()?.playCalls ?? 0;
+		const stingBefore = stingAudio()?.playCalls ?? 0;
+
+		showCelebration('big', 1234);
+
+		expect(doc.querySelectorAll('[data-celebration-overlay]')).toHaveLength(1);
+		expect(doc.querySelector('[data-celebration-ribbon]')).toBeNull();
+		const title = doc.querySelector<HTMLElement>('[data-celebration-title]');
+		const amount = doc.querySelector<HTMLElement>('[data-celebration-amount]');
+		expect(title?.textContent).toBe('Big Win');
+		expect(amount?.textContent).toBe(formatChips(1234, 'en'));
+		// The amount is static for the big tier: no count-up frames scheduled.
+		expect(pendingFrames.size).toBe(0);
+		// Normal motion still bursts particles alongside the badge.
+		expect(celebrationImages().length).toBeGreaterThan(0);
+		expect(coinAudio()?.playCalls).toBe(coinBefore + 1);
+		expect(stingAudio()?.playCalls ?? 0).toBe(stingBefore);
+		fireCleanupTimer();
+		expect(overlay()?.children.length).toBe(0);
+	});
+
+	test('a later huge celebration replaces the big badge with the ribbon', () => {
+		showCelebration('big', 100);
+		showCelebration('huge', 100);
+		expect(doc.querySelectorAll('[data-celebration-overlay]')).toHaveLength(1);
+		expect(
+			doc.querySelector('[data-celebration-title]')?.closest('[data-celebration-ribbon]'),
+		).not.toBeNull();
+	});
+});
+
 describe('huge ribbon', () => {
 	test('adds ribbon with localized title and animated net amount inside the safe band', () => {
 		doc.documentElement.dataset.locale = 'ja';
@@ -353,7 +386,10 @@ describe('reduced motion', () => {
 		stubReducedMotion(true);
 		showCelebration('big', 1234);
 		expect(celebrationImages()).toHaveLength(0);
-		expect(overlay()?.textContent).toContain(formatChips(1234, 'en'));
+		expect(doc.querySelector('[data-celebration-title]')?.textContent).toBe('Big Win');
+		expect(doc.querySelector('[data-celebration-amount]')?.textContent).toBe(
+			formatChips(1234, 'en'),
+		);
 		expect(pendingFrames.size).toBe(0);
 		fireCleanupTimer();
 		expect(overlay()?.children.length).toBe(0);

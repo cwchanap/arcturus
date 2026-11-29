@@ -3861,6 +3861,7 @@ describe('big-win celebration on hand results', () => {
 				tiers: Array<{ amount: number; winners: Player[]; uncontested: boolean }>,
 				showdown: boolean,
 			) => void;
+			dealNewHand: () => Promise<void>;
 		};
 		game.handBigBlind = 10;
 		return { game, elements };
@@ -4024,6 +4025,62 @@ describe('big-win celebration on hand results', () => {
 
 	beforeEach(() => {
 		celebrationCalls.length = 0;
+	});
+
+	test('a net loss never celebrates and keeps the lose cue', () => {
+		const played: string[] = [];
+		const { game } = celebrationSetup(played);
+		const [you, rival] = game.players;
+		game.handStartChips = 5000;
+		game.handStartStacks = new Map([
+			[0, 5000],
+			[1, 5000],
+		]);
+		game.players[0] = { ...you, chips: 4800, totalBet: 200 };
+		game.players[1] = { ...rival, chips: 5200, totalBet: 200, folded: false };
+		game.presentHandResult(
+			new Map([[rival.id, 400]]),
+			[{ amount: 400, winners: [rival], uncontested: false }],
+			false,
+		);
+		expect(celebrationCalls).toEqual([]);
+		expect(played).toEqual(['lose']);
+	});
+
+	test('a break-even hand (push delta) never celebrates', () => {
+		const played: string[] = [];
+		const { game } = celebrationSetup(played);
+		// The human's contested share exactly repays their 100 bet: delta is 0.
+		const [you, rival] = game.players;
+		game.handStartChips = 5000;
+		game.handStartStacks = new Map([
+			[0, 5000],
+			[1, 5000],
+		]);
+		game.players[0] = { ...you, chips: 5000, totalBet: 100 };
+		game.players[1] = { ...rival, chips: 5000, totalBet: 100, folded: false };
+		game.presentHandResult(
+			new Map([
+				[you.id, 100],
+				[rival.id, 100],
+			]),
+			[{ amount: 200, winners: [you, rival], uncontested: false }],
+			false,
+		);
+		expect(celebrationCalls).toEqual([]);
+		expect(played).toEqual([]);
+	});
+
+	test('the next deal and a fresh page game never re-fire the celebration', async () => {
+		const played: string[] = [];
+		const { game } = celebrationSetup(played);
+		contestedWin(game, 400);
+		expect(celebrationCalls).toEqual([{ tier: 'big', amount: 200 }]);
+
+		await game.dealNewHand();
+		celebrationSetup([]); // a reload constructs a brand-new game
+
+		expect(celebrationCalls).toEqual([{ tier: 'big', amount: 200 }]);
 	});
 });
 
@@ -5744,6 +5801,7 @@ describe('Poker rival table talk hand lifecycle (HPA-725)', () => {
 		handStartStacks: Map<number, number>;
 		handBigBlind: number;
 		rivalTalkShown: number;
+		bettingTalkShown: number;
 		recap: HandRecapRecorder;
 		ui: RivalTalkRenderer;
 		processAITurn: () => Promise<void>;
@@ -5936,19 +5994,18 @@ describe('Poker rival table talk hand lifecycle (HPA-725)', () => {
 	});
 
 	test('two successful bubbles exhaust the hand quota before any further RNG', () => {
-		const rolls = talkRolls(0.1, 0.1, 0.1, 0.1);
+		const rolls = talkRolls(0.1, 0.1, 0.1);
 		const game = talkTable('cash', rolls.random);
 		const ui = talkUi(game);
 		game.players[1] = { ...game.players[1], isAllIn: true };
 
-		game.showDecision(1, 'call', 100);
-		ui.setActive(false); // the renderer's 2.5s timer removed the first bubble
-		game.showDecision(1, 'call', 100);
-		ui.setActive(false);
-		game.showDecision(1, 'call', 100);
+		game.showDecision(1, 'call', 100); // the hand's one betting bubble
+		finishRivalPot(game, 1, 200, { showdown: true, chips: 700 }); // hand-end reaction
+		ui.setActive(false); // the renderer's 2.5s timer removed the second bubble
+		game.showDecision(1, 'call', 100); // quota full
 
 		expect(ui.shown).toHaveLength(2);
-		expect(rolls.draws).toEqual([0.1, 0.1, 0.1, 0.1]);
+		expect(rolls.draws).toEqual([0.1, 0.1, 0.1]);
 	});
 
 	test('a rejected render leaves the hand quota available', () => {
@@ -5959,17 +6016,34 @@ describe('Poker rival table talk hand lifecycle (HPA-725)', () => {
 
 		game.showDecision(1, 'call', 100); // seat unavailable: no quota consumed
 		ui.setShow(true);
-		game.showDecision(1, 'call', 100);
-		ui.setActive(false);
-		game.showDecision(1, 'call', 100);
-		game.showDecision(1, 'call', 100); // quota full
+		game.showDecision(1, 'call', 100); // the hand's one betting bubble
+		ui.setShow(false);
+		finishRivalPot(game, 1, 200, { showdown: true, chips: 700 }); // refused hand-end: no quota
+		ui.setShow(true);
+		finishRivalPot(game, 1, 200, { showdown: true, chips: 700 }); // hand-end retry
 
 		expect(ui.shown).toHaveLength(2);
 		expect(rolls.draws).toHaveLength(6);
+		expect(game.rivalTalkShown).toBe(2);
+	});
+
+	test('a second betting bubble stays capped at one per hand before any RNG draw', () => {
+		const rolls = talkRolls(0.1, 0.1);
+		const game = talkTable('cash', rolls.random);
+		const ui = talkUi(game);
+		game.players[1] = { ...game.players[1], isAllIn: true };
+
+		game.showDecision(1, 'call', 100);
+		ui.setActive(false); // the renderer's 2.5s timer removed the first bubble
+		game.showDecision(1, 'call', 100); // betting cap: one per hand, roll never taken
+
+		expect(ui.shown).toHaveLength(1);
+		expect(rolls.draws).toEqual([0.1, 0.1]);
+		expect(game.rivalTalkShown).toBe(1);
 	});
 
 	test('a cash pot win of 20 big blinds replaces an active betting bubble', () => {
-		const rolls = talkRolls(0.1, 0.1, 0.49, 0.5);
+		const rolls = talkRolls(0.1, 0.1, 0.5);
 		const game = talkTable('cash', rolls.random);
 		const ui = talkUi(game);
 		game.players[1] = { ...game.players[1], isAllIn: true };
@@ -5982,7 +6056,8 @@ describe('Poker rival table talk hand lifecycle (HPA-725)', () => {
 			{ id: 1, line: RIVAL_TALK_LINES['tight-aggressive'].allIn[0] },
 			{ id: 1, line: RIVAL_TALK_LINES['tight-aggressive'].bigPotWin[1] },
 		]);
-		expect(rolls.draws).toEqual([0.1, 0.1, 0.49, 0.5]);
+		// The lone hand-end draw is the line-variant pick: no appearance roll.
+		expect(rolls.draws).toEqual([0.1, 0.1, 0.5]);
 		expect(game.rivalTalkShown).toBe(2);
 	});
 
@@ -6001,38 +6076,39 @@ describe('Poker rival table talk hand lifecycle (HPA-725)', () => {
 		expect(game.rivalTalkShown).toBe(1);
 	});
 
-	test('a failed end-of-hand appearance roll consumes one draw and leaves the bubble', () => {
-		const rolls = talkRolls(0.5);
+	test('a hand-end reaction skips the appearance roll and always shows', () => {
+		const rolls = talkRolls(0.99);
 		const game = talkTable('cash', rolls.random);
 		const ui = talkUi(game, { active: true });
 
 		finishRivalPot(game, 1, 200, { showdown: true, chips: 700 });
 
-		expect(ui.events).toEqual([]);
-		expect(ui.shown).toEqual([]);
-		expect(rolls.draws).toEqual([0.5]);
-		expect(game.rivalTalkShown).toBe(0);
+		// 0.99 would fail a 50% appearance roll, so the lone draw must be the
+		// line-variant pick of a reaction that never rolls.
+		expect(ui.events).toEqual(['clear', 'show:1']);
+		expect(ui.shown).toEqual([{ id: 1, line: RIVAL_TALK_LINES['tight-aggressive'].bigPotWin[1] }]);
+		expect(rolls.draws).toEqual([0.99]);
+		expect(game.rivalTalkShown).toBe(1);
 	});
 
 	test('the hand-end candidate is dropped without clearing or drawing at full quota', () => {
-		const rolls = talkRolls(0.1, 0.1, 0.1, 0.1);
+		const rolls = talkRolls(0.1, 0.1, 0.1);
 		const game = talkTable('cash', rolls.random);
 		const ui = talkUi(game);
 		game.players[1] = { ...game.players[1], isAllIn: true };
 		game.showDecision(1, 'call', 100);
-		ui.setActive(false);
-		game.showDecision(1, 'call', 100);
-		ui.setActive(true);
 
-		finishRivalPot(game, 1, 200, { showdown: true, chips: 700 });
+		finishRivalPot(game, 1, 200, { showdown: true, chips: 700 }); // quota now full
+		finishRivalPot(game, 1, 200, { showdown: true, chips: 700 }); // dropped silently
 
 		expect(ui.shown).toHaveLength(2);
-		expect(ui.events).toEqual(['show:1', 'show:1']);
-		expect(rolls.draws).toHaveLength(4);
+		expect(ui.events).toEqual(['show:1', 'clear', 'show:1']);
+		expect(rolls.draws).toEqual([0.1, 0.1, 0.1]);
+		expect(game.rivalTalkShown).toBe(2);
 	});
 
 	test('a raised walkover with contested winnings is a bluff reaction', () => {
-		const rolls = talkRolls(0.1, 0.1);
+		const rolls = talkRolls(0.1);
 		const game = talkTable('cash', rolls.random);
 		const ui = talkUi(game);
 
@@ -6118,7 +6194,7 @@ describe('Poker rival table talk hand lifecycle (HPA-725)', () => {
 	});
 
 	test('a funded SNG rival busted by the final award speaks sngOut', () => {
-		const rolls = talkRolls(0.1, 0.1);
+		const rolls = talkRolls(0.1);
 		const game = talkTable('sng', rolls.random);
 		const ui = talkUi(game);
 
@@ -6131,11 +6207,13 @@ describe('Poker rival table talk hand lifecycle (HPA-725)', () => {
 		const game = talkTable('cash');
 		const ui = talkUi(game);
 		game.rivalTalkShown = 2;
+		game.bettingTalkShown = 1;
 		ui.setActive(true);
 
 		await game.dealNewHand();
 
 		expect(game.rivalTalkShown).toBe(0);
+		expect(game.bettingTalkShown).toBe(0);
 		expect(ui.events).toEqual(['clear']);
 	});
 });

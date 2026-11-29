@@ -3900,34 +3900,34 @@ describe('big-win celebration on hand results', () => {
 	];
 
 	/**
-	 * A real preflop walkover through nextPhase(): the human raised to
-	 * `humanBet`, seat 1 called it, the big-blind seat (seat 2) folded after
-	 * posting `blindChips`, and every other seat let go preflop — leaving the
-	 * human the lone survivor. Chips and total bets are the post-betting
-	 * scenario state; nextPhase performs the award, settlement, and result
-	 * presentation for real.
+	 * A real preflop walkover through nextPhase(): seat 3 opens with a raise
+	 * to `openBet`, seat 4 calls it, and the button (the human) re-raises to
+	 * `humanBet` — the minimum legal re-raise. Every rival folds facing that
+	 * still-unmatched raise, so no caller ever folds a matched bet; the human
+	 * nets exactly the dead money (blinds + opener + caller).
 	 */
-	function walkover(
-		game: CelebrationGame,
-		humanBet: number,
-		rivalCall: number,
-		blindChips: number,
-		start = 5000,
-	) {
+	function walkover(game: CelebrationGame, openBet: number, humanBet: number, start = 5000) {
 		game.humanChipsBefore = start;
 		game.handStartChips = start;
 		const betFor = (id: number) =>
-			id === 0 ? humanBet : id === 1 ? rivalCall : id === 2 ? blindChips : 0;
+			id === 0 ? humanBet : id === 1 ? 5 : id === 2 ? 10 : id === 3 || id === 4 ? openBet : 0;
 		game.handStartStacks = new Map<number, number>(
 			game.players.map((p): [number, number] => [p.id, start - betFor(p.id)]),
 		);
-		game.pot = humanBet + rivalCall + blindChips;
+		game.pot = 15 + openBet * 2 + humanBet;
 		game.players = game.players.map((p) => ({
 			...p,
 			chips: start - betFor(p.id),
+			currentBet: betFor(p.id),
 			totalBet: betFor(p.id),
-			folded: p.id !== 0,
+			hasActed: p.id === 0 || p.id === 3 || p.id === 4,
+			folded: false,
 		}));
+		// The re-raise is live: nothing has matched it yet, so the betting round
+		// cannot be complete and every rival fold below is legal.
+		expect(isBettingRoundComplete(game.players)).toBe(false);
+		expect(getHighestBet(game.players)).toBe(humanBet);
+		game.players = game.players.map((p) => (p.id === 0 ? p : { ...p, folded: true }));
 		game.nextPhase();
 	}
 
@@ -3935,7 +3935,10 @@ describe('big-win celebration on hand results', () => {
 	 * A real river showdown through nextPhase(): human (seat 0) and rival
 	 * (seat 1) are live with hole cards, everyone else folded. The board and
 	 * hole cards decide the winners through the real evaluator and side-pot
-	 * resolver — nothing about the result is declared by the fixture.
+	 * resolver — nothing about the result is declared by the fixture. A short
+	 * rival stack (rivalStart below `start`) models the real all-in call path:
+	 * when the rival's stack equals their bet they are all-in for less than
+	 * the human's wager, creating a real side pot.
 	 */
 	function riverShowdown(
 		game: CelebrationGame,
@@ -3946,7 +3949,9 @@ describe('big-win celebration on hand results', () => {
 		start = 5000,
 		foldedSeatBet = 0,
 		board: Card[] = FLUSH_BOARD,
+		rivalStart?: number,
 	) {
+		const rivalStack = rivalStart ?? start;
 		game.humanChipsBefore = start;
 		game.handStartChips = start;
 		game.gamePhase = 'river';
@@ -3955,7 +3960,13 @@ describe('big-win celebration on hand results', () => {
 		game.handStartStacks = new Map<number, number>(
 			game.players.map((p): [number, number] => [
 				p.id,
-				start - (p.id === 0 ? humanBet : p.id === 1 ? rivalBet : p.id === 2 ? foldedSeatBet : 0),
+				p.id === 0
+					? start - humanBet
+					: p.id === 1
+						? rivalStack - rivalBet
+						: p.id === 2
+							? start - foldedSeatBet
+							: start,
 			]),
 		);
 		game.players = game.players.map((p) => {
@@ -3971,7 +3982,8 @@ describe('big-win celebration on hand results', () => {
 			if (p.id === 1) {
 				return {
 					...p,
-					chips: start - rivalBet,
+					chips: rivalStack - rivalBet,
+					isAllIn: rivalStack === rivalBet,
 					totalBet: rivalBet,
 					hand: rivalHand,
 					folded: false,
@@ -3987,33 +3999,37 @@ describe('big-win celebration on hand results', () => {
 		game.nextPhase();
 	}
 
-	test('a walkover net of exactly 20 big blinds celebrates at the big tier', () => {
+	test('a walkover net of 20.5 big blinds celebrates at the big tier', () => {
 		const played: string[] = [];
 		const { game } = celebrationSetup(played);
-		// A 190 raise called by seat 1 (10-chip blind seat folds): the 390 pot
-		// nets the human +200 — exactly 20 big blinds at the 5/10 stakes.
-		walkover(game, 190, 190, 10);
-		expect(game.players[0].chips).toBe(5200);
-		expect(celebrationCalls).toEqual([{ tier: 'big', amount: 200 }]);
+		// Seat 3 opens 95, seat 4 calls; the button re-raises to the minimum
+		// 180 and every rival folds to it. The dead money nets the human
+		// 15 blinds + 190 in live bets = 205 = 20.5 BB at the 5/10 stakes.
+		walkover(game, 95, 180);
+		expect(game.players[0].chips).toBe(5205);
+		expect(celebrationCalls).toEqual([{ tier: 'big', amount: 205 }]);
 		// The tiered celebration replaces the synthesized fanfare entirely.
 		expect(played).toEqual([]);
 	});
 
-	test('a walkover net of 101 big blinds celebrates at the huge tier', () => {
+	test('a walkover net of 100.5 big blinds celebrates at the huge tier', () => {
 		const played: string[] = [];
 		const { game } = celebrationSetup(played);
-		// A 1000 raise called by seat 1: the 2010 pot nets the human +1010 — 101 BB.
-		walkover(game, 1000, 1000, 10);
-		expect(game.players[0].chips).toBe(6010);
-		expect(celebrationCalls).toEqual([{ tier: 'huge', amount: 1010 }]);
+		// Seat 3 opens 495, seat 4 calls; the button re-raises to the minimum
+		// 980 and every rival folds: 15 blinds + 990 dead = 1005 = 100.5 BB.
+		walkover(game, 495, 980);
+		expect(game.players[0].chips).toBe(6005);
+		expect(celebrationCalls).toEqual([{ tier: 'huge', amount: 1005 }]);
 		expect(played).toEqual([]);
 	});
 
-	test('a walkover net below 20 big blinds keeps the win cue and never celebrates', () => {
+	test('a walkover net just below 20 big blinds keeps the win cue and never celebrates', () => {
 		const played: string[] = [];
 		const { game } = celebrationSetup(played);
-		// A 100 raise called by seat 1: the 210 pot nets the human +110 — 11 BB.
-		walkover(game, 100, 100, 10);
+		// Seat 3 opens 90, seat 4 calls; the button re-raises to the minimum
+		// 170 and every rival folds: 15 blinds + 180 dead = 195 = 19.5 BB.
+		walkover(game, 90, 170);
+		expect(game.players[0].chips).toBe(5195);
 		expect(celebrationCalls).toEqual([]);
 		expect(played).toEqual(['win']);
 	});
@@ -4034,11 +4050,12 @@ describe('big-win celebration on hand results', () => {
 	test('uncalled showdown returns are excluded from the tier measure even at large awards', () => {
 		const played: string[] = [];
 		const { game } = celebrationSetup(played);
-		// On a 10000 stack the human shoves 5050; the lone rival calls 200 and
-		// loses the showdown. The award is 5250, but only 400 was ever contested
-		// — the other 4850 is the human's own uncalled bet coming back and never
-		// enters the net delta.
-		riverShowdown(game, HUMAN_FLUSH, RIVAL_WEAK_PAIR, 5050, 200, 10000);
+		// On a 10000 stack the human raises to 5050 and a 185-chip short stack
+		// calls all-in for 185 total while the blinds fold their 15. The award
+		// is the whole 5250 pot, but only 385 was ever contested — the other
+		// 4865 is the human's own uncalled bet coming back and never enters
+		// the net delta.
+		riverShowdown(game, HUMAN_FLUSH, RIVAL_WEAK_PAIR, 5050, 185, 10000, 15, FLUSH_BOARD, 185);
 		expect(game.players[0].chips).toBe(10200);
 		// Measuring the gross award (5250) would reach the huge tier; the net
 		// delta of 200 lands exactly on the 20BB big boundary.
@@ -4082,11 +4099,10 @@ describe('big-win celebration on hand results', () => {
 		expect(played).toEqual([]);
 	});
 
-	test('the celebration never re-fires on wallet retry, settlement reset, or a restored game', async () => {
+	test('the celebration never re-fires on wallet retry or a restored game', async () => {
 		const played: string[] = [];
 		let pendingCommand: SettleRoundCommand | null = null;
 		let retryCalls = 0;
-		let resetCalls = 0;
 		const gate: SettlementGate = {
 			get pending() {
 				return pendingCommand;
@@ -4101,18 +4117,15 @@ describe('big-win celebration on hand results', () => {
 			retry: async () => {
 				retryCalls += 1;
 				pendingCommand = null;
-				return { balance: 5200, duplicate: false };
+				return { balance: 5205, duplicate: false };
 			},
-			reset: () => {
-				resetCalls += 1;
-				pendingCommand = null;
-			},
+			reset: () => {},
 		};
 		const { game, elements } = celebrationSetup(played, gate);
 
 		// The qualifying walkover celebrates exactly once...
-		walkover(game, 190, 190, 10);
-		expect(celebrationCalls).toEqual([{ tier: 'big', amount: 200 }]);
+		walkover(game, 95, 180);
+		expect(celebrationCalls).toEqual([{ tier: 'big', amount: 205 }]);
 
 		// ...then the settlement fails and the page offers retry/reset. The
 		// wallet retry adopts the settled balance without re-presenting the hand.
@@ -4121,10 +4134,6 @@ describe('big-win celebration on hand results', () => {
 		elements['btn-retry-settlement'].click?.();
 		await flushAsyncWork();
 		expect(retryCalls).toBe(1);
-
-		// The settlement reset restores the account baseline without re-firing.
-		elements['btn-reset-settlement'].click?.();
-		expect(resetCalls).toBe(1);
 
 		// A page reload constructs a fresh game that restores the persisted
 		// guest bankroll — the hand is never re-presented either.
@@ -4137,7 +4146,7 @@ describe('big-win celebration on hand results', () => {
 			classList: { add: () => {}, remove: () => {}, toggle: () => {} },
 			value: '0',
 		};
-		const storage: Record<string, string> = { 'poker-bankroll:celebration-user': '5200' };
+		const storage: Record<string, string> = { 'poker-bankroll:celebration-user': '5205' };
 		(globalThis as typeof globalThis & { localStorage: Storage }).localStorage = {
 			getItem: (key: string) => (key in storage ? storage[key] : null),
 			setItem: (key: string, value: string) => {
@@ -4165,10 +4174,49 @@ describe('big-win celebration on hand results', () => {
 			value: '0',
 		};
 		const restored = new PokerGame() as unknown as { players: Player[] };
-		expect(restored.players[0].chips).toBe(5200);
+		expect(restored.players[0].chips).toBe(5205);
 
 		// Whatever recovery path runs, the hand celebrated exactly once.
-		expect(celebrationCalls).toEqual([{ tier: 'big', amount: 200 }]);
+		expect(celebrationCalls).toEqual([{ tier: 'big', amount: 205 }]);
+	});
+
+	test('resetting a settlement while it is still pending never re-fires the celebration', async () => {
+		const played: string[] = [];
+		let pendingCommand: SettleRoundCommand | null = null;
+		let resetCalls = 0;
+		const gate: SettlementGate = {
+			get pending() {
+				return pendingCommand;
+			},
+			get isBlocked() {
+				return pendingCommand !== null;
+			},
+			settle: async (command) => {
+				pendingCommand = command;
+				throw new Error('NETWORK_ERROR');
+			},
+			retry: async () => null,
+			reset: () => {
+				resetCalls += 1;
+				pendingCommand = null;
+			},
+		};
+		const { game, elements } = celebrationSetup(played, gate);
+
+		// The qualifying walkover celebrates exactly once, then the settlement
+		// fails and stays pending.
+		walkover(game, 95, 180);
+		expect(celebrationCalls).toEqual([{ tier: 'big', amount: 205 }]);
+		await flushAsyncWork();
+		expect(pendingCommand).not.toBeNull();
+		expect(elements['game-status']?.textContent).toContain('Settlement failed');
+
+		// The recovery reset runs against the live pending settlement — before
+		// any retry — and the celebration dispatch count does not move.
+		elements['btn-reset-settlement'].click?.();
+		expect(resetCalls).toBe(1);
+		expect(pendingCommand).toBeNull();
+		expect(celebrationCalls).toEqual([{ tier: 'big', amount: 205 }]);
 	});
 });
 

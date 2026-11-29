@@ -1,8 +1,9 @@
-import { beforeAll, describe, expect, mock, test } from 'bun:test';
+import { afterAll, beforeAll, beforeEach, describe, expect, mock, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import type { CrapsBet, DiceRoll, RollResult } from './types';
 import {
 	buildCrapsSettlementCommand,
+	celebrateCrapsRoll,
 	getAvailableCrapsBalance,
 	resolvedCrapsStake,
 	resolvedEvaluations,
@@ -10,22 +11,32 @@ import {
 import { winTier } from '../celebration/tier';
 
 // The celebration-seam describe drives real game.roll() results, so the dice
-// roller is mocked exactly like CrapsGame.test.ts does.
+// roller is mocked exactly like CrapsGame.test.ts does — but installed and
+// restored within this file so the two craps suites never fight over the
+// shared module registry (same specifier, different fixture variables).
 let celebrationRoll: DiceRoll | null = null;
 let CrapsGame: typeof import('./CrapsGame').CrapsGame;
 
-mock.module('./diceRoller', () => ({
-	rollDie: () => 1,
-	rollDice: () => celebrationRoll ?? { die1: 3, die2: 4, total: 7 },
-	createRoll: (d1: number, d2: number) => ({
-		die1: d1 as DiceRoll['die1'],
-		die2: d2 as DiceRoll['die2'],
-		total: (d1 + d2) as DiceRoll['total'],
-	}),
-}));
-
 beforeAll(async () => {
+	mock.module('./diceRoller', () => ({
+		rollDie: () => 1,
+		rollDice: () => celebrationRoll ?? { die1: 3, die2: 4, total: 7 },
+		createRoll: (d1: number, d2: number) => ({
+			die1: d1 as DiceRoll['die1'],
+			die2: d2 as DiceRoll['die2'],
+			total: (d1 + d2) as DiceRoll['total'],
+		}),
+	}));
 	({ CrapsGame } = await import('./CrapsGame'));
+});
+
+afterAll(async () => {
+	// Bun's mock.restore() does not reset module overrides from mock.module(),
+	// and rebinding to the original namespace object is ignored. Point the
+	// specifier at a fresh real instance instead (PokerGame.test.ts pattern).
+	const realRoller = await import(`./diceRoller.ts?settlement-restore=${Date.now()}`);
+	mock.module('./diceRoller', () => realRoller);
+	mock.restore();
 });
 
 function bet(id: string, type: CrapsBet['type']): CrapsBet {
@@ -158,12 +169,31 @@ describe('Craps available balance', () => {
 });
 
 describe('Craps big-win celebration seam', () => {
-	// craps.astro fires celebrateWin exactly once per roll with
-	// { win: result.netDelta, stake: resolvedCrapsStake(result) }. The handler
-	// is an inline page script no unit test can reach, so exactly-once is
-	// pinned structurally at that single call site, while the net/stake pair
-	// the page passes is classified on REAL game.roll() results (deterministic
-	// dice) with the same winTier the celebrateWin call resolves.
+	// craps.astro fires the celebration once per roll through the extracted
+	// celebrateCrapsRoll seam (settlement.ts), passing
+	// { win: result.netDelta, stake: resolvedCrapsStake(result) }. The seam is
+	// driven here with REAL game.roll() results (deterministic dice) while the
+	// celebration module is module-mocked to a recording spy, so the runtime
+	// dispatch count and argument shape are pinned. winTier stays real: every
+	// recorded dispatch is classified with it, proving which rolls celebrate.
+	const celebrateDispatches: Array<{ win: number; stake: number }> = [];
+
+	beforeAll(async () => {
+		const actual = await import(`../celebration/index.ts?craps-seam-spy=${Date.now()}`);
+		mock.module('../celebration/index', () => ({
+			...actual,
+			celebrateWin: (args: { win: number; stake: number }) => {
+				celebrateDispatches.push(args);
+			},
+		}));
+	});
+
+	afterAll(async () => {
+		const restored = await import(`../celebration/index.ts?craps-seam-restore=${Date.now()}`);
+		mock.module('../celebration/index', () => restored);
+		mock.restore();
+	});
+
 	function setRoll(die1: number, die2: number) {
 		celebrationRoll = {
 			die1: die1 as DiceRoll['die1'],
@@ -172,18 +202,20 @@ describe('Craps big-win celebration seam', () => {
 		};
 	}
 
-	test('craps.astro wires celebrateWin to exactly one call site over the real roll result', () => {
+	beforeEach(() => {
+		celebrateDispatches.length = 0;
+	});
+
+	test('craps.astro wires the roll celebration through the single celebrateCrapsRoll seam', () => {
 		const pageSource = readFileSync(
 			new URL('../../pages/games/craps.astro', import.meta.url),
 			'utf8',
 		);
-		expect(pageSource.match(/celebrateWin\(/g)).toHaveLength(1);
-		expect(pageSource).toContain(
-			'celebrateWin({ win: result.netDelta, stake: resolvedCrapsStake(result) })',
-		);
+		expect(pageSource.match(/celebrateCrapsRoll\(/g)).toHaveLength(1);
+		expect(pageSource).not.toContain('celebrateWin(');
 	});
 
-	test('a hard 8 hit from a real roll nets 9x the resolved stake and clears the big threshold', () => {
+	test('a hard 8 hit from a real roll dispatches one celebration netting 9x the resolved stake', () => {
 		const game = new CrapsGame({ initialBalance: 1000, settings: { minBet: 5, maxBet: 500 } });
 		expect(game.placeBet('passLine', 5).success).toBe(true);
 		setRoll(2, 3); // come-out 5 establishes the point
@@ -194,13 +226,16 @@ describe('Craps big-win celebration seam', () => {
 
 		expect(result.netDelta).toBe(45);
 		expect(resolvedCrapsStake(result)).toBe(5);
+		celebrateCrapsRoll(result);
+		// Exactly one dispatch, carrying the roll's net and resolved stake.
+		expect(celebrateDispatches).toEqual([{ win: 45, stake: 5 }]);
 		// +45 on a 5-chip stake is 9x: past the 5x big threshold, under 20x.
 		expect(winTier(result.netDelta, resolvedCrapsStake(result))).toBe('big');
 		// The win credited exactly the payout — the fixture settles legally.
 		expect(game.getBalance()).toBe(1035);
 	});
 
-	test('a come-out 7 on a lone pass line bet nets 1x and never crosses the threshold', () => {
+	test('a come-out 7 win dispatches once with a pair that never crosses the threshold', () => {
 		const game = new CrapsGame({ initialBalance: 1000, settings: { minBet: 5, maxBet: 500 } });
 		expect(game.placeBet('passLine', 10).success).toBe(true);
 		setRoll(3, 4); // come-out 7: pass line even money
@@ -208,11 +243,13 @@ describe('Craps big-win celebration seam', () => {
 
 		expect(result.netDelta).toBe(10);
 		expect(resolvedCrapsStake(result)).toBe(10);
+		celebrateCrapsRoll(result);
+		expect(celebrateDispatches).toEqual([{ win: 10, stake: 10 }]);
 		expect(winTier(result.netDelta, resolvedCrapsStake(result))).toBeNull();
 		expect(game.getBalance()).toBe(1010);
 	});
 
-	test('a pass line with max odds hitting the point stays far under 5x the resolved stake', () => {
+	test('a pass line with max odds hitting the point dispatches once and stays far under 5x', () => {
 		const game = new CrapsGame({
 			initialBalance: 1000,
 			settings: { minBet: 5, maxBet: 500, maxOddsMultiplier: 5 },
@@ -227,11 +264,13 @@ describe('Craps big-win celebration seam', () => {
 		// 10 line profit + floor(50 * 6 / 5) odds profit = 70 net over 60 staked.
 		expect(result.netDelta).toBe(70);
 		expect(resolvedCrapsStake(result)).toBe(60);
+		celebrateCrapsRoll(result);
+		expect(celebrateDispatches).toEqual([{ win: 70, stake: 60 }]);
 		expect(winTier(result.netDelta, resolvedCrapsStake(result))).toBeNull();
 		expect(game.getBalance()).toBe(1070);
 	});
 
-	test('a seven-out loss nets negative and never celebrates', () => {
+	test('a seven-out loss dispatches once with the negative net and never celebrates', () => {
 		const game = new CrapsGame({ initialBalance: 1000, settings: { minBet: 5, maxBet: 500 } });
 		expect(game.placeBet('passLine', 10).success).toBe(true);
 		setRoll(2, 2); // point 4
@@ -240,7 +279,25 @@ describe('Craps big-win celebration seam', () => {
 		const result = game.roll()!;
 
 		expect(result.netDelta).toBe(-10);
+		celebrateCrapsRoll(result);
+		expect(celebrateDispatches).toEqual([{ win: -10, stake: 10 }]);
 		expect(winTier(result.netDelta, resolvedCrapsStake(result))).toBeNull();
 		expect(game.getBalance()).toBe(990);
+	});
+
+	test('a roll with no resolved wagers dispatches once at zero win and zero stake', () => {
+		const game = new CrapsGame({ initialBalance: 1000, settings: { minBet: 5, maxBet: 500 } });
+		expect(game.placeBet('passLine', 5).success).toBe(true);
+		setRoll(2, 3); // come-out 5 establishes the point; the line continues
+		game.roll();
+		expect(game.placeBet('hard8', 5).success).toBe(true);
+		setRoll(2, 2); // neutral 4: neither 8 nor seven-out, nothing resolves
+		const result = game.roll()!;
+
+		expect(result.netDelta).toBe(0);
+		expect(resolvedCrapsStake(result)).toBe(0);
+		celebrateCrapsRoll(result);
+		expect(celebrateDispatches).toEqual([{ win: 0, stake: 0 }]);
+		expect(winTier(result.netDelta, resolvedCrapsStake(result))).toBeNull();
 	});
 });

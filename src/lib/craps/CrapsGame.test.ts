@@ -1,4 +1,4 @@
-import { describe, test, expect, mock, beforeAll, beforeEach } from 'bun:test';
+import { describe, test, expect, mock, beforeAll, afterAll, beforeEach } from 'bun:test';
 
 // Mock rollDice so we control the outcome
 import type { DiceRoll } from './types';
@@ -6,18 +6,29 @@ import type { DiceRoll } from './types';
 let mockRoll: DiceRoll | null = null;
 let CrapsGame: typeof import('./CrapsGame').CrapsGame;
 
-mock.module('./diceRoller', () => ({
-	rollDie: () => 1,
-	rollDice: () => mockRoll ?? { die1: 3, die2: 4, total: 7 },
-	createRoll: (d1: number, d2: number) => ({
-		die1: d1 as DiceRoll['die1'],
-		die2: d2 as DiceRoll['die2'],
-		total: (d1 + d2) as DiceRoll['total'],
-	}),
-}));
-
 beforeAll(async () => {
+	// Installed here and restored afterAll so settlement.test.ts's roller mock
+	// (same specifier, different fixture variable) never fights this one over
+	// the shared module registry.
+	mock.module('./diceRoller', () => ({
+		rollDie: () => 1,
+		rollDice: () => mockRoll ?? { die1: 3, die2: 4, total: 7 },
+		createRoll: (d1: number, d2: number) => ({
+			die1: d1 as DiceRoll['die1'],
+			die2: d2 as DiceRoll['die2'],
+			total: (d1 + d2) as DiceRoll['total'],
+		}),
+	}));
 	({ CrapsGame } = await import('./CrapsGame'));
+});
+
+afterAll(async () => {
+	// Bun's mock.restore() does not reset module overrides from mock.module(),
+	// and rebinding to the original namespace object is ignored. Point the
+	// specifier at a fresh real instance instead (PokerGame.test.ts pattern).
+	const realRoller = await import(`./diceRoller.ts?game-restore=${Date.now()}`);
+	mock.module('./diceRoller', () => realRoller);
+	mock.restore();
 });
 
 beforeEach(() => {

@@ -35,6 +35,8 @@ export function applyBaccaratGuestReset(input: {
 	getBalance: () => number;
 	returnToBetting: () => void;
 	setBalance: (balance: number) => boolean;
+	/** The page's baseline adoption (e.g. serverSyncedBalance) runs before persistence. */
+	updateBaseline: () => void;
 	resetBankroll: () => number;
 }): BaccaratGuestResetOutcome {
 	if (!input.isGuestMode) return 'blocked';
@@ -53,6 +55,10 @@ export function applyBaccaratGuestReset(input: {
 	// Adopt first: persisting before the adoption check would leave a stored
 	// reset the on-screen balance never showed.
 	if (!input.setBalance(DEFAULT_GUEST_GAME_BALANCE)) return 'refused';
+	// Strict order: adopt (setter + baseline) → persist → the caller renders.
+	// Persisting before the baseline update could let a concurrent guest write
+	// restore the old balance over the fresh reset.
+	input.updateBaseline();
 	input.resetBankroll();
 	return 'applied';
 }

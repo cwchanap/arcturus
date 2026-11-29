@@ -833,10 +833,14 @@ const clientUserId = gameSession.clientUserId;
 				getBalance: () => game.getBalance(),
 				returnToBetting: returnToBettingUI,
 				setBalance: (balance) => game.setBalance(balance),
+				// The baseline adopts before persistence so a concurrent guest
+				// write can never restore the old balance over the fresh reset.
+				updateBaseline: () => {
+					serverSyncedBalance = DEFAULT_GUEST_GAME_BALANCE;
+				},
 				resetBankroll: () => resetGuestBankroll(guestBankrollGameKey, userId),
 			});
 			if (outcome !== 'applied') return;
-			serverSyncedBalance = DEFAULT_GUEST_GAME_BALANCE;
 			insufficientOverlay.classList.add('hidden');
 			insufficientOverlay.classList.remove('flex');
 			updateUI();

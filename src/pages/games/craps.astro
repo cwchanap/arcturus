@@ -1395,6 +1395,14 @@ const cabinet = cabinetTranslator(locale);
 		// rendered table so a guest reset matches what a reload would show
 		// (the domain reset clears lastRoll/rollHistory; the DOM must follow).
 		function clearTableDisplay() {
+			// Kill a pending post-roll dice timer first: if it fired after the
+			// reset it would repaint stale dice/total over the fresh table.
+			if (diceAnimationTimeoutId) {
+				clearTimeout(diceAnimationTimeoutId);
+				diceAnimationTimeoutId = null;
+			}
+			document.getElementById('die1')?.classList.remove('die-rolling');
+			document.getElementById('die2')?.classList.remove('die-rolling');
 			for (const id of ['die1-dots', 'die2-dots']) {
 				const dotsEl = document.getElementById(id);
 				if (!dotsEl) continue;

@@ -15,6 +15,7 @@ function installStorage(): Record<string, string> {
 	// Capture immediately before replacing so afterEach restores exactly what
 	// this install displaced (or deletes when localStorage was absent).
 	savedStorageDescriptor = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+	storageInstalled = true;
 	(globalThis as typeof globalThis & { localStorage: Storage }).localStorage = {
 		getItem: (key: string) => (key in storage ? storage[key] : null),
 		setItem: (key: string, value: string) => {
@@ -34,9 +35,14 @@ function installStorage(): Record<string, string> {
 
 // Bun runs the whole suite in one process, so the mock above must not leak
 // into later suites — restore exactly what installStorage displaced, or
-// delete the property when localStorage was originally absent.
+// delete the property when localStorage was originally absent. The flag is
+// set only when a test installs the mock and cleared after restoring, so
+// predicate tests (which never install) leave the teardown a no-op.
 let savedStorageDescriptor: PropertyDescriptor | undefined;
+let storageInstalled = false;
 afterEach(() => {
+	if (!storageInstalled) return;
+	storageInstalled = false;
 	if (savedStorageDescriptor) {
 		Object.defineProperty(globalThis, 'localStorage', savedStorageDescriptor);
 	} else {

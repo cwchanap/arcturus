@@ -17,6 +17,32 @@ async function dealBlackjackHand(page: Page, bet: number = 50) {
 	throw new Error('Unable to reach player turn for testing');
 }
 
+// Guest journeys must stay local-only. This single guard watches every
+// account-state endpoint the games can reach: /api/wallet/ (chip
+// settlement), /api/games/ (authenticated game actions), /api/roulette/spin
+// (roulette's authenticated spin), /api/achievements/sng-champion (SNG
+// champion write) and /api/missions/ (the Poker table mission strip renders
+// only for authenticated sessions, so POST /api/missions/claim is
+// unreachable for guests — included so a regression fails loudly). Safe to
+// exclude: BYOK AI requests go directly to the user-configured provider
+// host, never through /api/.
+function trackGuestAccountRequests(page: Page): string[] {
+	const requests: string[] = [];
+	page.on('request', (request) => {
+		const url = request.url();
+		if (
+			url.includes('/api/wallet/') ||
+			url.includes('/api/games/') ||
+			url.includes('/api/roulette/spin') ||
+			url.includes('/api/achievements/sng-champion') ||
+			url.includes('/api/missions/')
+		) {
+			requests.push(url);
+		}
+	});
+	return requests;
+}
+
 type PublicGame = {
 	path: string;
 	rootSelector: string;
@@ -234,29 +260,7 @@ test.describe('public single-player games', () => {
 		test(`${game.path} guest reset restores practice chips locally and survives a reload`, async ({
 			page,
 		}) => {
-			// Guest journeys must stay local-only. The guard watches every
-			// account-state endpoint the games can reach: /api/wallet/ (chip
-			// settlement), /api/games/ (authenticated game actions),
-			// /api/roulette/spin (roulette's authenticated spin),
-			// /api/achievements/sng-champion (SNG champion write) and
-			// /api/missions/ (the Poker table mission strip renders only for
-			// authenticated sessions, so POST /api/missions/claim is unreachable
-			// for guests — included so a regression fails loudly). Safe to
-			// exclude: BYOK AI requests go directly to the user-configured
-			// provider host, never through /api/.
-			const walletRequests: string[] = [];
-			page.on('request', (request) => {
-				const url = request.url();
-				if (
-					url.includes('/api/wallet/') ||
-					url.includes('/api/games/') ||
-					url.includes('/api/roulette/spin') ||
-					url.includes('/api/achievements/sng-champion') ||
-					url.includes('/api/missions/')
-				) {
-					walletRequests.push(url);
-				}
-			});
+			const walletRequests = trackGuestAccountRequests(page);
 
 			const unrelatedKey =
 				game.bankrollKey === 'slots-bankroll:anonymous'
@@ -310,18 +314,7 @@ test.describe('public single-player games', () => {
 	}
 
 	test('guest poker plays a hand after a practice-chip reset', async ({ page }) => {
-		const walletRequests: string[] = [];
-		page.on('request', (request) => {
-			const url = request.url();
-			if (
-				url.includes('/api/wallet/') ||
-				url.includes('/api/games/') ||
-				url.includes('/api/roulette/spin') ||
-				url.includes('/api/achievements/sng-champion')
-			) {
-				walletRequests.push(url);
-			}
-		});
+		const walletRequests = trackGuestAccountRequests(page);
 		await page.addInitScript(() => {
 			localStorage.setItem('poker-bankroll:anonymous', '25');
 		});
@@ -340,18 +333,7 @@ test.describe('public single-player games', () => {
 	});
 
 	test('guest blackjack plays a hand after a practice-chip reset', async ({ page }) => {
-		const walletRequests: string[] = [];
-		page.on('request', (request) => {
-			const url = request.url();
-			if (
-				url.includes('/api/wallet/') ||
-				url.includes('/api/games/') ||
-				url.includes('/api/roulette/spin') ||
-				url.includes('/api/achievements/sng-champion')
-			) {
-				walletRequests.push(url);
-			}
-		});
+		const walletRequests = trackGuestAccountRequests(page);
 		await page.addInitScript(() => {
 			localStorage.setItem('blackjack-bankroll:anonymous', '0');
 		});
@@ -368,18 +350,7 @@ test.describe('public single-player games', () => {
 	});
 
 	test('guest craps rolls a round after a practice-chip reset', async ({ page }) => {
-		const walletRequests: string[] = [];
-		page.on('request', (request) => {
-			const url = request.url();
-			if (
-				url.includes('/api/wallet/') ||
-				url.includes('/api/games/') ||
-				url.includes('/api/roulette/spin') ||
-				url.includes('/api/achievements/sng-champion')
-			) {
-				walletRequests.push(url);
-			}
-		});
+		const walletRequests = trackGuestAccountRequests(page);
 		await page.addInitScript(() => {
 			localStorage.setItem('craps-bankroll:anonymous', '25');
 		});
@@ -397,18 +368,7 @@ test.describe('public single-player games', () => {
 	});
 
 	test('guest roulette spins a round after a practice-chip reset', async ({ page }) => {
-		const walletRequests: string[] = [];
-		page.on('request', (request) => {
-			const url = request.url();
-			if (
-				url.includes('/api/wallet/') ||
-				url.includes('/api/games/') ||
-				url.includes('/api/roulette/spin') ||
-				url.includes('/api/achievements/sng-champion')
-			) {
-				walletRequests.push(url);
-			}
-		});
+		const walletRequests = trackGuestAccountRequests(page);
 		await page.addInitScript(() => {
 			localStorage.setItem('roulette-bankroll:anonymous', '25');
 		});
@@ -426,18 +386,7 @@ test.describe('public single-player games', () => {
 	});
 
 	test('guest video poker completes a hand after a practice-chip reset', async ({ page }) => {
-		const walletRequests: string[] = [];
-		page.on('request', (request) => {
-			const url = request.url();
-			if (
-				url.includes('/api/wallet/') ||
-				url.includes('/api/games/') ||
-				url.includes('/api/roulette/spin') ||
-				url.includes('/api/achievements/sng-champion')
-			) {
-				walletRequests.push(url);
-			}
-		});
+		const walletRequests = trackGuestAccountRequests(page);
 		await page.addInitScript(() => {
 			localStorage.setItem('video-poker-bankroll:anonymous', '25');
 		});
@@ -459,18 +408,7 @@ test.describe('public single-player games', () => {
 	test('guest craps with a zero balance and a live contract bet resolves without the overlay, then resets', async ({
 		page,
 	}) => {
-		const walletRequests: string[] = [];
-		page.on('request', (request) => {
-			const url = request.url();
-			if (
-				url.includes('/api/wallet/') ||
-				url.includes('/api/games/') ||
-				url.includes('/api/roulette/spin') ||
-				url.includes('/api/achievements/sng-champion')
-			) {
-				walletRequests.push(url);
-			}
-		});
+		const walletRequests = trackGuestAccountRequests(page);
 
 		// Seed once, after the first load: an addInitScript would re-run on the
 		// reload below and restore the stale live-contract session plus the

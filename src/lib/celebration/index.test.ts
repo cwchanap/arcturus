@@ -264,9 +264,11 @@ describe('big tier badge', () => {
 		showCelebration('big', 100);
 		showCelebration('huge', 100);
 		expect(doc.querySelectorAll('[data-celebration-overlay]')).toHaveLength(1);
-		expect(
-			doc.querySelector('[data-celebration-title]')?.closest('[data-celebration-ribbon]'),
-		).not.toBeNull();
+		// The title element itself must exist — an optional-chain miss would
+		// return undefined and quietly pass a not.toBeNull() check.
+		const ribbonTitle = doc.querySelector('[data-celebration-title]');
+		expect(ribbonTitle).not.toBeNull();
+		expect(ribbonTitle?.closest('[data-celebration-ribbon]')).not.toBeNull();
 	});
 });
 

@@ -1,8 +1,6 @@
-import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
-import { Window } from 'happy-dom';
-import type { CrapsBet, RollResult } from './types';
-import { celebrateWin } from '../celebration';
-import { formatChips } from '../i18n/messages/common';
+import { beforeAll, describe, expect, mock, test } from 'bun:test';
+import { readFileSync } from 'node:fs';
+import type { CrapsBet, DiceRoll, RollResult } from './types';
 import {
 	buildCrapsSettlementCommand,
 	getAvailableCrapsBalance,
@@ -10,6 +8,25 @@ import {
 	resolvedEvaluations,
 } from './settlement';
 import { winTier } from '../celebration/tier';
+
+// The celebration-seam describe drives real game.roll() results, so the dice
+// roller is mocked exactly like CrapsGame.test.ts does.
+let celebrationRoll: DiceRoll | null = null;
+let CrapsGame: typeof import('./CrapsGame').CrapsGame;
+
+mock.module('./diceRoller', () => ({
+	rollDie: () => 1,
+	rollDice: () => celebrationRoll ?? { die1: 3, die2: 4, total: 7 },
+	createRoll: (d1: number, d2: number) => ({
+		die1: d1 as DiceRoll['die1'],
+		die2: d2 as DiceRoll['die2'],
+		total: (d1 + d2) as DiceRoll['total'],
+	}),
+}));
+
+beforeAll(async () => {
+	({ CrapsGame } = await import('./CrapsGame'));
+});
 
 function bet(id: string, type: CrapsBet['type']): CrapsBet {
 	return { id, type, amount: 25 };
@@ -141,76 +158,89 @@ describe('Craps available balance', () => {
 });
 
 describe('Craps big-win celebration seam', () => {
-	// Drives the exact celebrateWin call shape of the craps.astro roll handler
-	// against the real celebration renderer: a qualifying roll must celebrate
-	// once with the NET delta over the resolved stake — never the gross payout,
-	// and never a below-threshold net win.
-	const originalWindow = Object.getOwnPropertyDescriptor(globalThis, 'window');
-	const originalDocument = Object.getOwnPropertyDescriptor(globalThis, 'document');
-	const happyWindow = new Window();
-	const doc = happyWindow.document as unknown as Document;
+	// craps.astro fires celebrateWin exactly once per roll with
+	// { win: result.netDelta, stake: resolvedCrapsStake(result) }. The handler
+	// is an inline page script no unit test can reach, so exactly-once is
+	// pinned structurally at that single call site, while the net/stake pair
+	// the page passes is classified on REAL game.roll() results (deterministic
+	// dice) with the same winTier the celebrateWin call resolves.
+	function setRoll(die1: number, die2: number) {
+		celebrationRoll = {
+			die1: die1 as DiceRoll['die1'],
+			die2: die2 as DiceRoll['die2'],
+			total: (die1 + die2) as DiceRoll['total'],
+		};
+	}
 
-	beforeAll(() => {
-		Object.defineProperty(globalThis, 'window', {
-			configurable: true,
-			writable: true,
-			value: happyWindow,
-		});
-		Object.defineProperty(globalThis, 'document', {
-			configurable: true,
-			writable: true,
-			value: doc,
-		});
-	});
-
-	afterAll(() => {
-		happyWindow.close();
-		if (originalWindow) Object.defineProperty(globalThis, 'window', originalWindow);
-		else Reflect.deleteProperty(globalThis, 'window');
-		if (originalDocument) Object.defineProperty(globalThis, 'document', originalDocument);
-		else Reflect.deleteProperty(globalThis, 'document');
-	});
-
-	test('a sub-threshold net win never celebrates', () => {
-		const result = rollResult({
-			evaluations: [
-				{
-					bet: { id: 'pass', type: 'passLine', amount: 10, odds: 50 },
-					outcome: 'win',
-					payout: 70,
-				},
-			],
-			netDelta: 100,
-		});
-
-		celebrateWin({ win: result.netDelta, stake: resolvedCrapsStake(result) });
-
-		// 100 net over the 60 resolved stake is 1.67x — below the 5x threshold.
-		expect(doc.querySelectorAll('[data-celebration-overlay]')).toHaveLength(0);
-	});
-
-	test('a qualifying net win celebrates once with the net delta as the badge amount', () => {
-		const result = rollResult({
-			evaluations: [
-				{
-					bet: { id: 'pass', type: 'passLine', amount: 10, odds: 50 },
-					outcome: 'win',
-					payout: 70,
-				},
-				{ bet: bet('continue', 'place8'), outcome: 'continue', payout: 0 },
-			],
-			netDelta: 320,
-		});
-
-		celebrateWin({ win: result.netDelta, stake: resolvedCrapsStake(result) });
-
-		expect(doc.querySelectorAll('[data-celebration-overlay]')).toHaveLength(1);
-		// The 320 net (5.3x the 60 stake) is celebrated, not the gross payout.
-		expect(doc.querySelector('[data-celebration-amount]')?.textContent).toBe(
-			formatChips(320, 'en'),
+	test('craps.astro wires celebrateWin to exactly one call site over the real roll result', () => {
+		const pageSource = readFileSync(
+			new URL('../../pages/games/craps.astro', import.meta.url),
+			'utf8',
 		);
-		expect(doc.querySelector('[data-celebration-title]')?.textContent).toBe('Big Win');
-		expect(doc.querySelector('[data-celebration-ribbon]')).toBeNull();
-		expect(doc.querySelectorAll('[data-celebration-overlay] img').length).toBeGreaterThan(0);
+		expect(pageSource.match(/celebrateWin\(/g)).toHaveLength(1);
+		expect(pageSource).toContain(
+			'celebrateWin({ win: result.netDelta, stake: resolvedCrapsStake(result) })',
+		);
+	});
+
+	test('a hard 8 hit from a real roll nets 9x the resolved stake and clears the big threshold', () => {
+		const game = new CrapsGame({ initialBalance: 1000, settings: { minBet: 5, maxBet: 500 } });
+		expect(game.placeBet('passLine', 5).success).toBe(true);
+		setRoll(2, 3); // come-out 5 establishes the point
+		game.roll();
+		expect(game.placeBet('hard8', 5).success).toBe(true);
+		setRoll(4, 4); // hard 8 pays 9:1; the pass line continues
+		const result = game.roll()!;
+
+		expect(result.netDelta).toBe(45);
+		expect(resolvedCrapsStake(result)).toBe(5);
+		// +45 on a 5-chip stake is 9x: past the 5x big threshold, under 20x.
+		expect(winTier(result.netDelta, resolvedCrapsStake(result))).toBe('big');
+		// The win credited exactly the payout — the fixture settles legally.
+		expect(game.getBalance()).toBe(1035);
+	});
+
+	test('a come-out 7 on a lone pass line bet nets 1x and never crosses the threshold', () => {
+		const game = new CrapsGame({ initialBalance: 1000, settings: { minBet: 5, maxBet: 500 } });
+		expect(game.placeBet('passLine', 10).success).toBe(true);
+		setRoll(3, 4); // come-out 7: pass line even money
+		const result = game.roll()!;
+
+		expect(result.netDelta).toBe(10);
+		expect(resolvedCrapsStake(result)).toBe(10);
+		expect(winTier(result.netDelta, resolvedCrapsStake(result))).toBeNull();
+		expect(game.getBalance()).toBe(1010);
+	});
+
+	test('a pass line with max odds hitting the point stays far under 5x the resolved stake', () => {
+		const game = new CrapsGame({
+			initialBalance: 1000,
+			settings: { minBet: 5, maxBet: 500, maxOddsMultiplier: 5 },
+		});
+		expect(game.placeBet('passLine', 10).success).toBe(true);
+		setRoll(3, 3); // point 6
+		game.roll();
+		expect(game.placeBet('passLineOdds', 50).success).toBe(true);
+		setRoll(3, 3); // point hits: line 1:1 plus odds 6:5
+		const result = game.roll()!;
+
+		// 10 line profit + floor(50 * 6 / 5) odds profit = 70 net over 60 staked.
+		expect(result.netDelta).toBe(70);
+		expect(resolvedCrapsStake(result)).toBe(60);
+		expect(winTier(result.netDelta, resolvedCrapsStake(result))).toBeNull();
+		expect(game.getBalance()).toBe(1070);
+	});
+
+	test('a seven-out loss nets negative and never celebrates', () => {
+		const game = new CrapsGame({ initialBalance: 1000, settings: { minBet: 5, maxBet: 500 } });
+		expect(game.placeBet('passLine', 10).success).toBe(true);
+		setRoll(2, 2); // point 4
+		game.roll();
+		setRoll(3, 4); // seven-out
+		const result = game.roll()!;
+
+		expect(result.netDelta).toBe(-10);
+		expect(winTier(result.netDelta, resolvedCrapsStake(result))).toBeNull();
+		expect(game.getBalance()).toBe(990);
 	});
 });

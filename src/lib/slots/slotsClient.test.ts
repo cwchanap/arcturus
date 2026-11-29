@@ -1,6 +1,7 @@
-import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
+import { afterAll, beforeAll, describe, expect, spyOn, test } from 'bun:test';
 import { Window } from 'happy-dom';
 import type { SettlementGate } from '../wallet';
+import { SlotsGame } from './SlotsGame';
 import {
 	buildSlotsSettlementCommand,
 	canStartSlotsSpin,
@@ -167,8 +168,19 @@ describe('Slots wallet settlement client', () => {
 		);
 		localStorage.setItem('slots-bankroll:slots-test-user', '25');
 		const root = makeSlotsRoot();
+		// initSlotsClient stays void in production; capture the game it builds
+		// with a call-through spy on the class prototype (this = the instance).
+		const balanceCalls: SlotsGame[] = [];
+		const originalGetBalance = SlotsGame.prototype.getBalance;
+		const getBalanceSpy = spyOn(SlotsGame.prototype, 'getBalance').mockImplementation(function (
+			this: SlotsGame,
+		) {
+			balanceCalls.push(this);
+			return originalGetBalance.call(this);
+		});
 		try {
-			const game = initSlotsClient();
+			initSlotsClient();
+			const game = balanceCalls[0];
 			if (!game) throw new Error('slots client failed to initialize');
 			const resetButton = document.getElementById('btn-guest-reset') as HTMLButtonElement;
 			const balanceEl = document.getElementById('chip-balance') as HTMLElement;
@@ -201,6 +213,7 @@ describe('Slots wallet settlement client', () => {
 			expect(stored).not.toBe('1000');
 			expect(resetButton.hidden).toBe(stored !== null && Number(stored) < 1000 ? false : true);
 		} finally {
+			getBalanceSpy.mockRestore();
 			root.remove();
 		}
 	});

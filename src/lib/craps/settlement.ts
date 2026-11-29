@@ -1,3 +1,4 @@
+import { celebrateWin } from '../celebration/index';
 import type { BetEvaluation, RollResult } from './types';
 import type { SettleRoundCommand } from '../wallet';
 
@@ -17,6 +18,15 @@ export function resolvedCrapsStake(result: RollResult): number {
 		(stake, evaluation) => stake + evaluation.bet.amount + (evaluation.bet.odds ?? 0),
 		0,
 	);
+}
+
+/**
+ * The roll-result celebration step of the craps page handler: one-shot on the
+ * just-visible roll, with the stake counting base bets plus attached odds and
+ * excluding continuing wagers.
+ */
+export function celebrateCrapsRoll(result: RollResult): void {
+	celebrateWin({ win: result.netDelta, stake: resolvedCrapsStake(result) });
 }
 
 export function buildCrapsSettlementCommand(

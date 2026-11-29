@@ -43,12 +43,14 @@ export function initAchievementToast(
 		toast: HTMLElement;
 		icon: HTMLElement;
 		name: HTMLElement;
-		announcer: HTMLElement;
+		announcer: HTMLElement | null;
 	} | null => {
 		const { toast, icon, name, announcer } = getElements();
-		if (toast === null || icon === null || name === null || announcer === null) return null;
-		if (!toast.isConnected || !icon.isConnected || !name.isConnected || !announcer.isConnected)
-			return null;
+		if (toast === null || icon === null || name === null) return null;
+		if (!toast.isConnected || !icon.isConnected || !name.isConnected) return null;
+		// The live region is optional: a host with the visual toast but no
+		// announcer keeps the visual feedback and just skips announcements.
+		if (announcer !== null && !announcer.isConnected) return { toast, icon, name, announcer: null };
 		return { toast, icon, name, announcer };
 	};
 
@@ -72,7 +74,7 @@ export function initAchievementToast(
 		name.textContent = displayName;
 		// Announce through the always-mounted live region: the visual toast is
 		// [hidden] at this moment, so it cannot relay the announcement itself.
-		announcer.textContent = `${achievement.icon} ${displayName}`;
+		if (announcer) announcer.textContent = `${achievement.icon} ${displayName}`;
 
 		// A named grant is on screen: reveal the initially-hidden markup.
 		toast.hidden = false;
@@ -89,10 +91,13 @@ export function initAchievementToast(
 				return;
 			}
 
-			const { toast: currentToast, icon: _currentIcon, name: _currentName } = currentElements;
+			const { toast: currentToast, announcer: currentAnnouncer } = currentElements;
 
 			currentToast.classList.add('opacity-0', 'pointer-events-none', 'translate-y-4');
 			currentToast.classList.remove('opacity-100', 'translate-y-0');
+			// Clear on every hide, queued grants or not: each announcement must
+			// start from an empty live region to re-fire screen readers.
+			if (currentAnnouncer) currentAnnouncer.textContent = '';
 
 			const nextTimeoutId = setTimeout(() => {
 				if (isDisposed) return;
@@ -104,7 +109,7 @@ export function initAchievementToast(
 						finalElements.icon.textContent = '';
 						finalElements.name.textContent = '';
 						// Empty the announcer so the next grant re-announces.
-						finalElements.announcer.textContent = '';
+						if (finalElements.announcer) finalElements.announcer.textContent = '';
 						finalElements.toast.classList.add('opacity-0', 'pointer-events-none', 'translate-y-4');
 						finalElements.toast.classList.remove('opacity-100', 'translate-y-0');
 						// Fade finished: return to the [hidden] idle state.
@@ -135,7 +140,7 @@ export function initAchievementToast(
 			if (elements) {
 				elements.icon.textContent = '';
 				elements.name.textContent = '';
-				elements.announcer.textContent = '';
+				if (elements.announcer) elements.announcer.textContent = '';
 				elements.toast.classList.add('opacity-0', 'pointer-events-none', 'translate-y-4');
 				elements.toast.classList.remove('opacity-100', 'translate-y-0');
 				elements.toast.hidden = true;
@@ -155,8 +160,10 @@ export function bindAchievementToast(
 	const toast = root.getElementById('achievement-toast');
 	const icon = root.getElementById('achievement-icon');
 	const name = root.getElementById('achievement-name');
+	// The live region is optional: hosts with the visual toast markup but no
+	// announcer still get visual grant feedback; only announcements are skipped.
 	const announcer = root.getElementById('achievement-announcer');
-	if (!toast || !icon || !name || !announcer) return null;
+	if (!toast || !icon || !name) return null;
 
 	const controller = initAchievementToast(() => ({ toast, icon, name, announcer }));
 	window.addEventListener('achievement-earned', (event: Event) => {

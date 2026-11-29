@@ -289,8 +289,13 @@ test.describe('public single-player games', () => {
 						// Storage can be unavailable; treat the tab as not yet seeded.
 					}
 					if (alreadySeeded) return;
-					localStorage.setItem(key, seed);
-					localStorage.setItem(unrelated, '4321');
+					try {
+						localStorage.setItem(key, seed);
+						localStorage.setItem(unrelated, '4321');
+					} catch {
+						// Storage denied or full: never throw from an init script.
+						return;
+					}
 					try {
 						// The marker is written only after both seeds succeeded so a
 						// failed seed retries on the next load.

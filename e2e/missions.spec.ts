@@ -241,3 +241,73 @@ test.describe('Mission Board', () => {
 		await expect(page.getByTestId('progress-text-daily-blackjack-5')).toHaveText('1/5');
 	});
 });
+
+test.describe('missions guest preview', () => {
+	// Cleared storage state: signed-out visitors get the read-only preview.
+	test.use({ storageState: { cookies: [], origins: [] } });
+
+	test('guest preview renders labelled examples, sign-in CTA, and no account actions', async ({
+		page,
+	}) => {
+		const apiPaths: string[] = [];
+		page.on('request', (request) => {
+			const path = new URL(request.url()).pathname;
+			if (path.startsWith('/api/')) apiPaths.push(path);
+		});
+
+		const response = await page.goto('/missions');
+		expect(response?.status()).toBe(200);
+		expect(response?.headers()['cache-control']).toBe('private, no-store');
+
+		const preview = page.getByTestId('missions-guest-preview');
+		await expect(preview).toBeVisible();
+		// Four daily + two weekly registry goals, each explicitly an example.
+		await expect(preview.locator('.mission-card')).toHaveCount(6);
+		const sample = page.getByTestId('mission-example-daily-blackjack-5');
+		await expect(sample).toContainText('Example');
+		await expect(sample).toContainText('500 chips');
+		// No fake progress or claim affordances anywhere in the preview.
+		await expect(preview.locator('.claim-btn')).toHaveCount(0);
+		await expect(preview.locator('#claim-login-btn')).toHaveCount(0);
+		await expect(preview.locator('[data-testid^="progress-"]')).toHaveCount(0);
+		await expect(page.locator('#missions-board')).toHaveCount(0);
+
+		await expect(page.getByTestId('missions-signin-cta')).toHaveAttribute('href', '/signin');
+
+		// Header sound/language controls stay usable (the board delegation that
+		// used to disable every clicked button is scoped to #missions-board).
+		const sound = page.locator('[data-sound-toggle]');
+		await expect(sound).toBeEnabled();
+		await sound.click();
+		await expect(sound).toHaveAttribute('aria-pressed', 'false');
+		await expect(page.locator('[data-locale-picker]')).toBeEnabled();
+
+		// The preview never touches account APIs.
+		expect(
+			apiPaths.filter(
+				(path) =>
+					path.startsWith('/api/missions') ||
+					path.startsWith('/api/shop') ||
+					path.startsWith('/api/wallet'),
+			),
+		).toEqual([]);
+	});
+});
+
+test.describe('missions board scoping', () => {
+	test('authenticated board keeps private, no-store and header controls usable', async ({
+		missionPage: page,
+	}) => {
+		const response = await page.goto('/missions');
+		expect(response?.status()).toBe(200);
+		expect(response?.headers()['cache-control']).toBe('private, no-store');
+		await expect(page.locator('#missions-board')).toBeVisible();
+
+		const sound = page.locator('[data-sound-toggle]');
+		await expect(sound).toBeEnabled();
+		await sound.click();
+		await expect(sound).toHaveAttribute('aria-pressed', 'false');
+		await sound.click();
+		await expect(sound).toHaveAttribute('aria-pressed', 'true');
+	});
+});

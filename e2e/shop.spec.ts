@@ -461,3 +461,68 @@ test.describe('shop API auth gate', () => {
 		expect(await equip.json()).toEqual({ error: 'UNAUTHORIZED' });
 	});
 });
+
+test.describe('shop guest preview', () => {
+	// Cleared storage state: signed-out visitors get the read-only catalog.
+	test.use({ storageState: { cookies: [], origins: [] } });
+
+	test('guest preview shows the catalog, sign-in CTA, and no account actions', async ({ page }) => {
+		const apiPaths: string[] = [];
+		page.on('request', (request) => {
+			const path = new URL(request.url()).pathname;
+			if (path.startsWith('/api/')) apiPaths.push(path);
+		});
+
+		const response = await page.goto('/shop');
+		expect(response?.status()).toBe(200);
+		expect(response?.headers()['cache-control']).toBe('private, no-store');
+
+		const preview = page.getByTestId('shop-guest-preview');
+		await expect(preview).toBeVisible();
+		// All eight catalog tiles render with name/image/price, grouped by kind.
+		await expect(preview.locator('article')).toHaveCount(8);
+		await expect(page.getByTestId('shop-guest-item-card-back-sapphire')).toContainText(
+			'5,000 chips',
+		);
+		await expect(page.getByTestId('shop-price-felt-jade')).toContainText('40,000 chips');
+		await expect(page.getByTestId('shop-section-card-back')).toBeVisible();
+		await expect(page.getByTestId('shop-section-felt')).toBeVisible();
+
+		// No mutation root, no action buttons, no ownership or balance state.
+		await expect(page.locator('#shop-root')).toHaveCount(0);
+		await expect(page.locator('[data-shop-action]')).toHaveCount(0);
+		await expect(page.locator('[data-owned]')).toHaveCount(0);
+		await expect(page.locator('#shop-status')).toHaveCount(0);
+
+		await expect(page.getByTestId('shop-signin-cta')).toHaveAttribute('href', '/signin');
+
+		// Header sound/language controls stay usable on the preview.
+		const sound = page.locator('[data-sound-toggle]');
+		await expect(sound).toBeEnabled();
+		await sound.click();
+		await expect(sound).toHaveAttribute('aria-pressed', 'false');
+		await expect(page.locator('[data-locale-picker]')).toBeEnabled();
+
+		// The preview never touches account APIs.
+		expect(
+			apiPaths.filter(
+				(path) =>
+					path.startsWith('/api/shop') ||
+					path.startsWith('/api/wallet') ||
+					path.startsWith('/api/missions'),
+			),
+		).toEqual([]);
+	});
+
+	test('authenticated shop response stays private, no-store', async ({ browser, baseURL }) => {
+		const { context, page } = await openShop(browser, baseURL, 'shop-cache');
+		try {
+			const response = await page.goto('/shop');
+			expect(response?.status()).toBe(200);
+			expect(response?.headers()['cache-control']).toBe('private, no-store');
+			await expect(page.locator('#shop-root')).toBeVisible();
+		} finally {
+			await context.close();
+		}
+	});
+});

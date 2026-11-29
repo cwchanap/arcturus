@@ -64,10 +64,10 @@ export function retrySlotsSettlement(
 	return gate.retry();
 }
 
-export function initSlotsClient(): SlotsGame | null {
-	if (typeof window === 'undefined') return null;
+export function initSlotsClient(): void {
+	if (typeof window === 'undefined') return;
 	const root = document.getElementById('slots-root');
-	if (!root) return null;
+	if (!root) return;
 
 	const locale = getDocumentLocale(root.ownerDocument);
 	const t = slotsTranslator(locale);
@@ -323,8 +323,4 @@ export function initSlotsClient(): SlotsGame | null {
 			doSpin();
 		}
 	});
-
-	// Return the live game so client tests can assert the domain balance
-	// behind the rendered UI.
-	return game;
 }

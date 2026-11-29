@@ -63,10 +63,10 @@ export function retryKenoSettlement(
 	return gate.retry();
 }
 
-export function initKenoClient(): KenoGame | null {
-	if (typeof window === 'undefined') return null;
+export function initKenoClient(): void {
+	if (typeof window === 'undefined') return;
 	const root = document.getElementById('keno-root');
-	if (!root) return null;
+	if (!root) return;
 
 	const clientUserId = root.dataset.userId ?? 'anonymous';
 	const isGuestMode = isGuestModeValue(root.dataset.guestMode ?? 'false');
@@ -341,10 +341,6 @@ export function initKenoClient(): KenoGame | null {
 			updateGuestResetVisibility();
 		}
 	}
-
-	// Return the live game so client tests can assert the domain balance
-	// behind the rendered UI.
-	return game;
 }
 
 function toast(message: string): void {

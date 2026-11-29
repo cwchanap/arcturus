@@ -159,6 +159,11 @@ export const MISSIONS_MESSAGES = defineMessages({
 		weeklyGoal: 'Weekly Goals',
 		rerolled: '(rerolled)',
 		rerollAriaLabel: 'Reroll mission',
+		guestPreviewHeading: 'Sample Missions',
+		guestPreviewIntro:
+			'These example goals show how missions work. Sign in to get your own board, track real progress and claim chip rewards.',
+		guestPreviewExampleTag: 'Example',
+		guestPreviewCta: 'Sign in to start earning',
 		serviceUnavailable: 'Service temporarily unavailable',
 	},
 	'zh-Hant': {
@@ -174,6 +179,11 @@ export const MISSIONS_MESSAGES = defineMessages({
 		weeklyGoal: '每週目標',
 		rerolled: '（已重擲）',
 		rerollAriaLabel: '重擲任務',
+		guestPreviewHeading: '任務範例',
+		guestPreviewIntro:
+			'這些範例目標展示了任務的運作方式。登入後即可獲得你的專屬任務板、追蹤實際進度並領取籌碼獎勵。',
+		guestPreviewExampleTag: '範例',
+		guestPreviewCta: '登入開始累積獎勵',
 		serviceUnavailable: '服務暫時無法使用',
 	},
 	'zh-Hans': {
@@ -189,6 +199,11 @@ export const MISSIONS_MESSAGES = defineMessages({
 		weeklyGoal: '每周目标',
 		rerolled: '（已重掷）',
 		rerollAriaLabel: '重掷任务',
+		guestPreviewHeading: '任务示例',
+		guestPreviewIntro:
+			'这些示例目标展示了任务的运作方式。登录后即可获得你的专属任务板、追踪实际进度并领取筹码奖励。',
+		guestPreviewExampleTag: '示例',
+		guestPreviewCta: '登录开始累积奖励',
 		serviceUnavailable: '服务暂时无法使用',
 	},
 	ja: {
@@ -204,6 +219,11 @@ export const MISSIONS_MESSAGES = defineMessages({
 		weeklyGoal: 'ウィークリーゴール',
 		rerolled: '（再ロール済み）',
 		rerollAriaLabel: 'ミッションを再ロール',
+		guestPreviewHeading: 'ミッションの例',
+		guestPreviewIntro:
+			'これらのサンプル目標はミッションの仕組みを示しています。ログインすると自分のボードが手に入り、実際の進捗を追跡してチップ報酬を受け取れます。',
+		guestPreviewExampleTag: 'サンプル',
+		guestPreviewCta: 'ログインして報酬を獲得',
 		serviceUnavailable: 'サービスは一時的に利用できません',
 	},
 });

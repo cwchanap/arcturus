@@ -10,6 +10,9 @@ interface Props {
 }
 
 const { title = 'Arcturus Casino', headerSticky, bodyClass, footerClass } = Astro.props as Props;
+// Achievement feedback is account-only: guests never receive settlement
+// grants, so the toast markup mounts for authenticated sessions alone.
+const session = Astro.locals.session;
 ---
 
 <AppLayout
@@ -19,7 +22,8 @@ const { title = 'Arcturus Casino', headerSticky, bodyClass, footerClass } = Astr
 	footerClass={footerClass}
 >
 	<slot />
-	<!-- Shared achievement toast: every casino page gets the listener and
-	     markup, so badges granted on any settled round render feedback. -->
-	<AchievementToast />
+	<!-- Shared achievement toast: every signed-in casino page gets the
+	     listener and markup, so badges granted on any settled round render
+	     feedback. Guests never earn achievements and get no markup. -->
+	{session && <AchievementToast />}
 </AppLayout>

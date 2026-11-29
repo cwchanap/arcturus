@@ -5,6 +5,7 @@ import { createDb } from '../../lib/db';
 import { user } from '../../db/schema';
 import { eq } from 'drizzle-orm';
 import { getBoardState } from '../../lib/missions';
+import { DEFAULT_DAILY_MISSIONS, DEFAULT_WEEKLY_MISSIONS } from '../../lib/missions/registry';
 import {
 	getMissionDescription,
 	getMissionTitle,
@@ -16,23 +17,28 @@ import { formatWholeNumber } from '../../lib/formatting';
 const session = Astro.locals.session;
 const locale = Astro.locals.locale;
 const t = missionsTranslator(locale);
-if (!session || !Astro.locals.env?.DB) {
-	if (!session) return Astro.redirect('/signin');
-	return new Response(t('serviceUnavailable'), { status: 503 });
-}
+// Guest preview and personalized board share this route; both are per-response
+// renders, so the header is set before any branch or redirect decision.
+Astro.response.headers.set('Cache-Control', 'private, no-store');
 
-const d1 = Astro.locals.env?.DB;
-if (!d1) {
-	return new Response(t('serviceUnavailable'), { status: 503 });
+type BoardState = Awaited<ReturnType<typeof getBoardState>>;
+// Null only on the guest branch, which renders the static registries; no D1
+// read happens without a session.
+let loadedBoard: BoardState | null = null;
+if (session) {
+	const d1 = Astro.locals.env?.DB;
+	if (!d1) {
+		return new Response(t('serviceUnavailable'), { status: 503 });
+	}
+	const db = createDb(d1);
+	const [userRow] = await db
+		.select({ chipBalance: user.chipBalance })
+		.from(user)
+		.where(eq(user.id, session.user.id))
+		.limit(1);
+	loadedBoard = await getBoardState(d1, session.user.id, userRow?.chipBalance ?? 0);
 }
-const db = createDb(d1);
-const [userRow] = await db
-	.select({ chipBalance: user.chipBalance })
-	.from(user)
-	.where(eq(user.id, session.user.id))
-	.limit(1);
-
-const initialBoard = await getBoardState(d1, session.user.id, userRow?.chipBalance ?? 0);
+const initialBoard = loadedBoard;
 
 function formatProgress(progress: number, target: number): string {
 	return `${formatWholeNumber(progress, locale)}/${formatWholeNumber(target, locale)}`;
@@ -41,163 +47,226 @@ function formatProgress(progress: number, target: number): string {
 
 <CasinoLayout title={t('pageTitle')}>
 	<section class="deco-atmosphere relative overflow-hidden">
-		<div class="relative max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-20">
-			<!-- Streak Banner -->
-			<div id="streak-banner" class="deco-panel mb-8 p-6" data-testid="streak-banner">
-				<div class="flex items-center justify-between">
-					<div>
-						<p class="deco-eyebrow-sm">{t('dailyLoginStreak')}</p>
-						<h2 class="deco-section-title text-2xl mt-1">
-							<span data-testid="streak-display">
-								{t('dayOfCycle', {
-									day: formatWholeNumber(initialBoard.streak.dayOfCycle, locale),
-								})}
-							</span>
-						</h2>
-						<p class="deco-text-dim text-sm mt-1" data-testid="streak-subtitle">
-							{t('streakSummary', {
-								current: formatWholeNumber(initialBoard.streak.current, locale),
-								longest: formatWholeNumber(initialBoard.streak.longest, locale),
-							})}
-						</p>
-					</div>
-					<div class="text-right">
-						<p class="deco-text-dim text-sm">{t('todaysReward')}</p>
-						<p class="text-[var(--deco-brass)] font-bold text-xl" data-testid="streak-reward">
-							{formatChips(initialBoard.streak.rewardPreview, locale)}
-						</p>
-						<button
-							id="claim-login-btn"
-							class="btn-gold mt-2 px-4 py-2 rounded"
-							data-testid="claim-login-btn"
-							disabled={!initialBoard.streak.claimableToday}
-						>
-							{initialBoard.streak.claimableToday ? t('claim') : t('claimed')}
-						</button>
-					</div>
-				</div>
-			</div>
-
-			<!-- Daily Quests -->
-			<h2 class="deco-section-title text-xl mb-4">{t('dailyQuests')}</h2>
+		{!initialBoard && (
 			<div
-				id="daily-grid"
-				class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-8"
-				data-testid="daily-grid"
+				class="relative max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-20"
+				data-testid="missions-guest-preview"
 			>
-				{initialBoard.daily.map((mission) => (
-					<div
-						class="deco-panel p-4 mission-card"
-						data-testid={`mission-${mission.missionDefId}`}
-						data-mission-id={mission.missionDefId}
-					>
-						<div class="flex items-start justify-between mb-2">
-							<div class="flex items-center gap-2">
+				<h1 class="deco-section-title text-3xl mb-4">{t('guestPreviewHeading')}</h1>
+				<p class="deco-text-dim text-sm mb-8">{t('guestPreviewIntro')}</p>
+
+				<h2 class="deco-section-title text-xl mb-4">{t('dailyQuests')}</h2>
+				<div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-8">
+					{DEFAULT_DAILY_MISSIONS.map((mission) => (
+						<div class="deco-panel p-4 mission-card" data-testid={`mission-example-${mission.id}`}>
+							<div class="flex items-center gap-2 mb-2">
 								<span class="text-xl">{mission.icon}</span>
-								<h3 class="font-body font-semibold">
-									{getMissionTitle(locale, mission.missionDefId)}
-								</h3>
-								{mission.isOverride && (
-									<span class="text-xs text-[var(--deco-muted)]">{t('rerolled')}</span>
-								)}
+								<h3 class="font-body font-semibold">{getMissionTitle(locale, mission.id)}</h3>
+								<span class="text-xs text-[var(--deco-muted)]">{t('guestPreviewExampleTag')}</span>
 							</div>
-							<button
-								class="reroll-btn text-[var(--deco-muted)] hover:text-[var(--deco-brass)] transition-colors"
-								data-reroll-target={mission.missionDefId}
-								data-testid={`reroll-${mission.missionDefId}`}
-								style={initialBoard.rerollAvailable && !mission.completed ? '' : 'display:none'}
-								aria-label={t('rerollAriaLabel')}
-							>
-								<DecoIcon name="star" size={16} />
-							</button>
-						</div>
-						<p class="deco-text-dim text-sm mb-3">
-							{getMissionDescription(locale, mission.missionDefId, mission.target)}
-						</p>
-						<div class="flex items-center gap-2 mb-3">
-							<div class="flex-1 bg-[var(--deco-obsidian-2)] rounded-full h-2 overflow-hidden">
-								<div
-									class="bg-[var(--deco-brass)] h-full transition-all"
-									style={`width: ${Math.min(100, (mission.progress / mission.target) * 100)}%`}
-									data-testid={`progress-${mission.missionDefId}`}
-								/>
-							</div>
-							<span
-								class="text-sm tabular-nums"
-								data-testid={`progress-text-${mission.missionDefId}`}
-							>
-								{formatProgress(mission.progress, mission.target)}
-							</span>
-						</div>
-						<div class="flex items-center justify-between">
+							<p class="deco-text-dim text-sm mb-3">
+								{getMissionDescription(locale, mission.id, mission.target)}
+							</p>
 							<span class="text-[var(--deco-brass)] text-sm font-medium">
 								{formatChips(mission.rewardChips, locale)}
 							</span>
-							<button
-								class="claim-btn btn-gold px-3 py-1.5 rounded text-sm"
-								data-claim-target={mission.missionDefId}
-								data-testid={`claim-${mission.missionDefId}`}
-								disabled={!mission.claimable}
-							>
-								{mission.claimed ? t('claimed') : mission.completed ? t('claim') : t('inProgress')}
-							</button>
 						</div>
-					</div>
-				))}
-			</div>
+					))}
+				</div>
 
-			<!-- Weekly Goal -->
-			<h2 class="deco-section-title text-xl mb-4">{t('weeklyGoal')}</h2>
-			<div id="weekly-section" class="grid gap-4" data-testid="weekly-section">
-				{initialBoard.weekly.map((mission) => (
-					<div
-						class="deco-panel p-6 mission-card"
-						data-testid={`mission-${mission.missionDefId}`}
-						data-mission-id={mission.missionDefId}
-					>
-						<div class="flex items-start justify-between mb-3">
-							<div class="flex items-center gap-2">
+				<h2 class="deco-section-title text-xl mb-4">{t('weeklyGoal')}</h2>
+				<div class="grid gap-4 mb-8">
+					{DEFAULT_WEEKLY_MISSIONS.map((mission) => (
+						<div class="deco-panel p-6 mission-card" data-testid={`mission-example-${mission.id}`}>
+							<div class="flex items-center gap-2 mb-3">
 								<span class="text-2xl">{mission.icon}</span>
 								<h3 class="font-body font-semibold text-lg">
-									{getMissionTitle(locale, mission.missionDefId)}
+									{getMissionTitle(locale, mission.id)}
 								</h3>
+								<span class="text-xs text-[var(--deco-muted)]">{t('guestPreviewExampleTag')}</span>
 							</div>
-						</div>
-						<p class="deco-text-dim text-sm mb-4">
-							{getMissionDescription(locale, mission.missionDefId, mission.target)}
-						</p>
-						<div class="flex items-center gap-3 mb-4">
-							<div class="flex-1 bg-[var(--deco-obsidian-2)] rounded-full h-2.5 overflow-hidden">
-								<div
-									class="bg-[var(--deco-brass)] h-full transition-all"
-									style={`width: ${Math.min(100, (mission.progress / mission.target) * 100)}%`}
-									data-testid={`progress-${mission.missionDefId}`}
-								/>
-							</div>
-							<span
-								class="text-sm tabular-nums"
-								data-testid={`progress-text-${mission.missionDefId}`}
-							>
-								{formatProgress(mission.progress, mission.target)}
-							</span>
-						</div>
-						<div class="flex items-center justify-between">
+							<p class="deco-text-dim text-sm mb-4">
+								{getMissionDescription(locale, mission.id, mission.target)}
+							</p>
 							<span class="text-[var(--deco-brass)] text-sm font-medium">
 								{formatChips(mission.rewardChips, locale)}
 							</span>
+						</div>
+					))}
+				</div>
+
+				<a href="/signin" class="deco-btn deco-btn-primary" data-testid="missions-signin-cta">
+					{t('guestPreviewCta')}
+				</a>
+			</div>
+		)}
+		{initialBoard && (
+			<div id="missions-board" class="relative max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-20">
+				<!-- Streak Banner -->
+				<div id="streak-banner" class="deco-panel mb-8 p-6" data-testid="streak-banner">
+					<div class="flex items-center justify-between">
+						<div>
+							<p class="deco-eyebrow-sm">{t('dailyLoginStreak')}</p>
+							<h2 class="deco-section-title text-2xl mt-1">
+								<span data-testid="streak-display">
+									{t('dayOfCycle', {
+										day: formatWholeNumber(initialBoard.streak.dayOfCycle, locale),
+									})}
+								</span>
+							</h2>
+							<p class="deco-text-dim text-sm mt-1" data-testid="streak-subtitle">
+								{t('streakSummary', {
+									current: formatWholeNumber(initialBoard.streak.current, locale),
+									longest: formatWholeNumber(initialBoard.streak.longest, locale),
+								})}
+							</p>
+						</div>
+						<div class="text-right">
+							<p class="deco-text-dim text-sm">{t('todaysReward')}</p>
+							<p class="text-[var(--deco-brass)] font-bold text-xl" data-testid="streak-reward">
+								{formatChips(initialBoard.streak.rewardPreview, locale)}
+							</p>
 							<button
-								class="claim-btn btn-gold px-4 py-2 rounded text-sm"
-								data-claim-target={mission.missionDefId}
-								data-testid={`claim-${mission.missionDefId}`}
-								disabled={!mission.claimable}
+								id="claim-login-btn"
+								class="btn-gold mt-2 px-4 py-2 rounded"
+								data-testid="claim-login-btn"
+								disabled={!initialBoard.streak.claimableToday}
 							>
-								{mission.claimed ? t('claimed') : mission.completed ? t('claim') : t('inProgress')}
+								{initialBoard.streak.claimableToday ? t('claim') : t('claimed')}
 							</button>
 						</div>
 					</div>
-				))}
+				</div>
+
+				<!-- Daily Quests -->
+				<h2 class="deco-section-title text-xl mb-4">{t('dailyQuests')}</h2>
+				<div
+					id="daily-grid"
+					class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-8"
+					data-testid="daily-grid"
+				>
+					{initialBoard.daily.map((mission) => (
+						<div
+							class="deco-panel p-4 mission-card"
+							data-testid={`mission-${mission.missionDefId}`}
+							data-mission-id={mission.missionDefId}
+						>
+							<div class="flex items-start justify-between mb-2">
+								<div class="flex items-center gap-2">
+									<span class="text-xl">{mission.icon}</span>
+									<h3 class="font-body font-semibold">
+										{getMissionTitle(locale, mission.missionDefId)}
+									</h3>
+									{mission.isOverride && (
+										<span class="text-xs text-[var(--deco-muted)]">{t('rerolled')}</span>
+									)}
+								</div>
+								<button
+									class="reroll-btn text-[var(--deco-muted)] hover:text-[var(--deco-brass)] transition-colors"
+									data-reroll-target={mission.missionDefId}
+									data-testid={`reroll-${mission.missionDefId}`}
+									style={initialBoard.rerollAvailable && !mission.completed ? '' : 'display:none'}
+									aria-label={t('rerollAriaLabel')}
+								>
+									<DecoIcon name="star" size={16} />
+								</button>
+							</div>
+							<p class="deco-text-dim text-sm mb-3">
+								{getMissionDescription(locale, mission.missionDefId, mission.target)}
+							</p>
+							<div class="flex items-center gap-2 mb-3">
+								<div class="flex-1 bg-[var(--deco-obsidian-2)] rounded-full h-2 overflow-hidden">
+									<div
+										class="bg-[var(--deco-brass)] h-full transition-all"
+										style={`width: ${Math.min(100, (mission.progress / mission.target) * 100)}%`}
+										data-testid={`progress-${mission.missionDefId}`}
+									/>
+								</div>
+								<span
+									class="text-sm tabular-nums"
+									data-testid={`progress-text-${mission.missionDefId}`}
+								>
+									{formatProgress(mission.progress, mission.target)}
+								</span>
+							</div>
+							<div class="flex items-center justify-between">
+								<span class="text-[var(--deco-brass)] text-sm font-medium">
+									{formatChips(mission.rewardChips, locale)}
+								</span>
+								<button
+									class="claim-btn btn-gold px-3 py-1.5 rounded text-sm"
+									data-claim-target={mission.missionDefId}
+									data-testid={`claim-${mission.missionDefId}`}
+									disabled={!mission.claimable}
+								>
+									{mission.claimed
+										? t('claimed')
+										: mission.completed
+											? t('claim')
+											: t('inProgress')}
+								</button>
+							</div>
+						</div>
+					))}
+				</div>
+
+				<!-- Weekly Goal -->
+				<h2 class="deco-section-title text-xl mb-4">{t('weeklyGoal')}</h2>
+				<div id="weekly-section" class="grid gap-4" data-testid="weekly-section">
+					{initialBoard.weekly.map((mission) => (
+						<div
+							class="deco-panel p-6 mission-card"
+							data-testid={`mission-${mission.missionDefId}`}
+							data-mission-id={mission.missionDefId}
+						>
+							<div class="flex items-start justify-between mb-3">
+								<div class="flex items-center gap-2">
+									<span class="text-2xl">{mission.icon}</span>
+									<h3 class="font-body font-semibold text-lg">
+										{getMissionTitle(locale, mission.missionDefId)}
+									</h3>
+								</div>
+							</div>
+							<p class="deco-text-dim text-sm mb-4">
+								{getMissionDescription(locale, mission.missionDefId, mission.target)}
+							</p>
+							<div class="flex items-center gap-3 mb-4">
+								<div class="flex-1 bg-[var(--deco-obsidian-2)] rounded-full h-2.5 overflow-hidden">
+									<div
+										class="bg-[var(--deco-brass)] h-full transition-all"
+										style={`width: ${Math.min(100, (mission.progress / mission.target) * 100)}%`}
+										data-testid={`progress-${mission.missionDefId}`}
+									/>
+								</div>
+								<span
+									class="text-sm tabular-nums"
+									data-testid={`progress-text-${mission.missionDefId}`}
+								>
+									{formatProgress(mission.progress, mission.target)}
+								</span>
+							</div>
+							<div class="flex items-center justify-between">
+								<span class="text-[var(--deco-brass)] text-sm font-medium">
+									{formatChips(mission.rewardChips, locale)}
+								</span>
+								<button
+									class="claim-btn btn-gold px-4 py-2 rounded text-sm"
+									data-claim-target={mission.missionDefId}
+									data-testid={`claim-${mission.missionDefId}`}
+									disabled={!mission.claimable}
+								>
+									{mission.claimed
+										? t('claimed')
+										: mission.completed
+											? t('claim')
+											: t('inProgress')}
+								</button>
+							</div>
+						</div>
+					))}
+				</div>
 			</div>
-		</div>
+		)}
 	</section>
 
 	<script>
@@ -368,52 +437,58 @@ function formatProgress(progress: number, target: number): string {
 			return res.ok;
 		}
 
-		// Event delegation: survives innerHTML rebuilds during refresh.
-		document.addEventListener('click', async (event) => {
-			const target = event.target as HTMLElement | null;
-			if (!target) return;
+		// Board-scoped delegation: survives innerHTML rebuilds during refresh.
+		// The guest preview has no #missions-board, and header sound/language
+		// controls must never be disabled by board logic, so the listener lives
+		// on the wrapper instead of the document.
+		const board = document.getElementById('missions-board');
+		if (board) {
+			board.addEventListener('click', async (event) => {
+				const target = event.target as HTMLElement | null;
+				if (!target) return;
 
-			// Double-click protection: disable the clicked button for the duration
-			// of the in-flight POST + refresh. refreshBoard() rebuilds the DOM, so
-			// re-enabling the (now-stale) reference in `finally` is harmless — the
-			// fresh button's disabled state comes from the rendered HTML.
-			const btn = target.closest('button');
-			if (btn?.disabled) return;
-			if (btn) btn.disabled = true;
+				// Double-click protection: disable the clicked button for the duration
+				// of the in-flight POST + refresh. refreshBoard() rebuilds the DOM, so
+				// re-enabling the (now-stale) reference in `finally` is harmless — the
+				// fresh button's disabled state comes from the rendered HTML.
+				const btn = target.closest('button');
+				if (btn?.disabled) return;
+				if (btn) btn.disabled = true;
 
-			try {
-				// Streak claim
-				if (target.id === 'claim-login-btn' || target.closest('#claim-login-btn')) {
-					if (await postJson('/api/missions/claim-login', {})) {
-						await refreshBoard();
+				try {
+					// Streak claim
+					if (target.id === 'claim-login-btn' || target.closest('#claim-login-btn')) {
+						if (await postJson('/api/missions/claim-login', {})) {
+							await refreshBoard();
+						}
+						return;
 					}
-					return;
-				}
 
-				// Mission claim
-				const claimBtn = target.closest<HTMLElement>('.claim-btn');
-				if (claimBtn) {
-					const missionDefId = claimBtn.dataset.claimTarget;
-					if (missionDefId && (await postJson('/api/missions/claim', { missionDefId }))) {
-						await refreshBoard();
+					// Mission claim
+					const claimBtn = target.closest<HTMLElement>('.claim-btn');
+					if (claimBtn) {
+						const missionDefId = claimBtn.dataset.claimTarget;
+						if (missionDefId && (await postJson('/api/missions/claim', { missionDefId }))) {
+							await refreshBoard();
+						}
+						return;
 					}
-					return;
-				}
 
-				// Reroll
-				const rerollBtn = target.closest<HTMLElement>('.reroll-btn');
-				if (rerollBtn) {
-					const missionDefId = rerollBtn.dataset.rerollTarget;
-					if (missionDefId && (await postJson('/api/missions/reroll', { missionDefId }))) {
-						await refreshBoard();
+					// Reroll
+					const rerollBtn = target.closest<HTMLElement>('.reroll-btn');
+					if (rerollBtn) {
+						const missionDefId = rerollBtn.dataset.rerollTarget;
+						if (missionDefId && (await postJson('/api/missions/reroll', { missionDefId }))) {
+							await refreshBoard();
+						}
+						return;
 					}
-					return;
+				} catch (err) {
+					console.error('[MISSIONS] Action failed:', err);
+				} finally {
+					if (btn) btn.disabled = false;
 				}
-			} catch (err) {
-				console.error('[MISSIONS] Action failed:', err);
-			} finally {
-				if (btn) btn.disabled = false;
-			}
-		});
+			});
+		}
 	</script>
 </CasinoLayout>

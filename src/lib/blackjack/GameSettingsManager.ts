@@ -138,12 +138,18 @@ export class GameSettingsManager {
 	 * Validates all updates before applying
 	 */
 	public updateSettings(newSettings: Partial<BlackjackSettings>): void {
+		// A type-valid patch can carry explicit `undefined` values
+		// (`{ minBet: undefined }`); strip them before the merge so such a key
+		// stays a no-op instead of erasing the stored field through the spread.
+		const updates = Object.fromEntries(
+			Object.entries(newSettings).filter(([, value]) => value !== undefined),
+		) as Partial<BlackjackSettings>;
 		// Validate the final merged object (current settings overlaid with the
 		// update) once, then store exactly that: the lone-limit update is checked
 		// against the stored cross-field pair (min <= max), and re-merging the
 		// raw stored settings here could resurrect a stale value the validation
 		// already replaced.
-		this.settings = validateSettings({ ...this.settings, ...newSettings }) as BlackjackSettings;
+		this.settings = validateSettings({ ...this.settings, ...updates }) as BlackjackSettings;
 		this.saveSettings();
 	}
 

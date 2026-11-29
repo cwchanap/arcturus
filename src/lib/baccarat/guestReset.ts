@@ -62,3 +62,28 @@ export function applyBaccaratGuestReset(input: {
 	input.resetBankroll();
 	return 'applied';
 }
+
+/**
+ * The page's DOM wiring in one seam so the client-path test exercises the
+ * real binding: both reset entries are found via getElementById, the guarded
+ * reset runs, and only an applied reset dismisses the insufficient-chips
+ * overlay and refreshes the page UI.
+ */
+export function bindBaccaratGuestReset(input: {
+	buildResetInput: () => Parameters<typeof applyBaccaratGuestReset>[0];
+	refreshUI: () => void;
+}): void {
+	for (const buttonId of ['btn-guest-reset', 'btn-guest-reset-overlay']) {
+		const button = document.getElementById(buttonId);
+		if (!(button instanceof HTMLButtonElement)) continue;
+		button.addEventListener('click', () => {
+			if (applyBaccaratGuestReset(input.buildResetInput()) !== 'applied') return;
+			const overlay = document.getElementById('insufficient-chips-overlay');
+			if (overlay) {
+				overlay.classList.add('hidden');
+				overlay.classList.remove('flex');
+			}
+			input.refreshUI();
+		});
+	}
+}

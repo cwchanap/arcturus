@@ -349,16 +349,23 @@ const clientUserId = gameSession.clientUserId;
 						<span class="sr-only" aria-live="polite" data-mission-announcer />
 					</div>
 				)}
+				<!-- Guest-only pointer to the account surfaces the mission strip
+				     serves: existing notice/pill styles only; `col-span-full`
+				     spans the phone grid like the mission strip. -->
 				{gameSession.isGuest && !isSng && (
-					<p class="poker-guest-rewards" data-testid="poker-guest-rewards">
-						<span>{t('guestRewardsHint')}</span>
-						<span class="poker-guest-rewards-links">
-							<a href="/missions">{t('missionsLabel')}</a>
-							<span aria-hidden="true">·</span>
-							<a href="/shop">{t('shopLabel')}</a>
-							<span aria-hidden="true">·</span>
-							<a href="/signin">{t('guestRewardsSignIn')}</a>
-						</span>
+					<p class="poker-sng-notice col-span-full" data-testid="poker-guest-rewards">
+						{t('guestRewardsHint')}{' '}
+						<a class="poker-format" href="/missions">
+							{t('missionsLabel')}
+						</a>{' '}
+						<span aria-hidden="true">·</span>{' '}
+						<a class="poker-format" href="/shop">
+							{t('shopLabel')}
+						</a>{' '}
+						<span aria-hidden="true">·</span>{' '}
+						<a class="poker-format" href="/signin">
+							{t('guestRewardsSignIn')}
+						</a>
 					</p>
 				)}
 				<span id="seat-delta-0" class="poker-seat-delta" hidden aria-hidden="true"></span>

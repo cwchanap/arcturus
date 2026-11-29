@@ -11,6 +11,7 @@ export type AchievementToastElements = {
 	toast: HTMLElement | null;
 	icon: HTMLElement | null;
 	name: HTMLElement | null;
+	announcer: HTMLElement | null;
 };
 
 export type AchievementToastOptions = {
@@ -42,11 +43,13 @@ export function initAchievementToast(
 		toast: HTMLElement;
 		icon: HTMLElement;
 		name: HTMLElement;
+		announcer: HTMLElement;
 	} | null => {
-		const { toast, icon, name } = getElements();
-		if (toast === null || icon === null || name === null) return null;
-		if (!toast.isConnected || !icon.isConnected || !name.isConnected) return null;
-		return { toast, icon, name };
+		const { toast, icon, name, announcer } = getElements();
+		if (toast === null || icon === null || name === null || announcer === null) return null;
+		if (!toast.isConnected || !icon.isConnected || !name.isConnected || !announcer.isConnected)
+			return null;
+		return { toast, icon, name, announcer };
 	};
 
 	const showNextToast = () => {
@@ -59,13 +62,17 @@ export function initAchievementToast(
 			return;
 		}
 
-		const { toast, icon, name } = elements;
+		const { toast, icon, name, announcer } = elements;
 		const achievement = queue.shift();
 		if (!achievement) return;
 		isShowing = true;
 
+		const displayName = getAchievementName(getDocumentLocale(), achievement.id);
 		icon.textContent = achievement.icon;
-		name.textContent = getAchievementName(getDocumentLocale(), achievement.id);
+		name.textContent = displayName;
+		// Announce through the always-mounted live region: the visual toast is
+		// [hidden] at this moment, so it cannot relay the announcement itself.
+		announcer.textContent = `${achievement.icon} ${displayName}`;
 
 		// A named grant is on screen: reveal the initially-hidden markup.
 		toast.hidden = false;
@@ -96,6 +103,8 @@ export function initAchievementToast(
 					if (finalElements) {
 						finalElements.icon.textContent = '';
 						finalElements.name.textContent = '';
+						// Empty the announcer so the next grant re-announces.
+						finalElements.announcer.textContent = '';
 						finalElements.toast.classList.add('opacity-0', 'pointer-events-none', 'translate-y-4');
 						finalElements.toast.classList.remove('opacity-100', 'translate-y-0');
 						// Fade finished: return to the [hidden] idle state.
@@ -120,6 +129,17 @@ export function initAchievementToast(
 			clearPendingTimeouts();
 			queue.length = 0;
 			isShowing = false;
+			// No timeout survives to hide the toast, so reset it here: idle
+			// classes, [hidden], and an empty announcer.
+			const elements = safeGetElements();
+			if (elements) {
+				elements.icon.textContent = '';
+				elements.name.textContent = '';
+				elements.announcer.textContent = '';
+				elements.toast.classList.add('opacity-0', 'pointer-events-none', 'translate-y-4');
+				elements.toast.classList.remove('opacity-100', 'translate-y-0');
+				elements.toast.hidden = true;
+			}
 		},
 	};
 }
@@ -135,9 +155,10 @@ export function bindAchievementToast(
 	const toast = root.getElementById('achievement-toast');
 	const icon = root.getElementById('achievement-icon');
 	const name = root.getElementById('achievement-name');
-	if (!toast || !icon || !name) return null;
+	const announcer = root.getElementById('achievement-announcer');
+	if (!toast || !icon || !name || !announcer) return null;
 
-	const controller = initAchievementToast(() => ({ toast, icon, name }));
+	const controller = initAchievementToast(() => ({ toast, icon, name, announcer }));
 	window.addEventListener('achievement-earned', (event: Event) => {
 		const { achievements } = (event as CustomEvent<{ achievements: AchievementToastEntry[] }>)
 			.detail;

@@ -28,7 +28,10 @@ let loadedBoard: BoardState | null = null;
 if (session) {
 	const d1 = Astro.locals.env?.DB;
 	if (!d1) {
-		return new Response(t('serviceUnavailable'), { status: 503 });
+		return new Response(t('serviceUnavailable'), {
+			status: 503,
+			headers: { 'Cache-Control': 'private, no-store' },
+		});
 	}
 	const db = createDb(d1);
 	const [userRow] = await db

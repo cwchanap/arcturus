@@ -499,6 +499,7 @@ test.describe('shop guest preview', () => {
 		// Header sound/language controls stay usable on the preview.
 		const sound = page.locator('[data-sound-toggle]');
 		await expect(sound).toBeEnabled();
+		await expect(sound).toHaveAttribute('aria-pressed', 'true');
 		await sound.click();
 		await expect(sound).toHaveAttribute('aria-pressed', 'false');
 		await expect(page.locator('[data-locale-picker]')).toBeEnabled();
@@ -512,6 +513,13 @@ test.describe('shop guest preview', () => {
 					path.startsWith('/api/missions'),
 			),
 		).toEqual([]);
+
+		// The picker actually drives the locale (cookie + reload, same proof
+		// as i18n-activation.spec): the preview heading switches to zh-Hant.
+		const html = page.locator('html');
+		await page.locator('[data-locale-picker]').selectOption('zh-Hant');
+		await expect(html).toHaveAttribute('lang', 'zh-Hant', { timeout: 15_000 });
+		await expect(page.getByRole('heading', { name: '籌碼商店' })).toBeVisible();
 	});
 
 	test('authenticated shop response stays private, no-store', async ({ browser, baseURL }) => {

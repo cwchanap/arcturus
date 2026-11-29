@@ -224,17 +224,6 @@ const clientUserId = gameSession.clientUserId;
 							</span>
 						</div>
 						<div class="flex gap-3">
-							{gameSession.isGuest && (
-								<button
-									type="button"
-									id="btn-guest-reset"
-									data-testid="btn-guest-reset"
-									class="hidden btn-gold px-4 py-2 rounded-lg font-bold"
-									title={getGuestResetExplanation(locale)}
-								>
-									{getGuestResetLabel(locale)}
-								</button>
-							)}
 							<button
 								id="clear-bets-button"
 								class="px-4 py-2 bg-[var(--deco-obsidian-3)] hover:bg-[var(--deco-line)] text-[var(--deco-ivory)] rounded-lg transition-colors"
@@ -251,6 +240,23 @@ const clientUserId = gameSession.clientUserId;
 						</div>
 					</div>
 				</div>
+
+				<!-- Guest practice-chip reset sits outside the betting area: a
+					finished resolution leaves that area pointer-disabled, so a
+					reset offered on the result must stay clickable here. -->
+				{gameSession.isGuest && (
+					<div class="mt-3 flex justify-center">
+						<button
+							type="button"
+							id="btn-guest-reset"
+							data-testid="btn-guest-reset"
+							class="hidden btn-gold px-4 py-2 rounded-lg font-bold"
+							title={getGuestResetExplanation(locale)}
+						>
+							{getGuestResetLabel(locale)}
+						</button>
+					</div>
+				)}
 			</div>
 
 			<!-- Sidebar (1 column) -->
@@ -478,13 +484,14 @@ const clientUserId = gameSession.clientUserId;
 	} from '../../lib/i18n/messages/baccarat';
 	import {
 		canOfferGuestReset,
+		DEFAULT_GUEST_GAME_BALANCE,
 		isGuestModeValue,
 		loadGuestBankroll,
 		persistGuestBankroll,
 		resetGuestBankroll,
 		shouldSyncAccountChips,
 	} from '../../lib/public-game-session';
-	import { canResetBaccaratGuest } from '../../lib/baccarat/guestReset';
+	import { applyBaccaratGuestReset, canResetBaccaratGuest } from '../../lib/baccarat/guestReset';
 	import {
 		createSettlementGate,
 		ensureSettlementRecoveryControls,
@@ -790,9 +797,11 @@ const clientUserId = gameSession.clientUserId;
 			}
 		} finally {
 			dealInFlight = false;
+			// Refresh the controls even when the reveal/settlement above rejected:
+			// the deal is over either way, so stale disabled buttons must not
+			// outlive the failed round.
+			updateUI();
 		}
-
-		updateUI();
 	});
 
 	// New round
@@ -816,22 +825,18 @@ const clientUserId = gameSession.clientUserId;
 	].filter((button): button is HTMLButtonElement => button instanceof HTMLButtonElement);
 	for (const guestResetBtn of guestResetButtons) {
 		guestResetBtn.addEventListener('click', () => {
-			if (!isGuestMode) return;
-			const state = game.getState();
-			if (
-				!canResetBaccaratGuest({
-					dealInFlight,
-					phase: state.phase,
-					activeBetCount: state.activeBets.length,
-				})
-			) {
-				return;
-			}
-			if (!canOfferGuestReset(true, game.getBalance())) return;
-			if (state.phase === 'resolution') returnToBettingUI();
-			const restored = resetGuestBankroll(guestBankrollGameKey, userId);
-			if (!game.setBalance(restored)) return;
-			serverSyncedBalance = restored;
+			const outcome = applyBaccaratGuestReset({
+				isGuestMode,
+				dealInFlight,
+				phase: game.getState().phase,
+				activeBetCount: game.getState().activeBets.length,
+				getBalance: () => game.getBalance(),
+				returnToBetting: returnToBettingUI,
+				setBalance: (balance) => game.setBalance(balance),
+				resetBankroll: () => resetGuestBankroll(guestBankrollGameKey, userId),
+			});
+			if (outcome !== 'applied') return;
+			serverSyncedBalance = DEFAULT_GUEST_GAME_BALANCE;
 			insufficientOverlay.classList.add('hidden');
 			insufficientOverlay.classList.remove('flex');
 			updateUI();

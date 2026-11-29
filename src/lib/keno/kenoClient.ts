@@ -210,6 +210,9 @@ export function initKenoClient(): void {
 	renderer.renderPicks(game.getPicks());
 	renderer.renderCanDraw(canDrawNow());
 	renderer.renderSettingsSpeed(settings.getSettings().animationSpeed);
+	// The game emits no balance event in its constructor, so a reloading
+	// low-balance guest needs one explicit refresh to see the reset offer.
+	updateGuestResetVisibility();
 
 	// Settings modal
 	renderer.getSettingsButton().addEventListener('click', () => {
@@ -306,6 +309,7 @@ export function initKenoClient(): void {
 			return;
 		}
 		drawInFlight = true;
+		updateGuestResetVisibility();
 		renderer.getDrawButton().disabled = true;
 		renderer.setStatus(t('drawing'));
 		renderer.clearDrawnHighlight();

@@ -280,6 +280,7 @@ export function initRouletteClient(): void {
 	});
 
 	document.getElementById('spin-button')?.addEventListener('click', async () => {
+		if (revealPending) return;
 		if (game.getState().phase !== 'betting') return;
 		const syncId =
 			typeof crypto !== 'undefined' && crypto.randomUUID
@@ -344,6 +345,10 @@ export function initRouletteClient(): void {
 	});
 
 	document.getElementById('new-round-button')?.addEventListener('click', () => {
+		// A reveal still in flight owns the table: reopening betting now would
+		// let a second spin start and its reveal would clear the shared flag
+		// before this round's result is shown.
+		if (revealPending) return;
 		game.newRound();
 		ui.clearResult();
 		updateAndPersist();

@@ -1,3 +1,5 @@
+import { canOfferGuestReset, DEFAULT_GUEST_GAME_BALANCE } from '../public-game-session';
+
 /**
  * Guest practice-chip reset eligibility for the Baccarat page. The page owns
  * the deal-in-flight flag; the domain owns the phase and its staged bets.
@@ -14,4 +16,43 @@ export function canResetBaccaratGuest(input: {
 	// A finished 'resolution' is safe: the round outcome is settled locally and
 	// the page returns to betting (via its new-round cleanup) before adopting.
 	return input.phase === 'resolution';
+}
+
+export type BaccaratGuestResetOutcome = 'applied' | 'blocked' | 'refused';
+
+/**
+ * The page's guarded reset sequence in one seam so the client path (not just
+ * the predicate) can be exercised: eligibility first, back to betting when a
+ * finished resolution offers the reset, adopt into the domain, and persist
+ * only on success — a refused reset never writes a bankroll the UI does not
+ * show.
+ */
+export function applyBaccaratGuestReset(input: {
+	isGuestMode: boolean;
+	dealInFlight: boolean;
+	phase: 'betting' | 'dealing' | 'playerThird' | 'bankerThird' | 'resolution';
+	activeBetCount: number;
+	getBalance: () => number;
+	returnToBetting: () => void;
+	setBalance: (balance: number) => boolean;
+	resetBankroll: () => number;
+}): BaccaratGuestResetOutcome {
+	if (!input.isGuestMode) return 'blocked';
+	if (
+		!canResetBaccaratGuest({
+			dealInFlight: input.dealInFlight,
+			phase: input.phase,
+			activeBetCount: input.activeBetCount,
+		})
+	) {
+		return 'blocked';
+	}
+	if (!canOfferGuestReset(true, input.getBalance())) return 'blocked';
+	// The domain only adopts balances while betting.
+	if (input.phase === 'resolution') input.returnToBetting();
+	// Adopt first: persisting before the adoption check would leave a stored
+	// reset the on-screen balance never showed.
+	if (!input.setBalance(DEFAULT_GUEST_GAME_BALANCE)) return 'refused';
+	input.resetBankroll();
+	return 'applied';
 }

@@ -376,7 +376,9 @@ export function initBlackjackClient(): void {
 				Number.isNaN(newMaxBet) ||
 				newMinBet <= 0 ||
 				newMaxBet <= 0 ||
-				newMinBet >= newMaxBet
+				// min === max is legal: a normalized stored pair can legitimately
+				// be 1,000/1,000 and still save a dealer-speed-only change.
+				newMinBet > newMaxBet
 			) {
 				statusEl.textContent = t('settingsBetLimitsError');
 				return;
@@ -631,25 +633,25 @@ export function initBlackjackClient(): void {
 
 	// Guest practice-chip reset: local-only restore of the anonymous bankroll
 	// to the default practice balance. Only the betting phase can adopt a new
-	// balance ('complete' is still unsettled before handleRoundComplete), so a
-	// completed round first reuses the New Round cleanup above.
+	// balance ('complete' is still unsettled before handleRoundComplete and
+	// mid-round hands are live), so the offer is gated on the phase both when
+	// shown and when clicked.
 	function refreshGuestResetVisibility(): void {
 		if (!btnGuestReset) return;
-		btnGuestReset.hidden = !isGuestMode || !canOfferGuestReset(true, game.getBalance());
+		btnGuestReset.hidden =
+			!isGuestMode ||
+			game.getState().phase !== 'betting' ||
+			!canOfferGuestReset(true, game.getBalance());
 	}
 
 	btnGuestReset?.addEventListener('click', () => {
 		if (!isGuestMode || !canOfferGuestReset(true, game.getBalance())) return;
-		const state = game.getState();
-		// settleRound() returns the domain to 'betting' while the completed hand
-		// is still on screen, so the settled-round state is detected through the
-		// New Round button; its cleanup restores the betting UI first. A mid-round
-		// phase (or a 'complete' still pending its settlement timer) refuses.
-		if (!btnNewRound.classList.contains('hidden')) {
-			if (!runNewRoundCleanup()) return;
-		} else if (state.phase !== 'betting') {
-			return;
-		}
+		// A stale visible offer mid-round does nothing: only the betting phase
+		// may adopt a restored balance.
+		if (game.getState().phase !== 'betting') return;
+		// The settled hand may still be on screen (New Round visible); its
+		// cleanup restores the betting UI before the balance is adopted.
+		if (!btnNewRound.classList.contains('hidden') && !runNewRoundCleanup()) return;
 		const restored = resetGuestBankroll(guestBankrollGameKey, userId);
 		if (!game.setBalance(restored)) return;
 		serverSyncedBalance = restored;

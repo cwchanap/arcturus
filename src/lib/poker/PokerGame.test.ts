@@ -1,6 +1,6 @@
 import { describe, expect, test, beforeEach, afterEach, beforeAll, afterAll, mock } from 'bun:test';
 import { Window as DOMWindow } from 'happy-dom';
-import type { Card, GameContext, Player } from './types';
+import type { Card, GameContext, GameSettings, Player } from './types';
 import {
 	createPlayer,
 	createAIPlayer,
@@ -3966,6 +3966,7 @@ describe('big-win celebration on hand results', () => {
 		decisions: string[],
 		deck: Card[],
 		gate?: SettlementGate,
+		gameSettings?: Partial<GameSettings>,
 	) {
 		const elements = mockPokerGameDOM();
 		const storage: Record<string, string> = {
@@ -3977,6 +3978,10 @@ describe('big-win celebration on hand results', () => {
 				apiKey: 'sk-test',
 			}),
 			poker_turn_timer: 'false',
+			// Seeded before construction so GameSettingsManager loads it and
+			// initPlayers() builds the stacks through the production settings
+			// path instead of a direct chips write in a fixture.
+			...(gameSettings ? { poker_game_settings: JSON.stringify(gameSettings) } : {}),
 		};
 		(globalThis as typeof globalThis & { localStorage: Storage }).localStorage = {
 			getItem: (key: string) => (key in storage ? storage[key] : null),
@@ -4128,10 +4133,11 @@ describe('big-win celebration on hand results', () => {
 	/**
 	 * A real preflop walkover through the action API: seat 4 opens with a
 	 * scripted raise of `openerAdd` over the big blind, seat 5 calls it (or
-	 * re-raises by `replyAdd`), the button (the human, seat 0) re-raises
-	 * `humanSlider` over the call, and every rival folds in turn order — no
-	 * seat is ever left live and unacted, and the human nets exactly the dead
-	 * money (blinds + opener + caller) from their real stack delta.
+	 * re-raises by `replyAdd`), the human (seat 0 — seat 1 holds the button)
+	 * re-raises `humanSlider` over the call, and every rival folds in turn
+	 * order — no seat is ever left live and unacted, and the human nets
+	 * exactly the dead money (blinds + opener + caller) from their real stack
+	 * delta.
 	 */
 	async function runRealWalkover(
 		played: string[],
@@ -4252,12 +4258,12 @@ describe('big-win celebration on hand results', () => {
 
 	test('a walkover net of 20.5 big blinds celebrates at the big tier', async () => {
 		const played: string[] = [];
-		// Seat 4 opens +85 (95 total), seat 5 calls, and the button (the human,
-		// seat 0) re-raises +500 (595 total — a legal full raise over the 95
-		// opening increment). Every rival folds in turn order, seats 4/5
-		// forfeiting their dead chips. Dead money: 5 small blind + 10 big blind
-		// + 95 opener + 95 caller = 205 = 20.5 BB at the 5/10 stakes, measured
-		// from the human's real 5000 → 5205 stack delta.
+		// Seat 4 opens +85 (95 total), seat 5 calls, and the human (seat 0 —
+		// seat 1 holds the button) re-raises +500 (595 total — a legal full
+		// raise over the 95 opening increment). Every rival folds in turn
+		// order, seats 4/5 forfeiting their dead chips. Dead money: 5 small
+		// blind + 10 big blind + 95 opener + 95 caller = 205 = 20.5 BB at the
+		// 5/10 stakes, measured from the human's real 5000 → 5205 stack delta.
 		const game = await runRealWalkover(played, 85, 500);
 		expect(game.players[0].chips).toBe(5205); // 5000 − 595 bet + the 800 pot
 		expect(game.pot).toBe(0);
@@ -4274,9 +4280,9 @@ describe('big-win celebration on hand results', () => {
 	test('a walkover net of 63.5 big blinds celebrates at the huge tier', async () => {
 		const played: string[] = [];
 		// Seat 4 opens +200 (210 total), seat 5 re-raises +200 (410 total — a
-		// full raise over the 200 increment), and the button re-raises +1000
-		// (1410 total). Every rival folds in turn order: 15 blinds + 210 + 410
-		// = 635 = 63.5 BB dead.
+		// full raise over the 200 increment), and the human (seat 0) re-raises
+		// +1000 (1410 total). Every rival folds in turn order: 15 blinds +
+		// 210 + 410 = 635 = 63.5 BB dead.
 		const game = await runRealWalkover(played, 200, 1000, 200);
 		expect(game.players[0].chips).toBe(5635); // 5000 − 1410 bet + the 2045 pot
 		expect(game.pot).toBe(0);
@@ -4289,17 +4295,20 @@ describe('big-win celebration on hand results', () => {
 
 	test('a walkover net just below 20 big blinds keeps the win cue and never celebrates', async () => {
 		const played: string[] = [];
-		// Seat 4 opens +80 (90 total), seat 5 calls, and the button re-raises
-		// +500 (590 total); every rival folds in turn order: 15 + 90 + 90 = 195
-		// = 19.5 BB — half a big blind under the tier boundary.
+		// Seat 4 opens +80 (90 total), seat 5 calls, and the human (seat 0)
+		// re-raises +500 (590 total); every rival folds in turn order:
+		// 15 + 90 + 90 = 195 = 19.5 BB — half a big blind under the tier
+		// boundary.
 		const game = await runRealWalkover(played, 80, 500);
 		expect(game.players[0].chips).toBe(5195); // 5000 − 590 bet + the 785 pot
 		expect(game.pot).toBe(0);
 		expect(game.players.slice(1).every((player) => player.folded)).toBe(true);
 		expect(isBettingRoundComplete(game.players)).toBe(true);
 		expect(celebrationCalls).toEqual([]);
-		// Below the tier the synthesized win cue plays instead.
-		expect(played).toContain('win');
+		// Below the tier the synthesized win cue plays instead: filtering out
+		// the deal/action sounds, the result cues must be exactly one 'win'.
+		const resultCues = played.filter((sfx) => ['win', 'bigWin', 'lose'].includes(sfx));
+		expect(resultCues).toEqual(['win']);
 	});
 
 	test('a split pot that barely profits keeps the win cue instead of celebrating', () => {
@@ -4319,10 +4328,11 @@ describe('big-win celebration on hand results', () => {
 		const played: string[] = [];
 		// The human raises to 600 total on a 5000 stack while a 195-chip seat 4
 		// (opened 100, then calls its last 95 all-in through the real short call
-		// path) is the only caller; the button, the blinds, and seat 5 fold in
-		// turn. The award is the whole 810 pot, but only 210 was ever contested
-		// (195 real caller chips + 15 folded blinds) — the other 405 is the
-		// human's own uncalled bet coming back and never enters the net delta.
+		// path) is the only caller; the button (seat 1), the blinds, and seat 5
+		// fold in turn. The award is the whole 810 pot, but the contested pot is
+		// only 405 (the human's matched 195 + seat 4's 195 + 15 folded blinds) —
+		// the other 405 is the human's own uncalled bet coming back, and the
+		// 210 net profit (= 21 BB) is what drives the tier measure.
 		const timers = mockTrackedTimers();
 		const {
 			game,
@@ -4353,10 +4363,13 @@ describe('big-win celebration on hand results', () => {
 				card('8', 'diamonds', 8), // seat 5
 				...FLUSH_BOARD, // runs out on the all-in runout timers
 			],
+			undefined,
+			// Every rival (seat 4 included) sits at the configured 195-chip
+			// stack through game settings, so seat 4's all-in comes from a
+			// legally seeded stack instead of a direct chips write.
+			{ startingChips: 195 },
 		);
 		try {
-			// Seat 4 sits short before the deal; dealNewHand keeps funded stacks.
-			game.players[4].chips = 195;
 			await game.dealNewHand();
 			await playHand(game, timers, [raiseOnTurn(elements, 500, 100)]);
 			expect(remaining).toHaveLength(0);

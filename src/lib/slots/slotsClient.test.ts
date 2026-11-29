@@ -170,17 +170,26 @@ describe('Slots wallet settlement client', () => {
 		try {
 			initSlotsClient();
 			const resetButton = document.getElementById('btn-guest-reset') as HTMLButtonElement;
-			// A low balance offers the reset while idle.
+			const balanceEl = document.getElementById('chip-balance') as HTMLElement;
+			// A low balance offers the reset while idle, and the pre-spin baseline
+			// is exactly 25 on screen and in storage.
 			expect(resetButton.hidden).toBe(false);
+			expect(balanceEl.textContent).toBe('25 chips');
+			expect(localStorage.getItem('slots-bankroll:slots-test-user')).toBe('25');
 
 			(document.getElementById('btn-spin') as HTMLButtonElement).click();
-			// In-flight: the offer hides and a stale click cannot restore 1,000.
+			// In-flight: the offer hides and a stale click cannot adopt 1,000.
 			expect(resetButton.hidden).toBe(true);
+			// Pre-click baseline while the spin is in flight (the bet deduction
+			// has already rendered and persisted).
+			const displayedInFlight = balanceEl.textContent;
+			const storedInFlight = localStorage.getItem('slots-bankroll:slots-test-user');
 			resetButton.click();
-			expect(localStorage.getItem('slots-bankroll:slots-test-user')).not.toBe('1000');
-			expect((document.getElementById('chip-balance') as HTMLElement).textContent).not.toContain(
-				'1,000',
-			);
+			// The stale click changed nothing: the displayed balance, the domain
+			// balance behind it and the stored bankroll all keep their pre-click
+			// values (an adoption would render and persist 1,000 here).
+			expect(balanceEl.textContent).toBe(displayedInFlight);
+			expect(localStorage.getItem('slots-bankroll:slots-test-user')).toBe(storedInFlight);
 
 			// The delayed reveal settles the spin; the offer only returns for a
 			// balance still below the default — never for a phantom restore.

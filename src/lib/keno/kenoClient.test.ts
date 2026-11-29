@@ -430,21 +430,34 @@ describe('kenoClient gameplay coverage', () => {
 
 			initKenoClient();
 			const resetButton = document.getElementById('btn-guest-reset') as HTMLButtonElement;
-			// A low balance offers the reset while idle (initial refresh).
+			const balanceEl = document.querySelector('[data-testid="chip-balance"]') as HTMLElement;
+			// A low balance offers the reset while idle (initial refresh), and the
+			// pre-draw baseline is exactly 25 on screen and in storage.
 			expect(resetButton.hidden).toBe(false);
+			expect(balanceEl.textContent).toBe('25 chips');
+			expect(localStorage.getItem(`keno-bankroll:${USER_ID}`)).toBe('25');
 
 			clickQuickPick();
 			clickDraw();
-			// In-flight: the offer hides and a stale click cannot restore 1,000.
+			// In-flight: the offer hides and a stale click cannot adopt 1,000.
 			expect(resetButton.hidden).toBe(true);
+			// Pre-click baseline while the draw is in flight (the bet deduction
+			// has already rendered and persisted).
+			const displayedInFlight = balanceEl.textContent;
+			const storedInFlight = localStorage.getItem(`keno-bankroll:${USER_ID}`);
 			resetButton.click();
-			expect(localStorage.getItem(`keno-bankroll:${USER_ID}`)).not.toBe('1000');
+			// The stale click changed nothing: the displayed balance, the domain
+			// balance behind it and the stored bankroll all keep their pre-click
+			// values (an adoption would render and persist 1,000 here).
+			expect(balanceEl.textContent).toBe(displayedInFlight);
+			expect(localStorage.getItem(`keno-bankroll:${USER_ID}`)).toBe(storedInFlight);
 
 			// The draw settles locally for the guest; the stored bankroll is
 			// whatever the draw left, never a phantom restore.
 			await flush(5);
 			const stored = localStorage.getItem(`keno-bankroll:${USER_ID}`);
 			expect(stored).not.toBe('1000');
+			expect(balanceEl.textContent).not.toBe('1,000 chips');
 			expect(resetButton.hidden).toBe(Number(stored) < 1000 ? false : true);
 		});
 	});

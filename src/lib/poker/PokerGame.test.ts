@@ -957,9 +957,35 @@ describe('PokerGame bankroll and auto-deal guards', () => {
 		expect(game.handNumber).toBe(0);
 		expect(game.handInProgress).toBe(false);
 
-		// Rebuy restores the default guest balance but no longer deals: the
-		// game parks on the idle state and the player deals when ready.
-		game.rebuyBustedGuest();
+		// Re-arm a fresh pending countdown, then drive the rebuy click path
+		// directly while the clock is still live — without a deal having
+		// cancelled it first, so the reset itself must own the cancellation.
+		const timers = mockTrackedTimers();
+		let pending: ScheduledTimer | undefined;
+		try {
+			game.scheduleAutoDeal(AUTO_DEAL_DELAY_MS);
+			expect(game.autoDealTimeoutId).not.toBeNull();
+			pending = timers.scheduledTimers.find(
+				(timer) => timer.delay === AUTO_DEAL_DELAY_MS && !timer.cleared,
+			);
+			expect(pending).toBeDefined();
+
+			// Rebuy restores the default guest balance but no longer deals: the
+			// game parks on the idle state and the player deals when ready.
+			game.rebuyBustedGuest();
+
+			// The reset cleared the pending timeout, and even a stale clock fire
+			// (a cleared timer no-ops in the tracked mock) cannot deal a hand.
+			expect(game.autoDealTimeoutId).toBeNull();
+			pending?.callback();
+			expect(pending?.cleared).toBe(true);
+			expect(game.handNumber).toBe(0);
+			expect(game.handInProgress).toBe(false);
+			expect(String(elements['btn-deal']?.dataset?.countdown)).toBe('false');
+		} finally {
+			timers.restore();
+		}
+
 		expect(game.serverSyncedBalance).toBe(DEFAULT_GUEST_GAME_BALANCE);
 		expect(game.players[0].chips).toBe(DEFAULT_GUEST_GAME_BALANCE);
 		expect(storage['poker-bankroll:guest-bust']).toBe(String(DEFAULT_GUEST_GAME_BALANCE));

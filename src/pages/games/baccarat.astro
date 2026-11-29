@@ -491,7 +491,7 @@ const clientUserId = gameSession.clientUserId;
 		resetGuestBankroll,
 		shouldSyncAccountChips,
 	} from '../../lib/public-game-session';
-	import { applyBaccaratGuestReset, canResetBaccaratGuest } from '../../lib/baccarat/guestReset';
+	import { bindBaccaratGuestReset, canResetBaccaratGuest } from '../../lib/baccarat/guestReset';
 	import {
 		createSettlementGate,
 		ensureSettlementRecoveryControls,
@@ -819,33 +819,26 @@ const clientUserId = gameSession.clientUserId;
 	// to the default practice balance. Eligibility: no pending deal animation,
 	// and either a betting phase with no staged wagers or a finished
 	// resolution (which returns to betting before the balance is adopted).
-	const guestResetButtons = [
-		document.getElementById('btn-guest-reset'),
-		document.getElementById('btn-guest-reset-overlay'),
-	].filter((button): button is HTMLButtonElement => button instanceof HTMLButtonElement);
-	for (const guestResetBtn of guestResetButtons) {
-		guestResetBtn.addEventListener('click', () => {
-			const outcome = applyBaccaratGuestReset({
-				isGuestMode,
-				dealInFlight,
-				phase: game.getState().phase,
-				activeBetCount: game.getState().activeBets.length,
-				getBalance: () => game.getBalance(),
-				returnToBetting: returnToBettingUI,
-				setBalance: (balance) => game.setBalance(balance),
-				// The baseline adopts before persistence so a concurrent guest
-				// write can never restore the old balance over the fresh reset.
-				updateBaseline: () => {
-					serverSyncedBalance = DEFAULT_GUEST_GAME_BALANCE;
-				},
-				resetBankroll: () => resetGuestBankroll(guestBankrollGameKey, userId),
-			});
-			if (outcome !== 'applied') return;
-			insufficientOverlay.classList.add('hidden');
-			insufficientOverlay.classList.remove('flex');
-			updateUI();
-		});
-	}
+	// The DOM wiring (button ids, overlay dismissal) lives in the shared bind
+	// function so the client-path test exercises the real wiring.
+	bindBaccaratGuestReset({
+		buildResetInput: () => ({
+			isGuestMode,
+			dealInFlight,
+			phase: game.getState().phase,
+			activeBetCount: game.getState().activeBets.length,
+			getBalance: () => game.getBalance(),
+			returnToBetting: returnToBettingUI,
+			setBalance: (balance) => game.setBalance(balance),
+			// The baseline adopts before persistence so a concurrent guest
+			// write can never restore the old balance over the fresh reset.
+			updateBaseline: () => {
+				serverSyncedBalance = DEFAULT_GUEST_GAME_BALANCE;
+			},
+			resetBankroll: () => resetGuestBankroll(guestBankrollGameKey, userId),
+		}),
+		refreshUI: updateUI,
+	});
 
 	// Animation helpers
 	async function animateRound(outcome: RoundOutcome) {

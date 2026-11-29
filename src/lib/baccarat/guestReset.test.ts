@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'bun:test';
+import { afterEach, describe, expect, test } from 'bun:test';
 import { applyBaccaratGuestReset, canResetBaccaratGuest } from './guestReset';
 import { BaccaratGame } from './BaccaratGame';
 import { DEFAULT_GUEST_GAME_BALANCE, resetGuestBankroll } from '../public-game-session';
@@ -23,6 +23,15 @@ function installStorage(): Record<string, string> {
 	};
 	return storage;
 }
+
+// Bun runs the whole suite in one process, so the mock above must not leak
+// into later suites — restore whatever was installed before each test.
+const originalLocalStorage = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+afterEach(() => {
+	if (originalLocalStorage) {
+		Object.defineProperty(globalThis, 'localStorage', originalLocalStorage);
+	}
+});
 
 /** A real short-stacked game parked on a finished resolution. */
 function makeResolvedGame(): BaccaratGame {
@@ -58,6 +67,7 @@ describe('applyBaccaratGuestReset (client reset path)', () => {
 			getBalance: () => game.getBalance(),
 			returnToBetting: () => game.newRound(),
 			setBalance: (balance) => game.setBalance(balance),
+			updateBaseline: () => {},
 			resetBankroll: () => resetGuestBankroll('baccarat', 'guest-path'),
 		});
 
@@ -86,6 +96,9 @@ describe('applyBaccaratGuestReset (client reset path)', () => {
 				order.push('adopt');
 				return game.setBalance(balance);
 			},
+			updateBaseline: () => {
+				order.push('baseline');
+			},
 			resetBankroll: () => {
 				order.push('persist');
 				return resetGuestBankroll('baccarat', 'guest-path');
@@ -96,8 +109,9 @@ describe('applyBaccaratGuestReset (client reset path)', () => {
 		// The table is back in betting with the restored bankroll on screen.
 		expect(game.getBalance()).toBe(DEFAULT_GUEST_GAME_BALANCE);
 		expect(game.getState().phase).toBe('betting');
-		// Adoption strictly precedes persistence, and storage shows the reset.
-		expect(order).toEqual(['returnToBetting', 'adopt', 'persist']);
+		// Adoption strictly precedes the baseline update, which precedes
+		// persistence; storage shows the reset.
+		expect(order).toEqual(['returnToBetting', 'adopt', 'baseline', 'persist']);
 		expect(storage['baccarat-bankroll:guest-path']).toBe(String(DEFAULT_GUEST_GAME_BALANCE));
 	});
 
@@ -115,12 +129,61 @@ describe('applyBaccaratGuestReset (client reset path)', () => {
 			getBalance: () => game.getBalance(),
 			returnToBetting: () => {},
 			setBalance: (balance) => game.setBalance(balance),
+			updateBaseline: () => {},
 			resetBankroll: () => resetGuestBankroll('baccarat', 'guest-path'),
 		});
 
 		expect(outcome).toBe('refused');
 		expect(game.getBalance()).not.toBe(DEFAULT_GUEST_GAME_BALANCE);
 		expect(storage['baccarat-bankroll:guest-path']).toBeUndefined();
+	});
+
+	test('the overlay reset click recovers the UI: overlay hidden, betting back, balance 1,000', () => {
+		const storage = installStorage();
+		const game = makeResolvedGame();
+
+		// Stand-ins for the page state the baccarat.astro click handler owns.
+		// Held in one object so the click-closure updates are visible to the
+		// assertions (plain `let`s would be control-flow-narrowed to their
+		// initializers and fail to typecheck).
+		const ui = {
+			overlayHidden: false,
+			overlayFlex: true,
+			bettingControlsDisabled: true,
+			renderedBalance: null as number | null,
+		};
+
+		// Drives the page's overlay-button composition: the guarded reset, then
+		// (only when applied) overlay dismissal and the UI refresh.
+		const clickOverlayReset = () => {
+			const outcome = applyBaccaratGuestReset({
+				isGuestMode: true,
+				dealInFlight: false,
+				phase: game.getState().phase,
+				activeBetCount: game.getState().activeBets.length,
+				getBalance: () => game.getBalance(),
+				returnToBetting: () => game.newRound(),
+				setBalance: (balance) => game.setBalance(balance),
+				updateBaseline: () => {},
+				resetBankroll: () => resetGuestBankroll('baccarat', 'guest-path'),
+			});
+			if (outcome !== 'applied') return;
+			ui.overlayHidden = true;
+			ui.overlayFlex = false;
+			ui.bettingControlsDisabled = false;
+			ui.renderedBalance = game.getBalance();
+		};
+
+		clickOverlayReset();
+
+		// Full UI recovery: the insufficient overlay is dismissed, betting is
+		// usable again and the screen shows the restored 1,000.
+		expect(ui.overlayHidden).toBe(true);
+		expect(ui.overlayFlex).toBe(false);
+		expect(ui.bettingControlsDisabled).toBe(false);
+		expect(ui.renderedBalance).toBe(DEFAULT_GUEST_GAME_BALANCE);
+		expect(game.getState().phase).toBe('betting');
+		expect(storage['baccarat-bankroll:guest-path']).toBe(String(DEFAULT_GUEST_GAME_BALANCE));
 	});
 });
 

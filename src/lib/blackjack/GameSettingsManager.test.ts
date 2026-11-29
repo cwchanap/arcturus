@@ -178,6 +178,23 @@ describe('Blackjack GameSettingsManager', () => {
 			expect(settings.dealerSpeed).toBe('fast');
 		});
 
+		test('a lone maxBet lowering below a stored 1000/1000 pair never persists the stale minimum', () => {
+			// Stored 1,000/1,000 is legal. A partial update { maxBet: 500 } must be
+			// validated against the final merged pair — the regression validated
+			// the update alone (minimum fell back to the default) and then
+			// re-merged the stale stored minimum, persisting 1000/500.
+			manager.updateSettings({ minBet: 1000, maxBet: 1000 });
+			manager.updateSettings({ maxBet: 500 });
+
+			const settings = manager.getSettings();
+			expect(settings.minBet).toBeLessThanOrEqual(settings.maxBet);
+			// The invalid merged pair resets both limits to the defaults.
+			expect(settings.minBet).toBe(DEFAULT_SETTINGS.minBet);
+			expect(settings.maxBet).toBe(DEFAULT_SETTINGS.maxBet);
+			const saved = JSON.parse(mockLocalStorage.store[STORAGE_KEY]);
+			expect(saved).toEqual({ minBet: 10, maxBet: 1000, dealerSpeed: 'normal' });
+		});
+
 		test('ignores removed provider-toggle data in updates', () => {
 			manager.updateSettings({ ['use' + 'LLM']: true } as Partial<BlackjackSettings>);
 

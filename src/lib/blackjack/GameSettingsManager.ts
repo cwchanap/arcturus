@@ -138,14 +138,12 @@ export class GameSettingsManager {
 	 * Validates all updates before applying
 	 */
 	public updateSettings(newSettings: Partial<BlackjackSettings>): void {
-		// Validate the merged settings, not just the update: cross-field rules
-		// (min <= max) must hold against the stored values, so updating only one
-		// limit can never persist an invalid pair against the other stored one.
-		const validated = validateSettings({ ...this.settings, ...newSettings });
-		this.settings = {
-			...this.settings,
-			...validated,
-		};
+		// Validate the final merged object (current settings overlaid with the
+		// update) once, then store exactly that: the lone-limit update is checked
+		// against the stored cross-field pair (min <= max), and re-merging the
+		// raw stored settings here could resurrect a stale value the validation
+		// already replaced.
+		this.settings = validateSettings({ ...this.settings, ...newSettings }) as BlackjackSettings;
 		this.saveSettings();
 	}
 

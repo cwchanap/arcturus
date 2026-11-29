@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, mock, test } from 'bun:test';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, mock, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import type { CrapsBet, DiceRoll, RollResult } from './types';
 import {
@@ -11,13 +11,16 @@ import {
 import { winTier } from '../celebration/tier';
 
 // The celebration-seam describe drives real game.roll() results, so the dice
-// roller is mocked exactly like CrapsGame.test.ts does — but installed and
-// restored within this file so the two craps suites never fight over the
-// shared module registry (same specifier, different fixture variables).
+// roller is mocked exactly like CrapsGame.test.ts does — but installed per
+// test in beforeEach and restored in afterEach (counter-unique ?query real
+// re-imports) so the two craps suites never fight over the shared module
+// registry (same specifier, different fixture variables).
 let celebrationRoll: DiceRoll | null = null;
 let CrapsGame: typeof import('./CrapsGame').CrapsGame;
+let restoreCounter = 0;
 
-beforeAll(async () => {
+beforeEach(async () => {
+	celebrationRoll = null;
 	mock.module('./diceRoller', () => ({
 		rollDie: () => 1,
 		rollDice: () => celebrationRoll ?? { die1: 3, die2: 4, total: 7 },
@@ -30,11 +33,11 @@ beforeAll(async () => {
 	({ CrapsGame } = await import('./CrapsGame'));
 });
 
-afterAll(async () => {
+afterEach(async () => {
 	// Bun's mock.restore() does not reset module overrides from mock.module(),
 	// and rebinding to the original namespace object is ignored. Point the
 	// specifier at a fresh real instance instead (PokerGame.test.ts pattern).
-	const realRoller = await import(`./diceRoller.ts?settlement-restore=${Date.now()}`);
+	const realRoller = await import(`./diceRoller.ts?settlement-restore-${restoreCounter++}`);
 	mock.module('./diceRoller', () => realRoller);
 	mock.restore();
 });

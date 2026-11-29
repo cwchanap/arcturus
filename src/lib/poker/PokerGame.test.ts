@@ -3900,35 +3900,286 @@ describe('big-win celebration on hand results', () => {
 	];
 
 	/**
-	 * A real preflop walkover through nextPhase(): seat 3 opens with a raise
-	 * to `openBet`, seat 4 calls it, and the button (the human) re-raises to
-	 * `humanBet` — the minimum legal re-raise. Every rival folds facing that
-	 * still-unmatched raise, so no caller ever folds a matched bet; the human
-	 * nets exactly the dead money (blinds + opener + caller).
+	 * Real-action celebration fixtures: whole hands are driven through the
+	 * game's own action API instead of injecting betting state. AI moves ride
+	 * the real LLM decision path (scripted through a fetch mock and validated
+	 * like production), the human acts through the real buttons, the deck is
+	 * stubbed for known hole cards, and nothing writes players[i].bet, pot,
+	 * players[i].folded or bettingRound directly.
 	 */
-	function walkover(game: CelebrationGame, openBet: number, humanBet: number, start = 5000) {
-		game.humanChipsBefore = start;
-		game.handStartChips = start;
-		const betFor = (id: number) =>
-			id === 0 ? humanBet : id === 1 ? 5 : id === 2 ? 10 : id === 3 || id === 4 ? openBet : 0;
-		game.handStartStacks = new Map<number, number>(
-			game.players.map((p): [number, number] => [p.id, start - betFor(p.id)]),
+	type RealActionGame = CelebrationGame & {
+		deck: { reset: () => void; drawCard: () => Card };
+		handInProgress: boolean;
+		bettingRound: string | null;
+		currentPlayerIndex: number;
+		isProcessingAction: boolean;
+		settingsManager: GameSettingsManager;
+		waitForTurnTransition: (delay: number, token?: number) => Promise<boolean>;
+		cancelPendingAutoDeal: () => void;
+		cancelPendingTurnTransitions: () => void;
+		dealNewHand: () => Promise<void>;
+		getRaiseBounds: () => { call: number; min: number; max: number; canRaise: boolean };
+	};
+
+	/** Distinct unpaired hole cards per seat plus spare board cards. */
+	const WALKOVER_DECK: Card[] = [
+		card('2', 'clubs', 2),
+		card('3', 'clubs', 3), // seat 0 — a walkover needs no hand at all
+		card('4', 'diamonds', 4),
+		card('5', 'diamonds', 5), // seat 1
+		card('6', 'hearts', 6),
+		card('7', 'hearts', 7), // seat 2
+		card('8', 'spades', 8),
+		card('9', 'spades', 9), // seat 3
+		card('10', 'diamonds', 10),
+		card('J', 'diamonds', 11), // seat 4
+		card('Q', 'spades', 12),
+		card('K', 'spades', 13), // seat 5
+		card('2', 'diamonds', 2),
+		card('3', 'diamonds', 3),
+		card('4', 'hearts', 4),
+		card('5', 'hearts', 5),
+		card('6', 'diamonds', 6), // spare board cards (unused by a preflop walkover)
+	];
+
+	/** Deterministic deal order: seat 0's cards first, then seats 1–5, then the board. */
+	function stubDeck(game: RealActionGame, cards: Card[]): void {
+		let drawn = 0;
+		game.deck = {
+			reset: () => {},
+			drawCard: () => cards[drawn++] ?? card('2', 'clubs', 2),
+		};
+	}
+
+	/**
+	 * Harness for real-action hands: a fresh authed cash game whose AI turns
+	 * run the real LLM decision path against scripted responses (the fetch mock
+	 * returns one decision per AI turn; parseLLMPayload and the action
+	 * execution keep every move legal) and whose deck stub keeps hole cards
+	 * known. Settlement throws like the recovery fixtures so the hand-local
+	 * stacks survive to the assertions — settleHand freezes handResultDelta
+	 * before reaching the gate. The turn timer is off and the AI thinking wait
+	 * is immediate; round transitions run on tracked timers playHand fires.
+	 */
+	function realActionSetup(
+		played: string[],
+		decisions: string[],
+		deck: Card[],
+		gate?: SettlementGate,
+	) {
+		const elements = mockPokerGameDOM();
+		const storage: Record<string, string> = {
+			// Scripted LLM decisions replace the rule-based AI; the turn timer is
+			// off so no tick or expiry timer can fold the human mid-scenario.
+			'arcturus-ai-settings': JSON.stringify({
+				provider: 'openai',
+				model: 'gpt-4o',
+				apiKey: 'sk-test',
+			}),
+			poker_turn_timer: 'false',
+		};
+		(globalThis as typeof globalThis & { localStorage: Storage }).localStorage = {
+			getItem: (key: string) => (key in storage ? storage[key] : null),
+			setItem: (key: string, value: string) => {
+				storage[key] = value;
+			},
+			removeItem: (key: string) => {
+				delete storage[key];
+			},
+			clear: () => {},
+			key: () => null,
+			length: 0,
+		};
+		elements['player-balance'] = {
+			addEventListener: () => {},
+			click: () => {},
+			dataset: { balance: '5000', balanceAvailable: 'true', userId: 'celebration-user' },
+			innerHTML: '',
+			textContent: '5000',
+			classList: { add: () => {}, remove: () => {}, toggle: () => {} },
+			value: '0',
+		};
+		const sound = {
+			play: (sfx: string) => void played.push(sfx),
+			unlock: () => {},
+		};
+		const settlementGate: SettlementGate = gate ?? {
+			pending: null,
+			isBlocked: false,
+			settle: async () => {
+				throw new Error('NETWORK_ERROR');
+			},
+			retry: async () => null,
+			reset: () => {},
+		};
+		const game = new PokerGame(
+			undefined,
+			settlementGate,
+			sound,
+			undefined,
+			() => 0.99,
+		) as unknown as RealActionGame;
+		game.settingsManager.updateSettings({ useLLMAI: true });
+		clearLLMCache();
+		stubDeck(game, deck);
+		game.waitForTurnTransition = async () => true;
+		const originalFetch = globalThis.fetch;
+		const fetchMock = mock(
+			async () =>
+				({
+					ok: true,
+					status: 200,
+					json: async () => ({
+						choices: [{ message: { content: decisions.shift() ?? '{"action":"fold"}' } }],
+					}),
+				}) as Response,
 		);
-		game.pot = 15 + openBet * 2 + humanBet;
-		game.players = game.players.map((p) => ({
-			...p,
-			chips: start - betFor(p.id),
-			currentBet: betFor(p.id),
-			totalBet: betFor(p.id),
-			hasActed: p.id === 0 || p.id === 3 || p.id === 4,
-			folded: false,
-		}));
-		// The re-raise is live: nothing has matched it yet, so the betting round
-		// cannot be complete and every rival fold below is legal.
-		expect(isBettingRoundComplete(game.players)).toBe(false);
-		expect(getHighestBet(game.players)).toBe(humanBet);
-		game.players = game.players.map((p) => (p.id === 0 ? p : { ...p, folded: true }));
-		game.nextPhase();
+		(globalThis as typeof globalThis & { fetch: typeof fetch }).fetch =
+			fetchMock as unknown as typeof fetch;
+		return {
+			game,
+			elements,
+			decisions,
+			restore: () => {
+				(globalThis as typeof globalThis & { fetch: typeof originalFetch }).fetch = originalFetch;
+				// mock.restore() leaves mock.module() overrides (the celebration
+				// spy) untouched, so only the fetch mock is restored here.
+				mock.restore();
+			},
+			cancelTimers: () => {
+				game.cancelPendingTurnTransitions();
+				game.cancelPendingAutoDeal();
+			},
+		};
+	}
+
+	/** Drive one real hand: AI turns flush through; the human acts on their turn. */
+	async function playHand(
+		game: RealActionGame,
+		timers: ReturnType<typeof mockTrackedTimers>,
+		onHumanTurn: Array<(game: RealActionGame) => void>,
+	): Promise<void> {
+		const fired = new Set<number>();
+		const humanOnTurn = () =>
+			game.handInProgress &&
+			game.bettingRound !== null &&
+			game.currentPlayerIndex === 0 &&
+			!game.isProcessingAction;
+		for (let step = 0; step < 200; step++) {
+			if (!game.handInProgress) return;
+			if (humanOnTurn()) {
+				const act = onHumanTurn.shift();
+				expect(act).toBeDefined();
+				act!(game);
+				continue;
+			}
+			const timer = timers.scheduledTimers.find((entry) => !entry.cleared && !fired.has(entry.id));
+			if (timer) {
+				fired.add(timer.id);
+				timer.callback();
+			}
+			await flushAsyncWork();
+		}
+		throw new Error('hand did not finish within 200 driver steps');
+	}
+
+	/**
+	 * Scripted LLM decisions for the preflop walkover shape. The first deal
+	 * puts the button on seat 1 (SB 2, BB 3), so preflop runs 4 → 5 → 0 (the
+	 * human) → 1 → 2 → 3: seat 4 opens with a raise of `openerAdd` over the
+	 * big blind, seat 5 calls it (or re-raises by `replyAdd`), and after the
+	 * human's re-raise the button, the blinds, and seats 4–5 all fold in turn
+	 * order — seats 4/5 re-face the still-unmatched raise and forfeit their
+	 * dead chips, so no seat is ever left live and unacted.
+	 */
+	function walkoverDecisions(openerAdd: number, replyAdd?: number): string[] {
+		return [
+			JSON.stringify({ action: 'raise', amount: openerAdd }),
+			replyAdd ? JSON.stringify({ action: 'raise', amount: replyAdd }) : '{"action":"call"}',
+			'{"action":"fold"}', // button folds facing the re-raise
+			'{"action":"fold"}', // small blind folds facing the re-raise
+			'{"action":"fold"}', // big blind folds facing the re-raise
+			'{"action":"fold"}', // seat 4 forfeits its opening raise
+			'{"action":"fold"}', // seat 5 forfeits its call (or re-raise)
+		];
+	}
+
+	/**
+	 * The human's one action: a raise of `slider` over the call through the
+	 * real raise button. The closure asserts the live getRaiseBounds() first;
+	 * the button itself re-validates and would no-op on an illegal amount.
+	 */
+	function raiseOnTurn(
+		elements: Record<string, { click?: () => void; value?: string }>,
+		slider: number,
+		expectedCall?: number,
+	) {
+		return (game: RealActionGame) => {
+			const { call, min, max, canRaise } = game.getRaiseBounds();
+			if (expectedCall !== undefined) expect(call).toBe(expectedCall);
+			expect(canRaise).toBe(true);
+			expect(min).toBeLessThanOrEqual(slider);
+			expect(slider).toBeLessThanOrEqual(max);
+			elements['bet-slider'].value = String(slider);
+			elements['btn-raise'].click?.();
+		};
+	}
+
+	/**
+	 * A real preflop walkover through the action API: seat 4 opens with a
+	 * scripted raise of `openerAdd` over the big blind, seat 5 calls it (or
+	 * re-raises by `replyAdd`), the button (the human, seat 0) re-raises
+	 * `humanSlider` over the call, and every rival folds in turn order — no
+	 * seat is ever left live and unacted, and the human nets exactly the dead
+	 * money (blinds + opener + caller) from their real stack delta.
+	 */
+	async function runRealWalkover(
+		played: string[],
+		openerAdd: number,
+		humanSlider: number,
+		replyAdd?: number,
+	): Promise<RealActionGame> {
+		const timers = mockTrackedTimers();
+		const { game, elements, decisions, restore, cancelTimers } = realActionSetup(
+			played,
+			walkoverDecisions(openerAdd, replyAdd),
+			WALKOVER_DECK,
+		);
+		try {
+			await game.dealNewHand();
+			await playHand(game, timers, [
+				raiseOnTurn(elements, humanSlider, 10 + openerAdd + (replyAdd ?? 0)),
+			]);
+			// Every scripted decision was consumed: the hand had exactly the AI
+			// turns the fixture scripted, all through the real decision path.
+			expect(decisions).toHaveLength(0);
+		} finally {
+			cancelTimers();
+			restore();
+			timers.restore();
+		}
+		return game;
+	}
+
+	/** The qualifying 205-chip (20.5 BB) walkover, run through the real action API. */
+	async function runQualifyingWalkover(played: string[], gate: SettlementGate) {
+		const timers = mockTrackedTimers();
+		const { game, elements, decisions, restore, cancelTimers } = realActionSetup(
+			played,
+			walkoverDecisions(85),
+			WALKOVER_DECK,
+			gate,
+		);
+		try {
+			await game.dealNewHand();
+			await playHand(game, timers, [raiseOnTurn(elements, 500, 95)]);
+			expect(decisions).toHaveLength(0);
+		} finally {
+			cancelTimers();
+			restore();
+			timers.restore();
+		}
+		return { game, elements };
 	}
 
 	/**
@@ -3999,39 +4250,56 @@ describe('big-win celebration on hand results', () => {
 		game.nextPhase();
 	}
 
-	test('a walkover net of 20.5 big blinds celebrates at the big tier', () => {
+	test('a walkover net of 20.5 big blinds celebrates at the big tier', async () => {
 		const played: string[] = [];
-		const { game } = celebrationSetup(played);
-		// Seat 3 opens 95, seat 4 calls; the button re-raises to the minimum
-		// 180 and every rival folds to it. The dead money nets the human
-		// 15 blinds + 190 in live bets = 205 = 20.5 BB at the 5/10 stakes.
-		walkover(game, 95, 180);
-		expect(game.players[0].chips).toBe(5205);
+		// Seat 4 opens +85 (95 total), seat 5 calls, and the button (the human,
+		// seat 0) re-raises +500 (595 total — a legal full raise over the 95
+		// opening increment). Every rival folds in turn order, seats 4/5
+		// forfeiting their dead chips. Dead money: 5 small blind + 10 big blind
+		// + 95 opener + 95 caller = 205 = 20.5 BB at the 5/10 stakes, measured
+		// from the human's real 5000 → 5205 stack delta.
+		const game = await runRealWalkover(played, 85, 500);
+		expect(game.players[0].chips).toBe(5205); // 5000 − 595 bet + the 800 pot
+		expect(game.pot).toBe(0);
+		// The betting round was closed exactly as awarded: every rival had
+		// folded in turn before the walkover branch ran.
+		expect(game.players.slice(1).every((player) => player.folded)).toBe(true);
+		expect(isBettingRoundComplete(game.players)).toBe(true);
 		expect(celebrationCalls).toEqual([{ tier: 'big', amount: 205 }]);
 		// The tiered celebration replaces the synthesized fanfare entirely.
-		expect(played).toEqual([]);
+		expect(played).not.toContain('win');
+		expect(played).not.toContain('bigWin');
 	});
 
-	test('a walkover net of 100.5 big blinds celebrates at the huge tier', () => {
+	test('a walkover net of 63.5 big blinds celebrates at the huge tier', async () => {
 		const played: string[] = [];
-		const { game } = celebrationSetup(played);
-		// Seat 3 opens 495, seat 4 calls; the button re-raises to the minimum
-		// 980 and every rival folds: 15 blinds + 990 dead = 1005 = 100.5 BB.
-		walkover(game, 495, 980);
-		expect(game.players[0].chips).toBe(6005);
-		expect(celebrationCalls).toEqual([{ tier: 'huge', amount: 1005 }]);
-		expect(played).toEqual([]);
+		// Seat 4 opens +200 (210 total), seat 5 re-raises +200 (410 total — a
+		// full raise over the 200 increment), and the button re-raises +1000
+		// (1410 total). Every rival folds in turn order: 15 blinds + 210 + 410
+		// = 635 = 63.5 BB dead.
+		const game = await runRealWalkover(played, 200, 1000, 200);
+		expect(game.players[0].chips).toBe(5635); // 5000 − 1410 bet + the 2045 pot
+		expect(game.pot).toBe(0);
+		expect(game.players.slice(1).every((player) => player.folded)).toBe(true);
+		expect(isBettingRoundComplete(game.players)).toBe(true);
+		expect(celebrationCalls).toEqual([{ tier: 'huge', amount: 635 }]);
+		expect(played).not.toContain('win');
+		expect(played).not.toContain('bigWin');
 	});
 
-	test('a walkover net just below 20 big blinds keeps the win cue and never celebrates', () => {
+	test('a walkover net just below 20 big blinds keeps the win cue and never celebrates', async () => {
 		const played: string[] = [];
-		const { game } = celebrationSetup(played);
-		// Seat 3 opens 90, seat 4 calls; the button re-raises to the minimum
-		// 170 and every rival folds: 15 blinds + 180 dead = 195 = 19.5 BB.
-		walkover(game, 90, 170);
-		expect(game.players[0].chips).toBe(5195);
+		// Seat 4 opens +80 (90 total), seat 5 calls, and the button re-raises
+		// +500 (590 total); every rival folds in turn order: 15 + 90 + 90 = 195
+		// = 19.5 BB — half a big blind under the tier boundary.
+		const game = await runRealWalkover(played, 80, 500);
+		expect(game.players[0].chips).toBe(5195); // 5000 − 590 bet + the 785 pot
+		expect(game.pot).toBe(0);
+		expect(game.players.slice(1).every((player) => player.folded)).toBe(true);
+		expect(isBettingRoundComplete(game.players)).toBe(true);
 		expect(celebrationCalls).toEqual([]);
-		expect(played).toEqual(['win']);
+		// Below the tier the synthesized win cue plays instead.
+		expect(played).toContain('win');
 	});
 
 	test('a split pot that barely profits keeps the win cue instead of celebrating', () => {
@@ -4047,20 +4315,70 @@ describe('big-win celebration on hand results', () => {
 		expect(played).toEqual(['win']);
 	});
 
-	test('uncalled showdown returns are excluded from the tier measure even at large awards', () => {
+	test('uncalled showdown returns are excluded from the tier measure even at large awards', async () => {
 		const played: string[] = [];
-		const { game } = celebrationSetup(played);
-		// On a 10000 stack the human raises to 5050 and a 185-chip short stack
-		// calls all-in for 185 total while the blinds fold their 15. The award
-		// is the whole 5250 pot, but only 385 was ever contested — the other
-		// 4865 is the human's own uncalled bet coming back and never enters
-		// the net delta.
-		riverShowdown(game, HUMAN_FLUSH, RIVAL_WEAK_PAIR, 5050, 185, 10000, 15, FLUSH_BOARD, 185);
-		expect(game.players[0].chips).toBe(10200);
-		// Measuring the gross award (5250) would reach the huge tier; the net
-		// delta of 200 lands exactly on the 20BB big boundary.
-		expect(celebrationCalls).toEqual([{ tier: 'big', amount: 200 }]);
-		expect(played).toEqual([]);
+		// The human raises to 600 total on a 5000 stack while a 195-chip seat 4
+		// (opened 100, then calls its last 95 all-in through the real short call
+		// path) is the only caller; the button, the blinds, and seat 5 fold in
+		// turn. The award is the whole 810 pot, but only 210 was ever contested
+		// (195 real caller chips + 15 folded blinds) — the other 405 is the
+		// human's own uncalled bet coming back and never enters the net delta.
+		const timers = mockTrackedTimers();
+		const {
+			game,
+			elements,
+			decisions: remaining,
+			restore,
+			cancelTimers,
+		} = realActionSetup(
+			played,
+			[
+				'{"action":"raise","amount":90}', // seat 4 opens 100 of its 195 stack
+				'{"action":"fold"}', // seat 5
+				'{"action":"fold"}', // button (seat 1)
+				'{"action":"fold"}', // small blind (seat 2)
+				'{"action":"fold"}', // big blind (seat 3)
+				'{"action":"call"}', // seat 4 calls 500 short with 95 behind: all-in
+			],
+			[
+				...HUMAN_FLUSH, // seat 0: A♥ K♥ — the winning flush
+				card('K', 'spades', 13),
+				card('Q', 'spades', 12), // seat 1: button
+				card('8', 'clubs', 8),
+				card('4', 'spades', 4), // seat 2: small blind
+				card('6', 'spades', 6),
+				card('5', 'clubs', 5), // seat 3: big blind
+				...RIVAL_WEAK_PAIR, // seat 4: the short caller's pair of queens
+				card('9', 'diamonds', 9),
+				card('8', 'diamonds', 8), // seat 5
+				...FLUSH_BOARD, // runs out on the all-in runout timers
+			],
+		);
+		try {
+			// Seat 4 sits short before the deal; dealNewHand keeps funded stacks.
+			game.players[4].chips = 195;
+			await game.dealNewHand();
+			await playHand(game, timers, [raiseOnTurn(elements, 500, 100)]);
+			expect(remaining).toHaveLength(0);
+			// The caller is at zero because its whole stack went in (100 + 95).
+			expect(game.players[4]).toMatchObject({ chips: 0, isAllIn: true, totalBet: 195 });
+			// Round closed at the runout: rivals folded or all-in, human matched.
+			expect(game.players.slice(1).every((p) => p.folded || p.isAllIn)).toBe(true);
+			expect(game.communityCards).toHaveLength(5);
+			expect(game.players[0].chips).toBe(5210); // 5000 − 600 bet + the 810 pot
+			// Measuring the gross award (810) would reach the huge tier; the net
+			// delta of 210 = 21 BB lands past the 20BB boundary on real money only.
+			expect(celebrationCalls).toEqual([{ tier: 'big', amount: 210 }]);
+			// The all-in call and the board runout both really happened.
+			expect(played).toContain('allIn');
+			expect(played).toContain('flip');
+			expect(played).not.toContain('win');
+			expect(played).not.toContain('bigWin');
+		} finally {
+			cancelTimers();
+			restore();
+			timers.restore();
+		}
 	});
 
 	test('a high-ranked showdown win below the threshold keeps the synthesized bigWin fallback', () => {
@@ -4121,10 +4439,9 @@ describe('big-win celebration on hand results', () => {
 			},
 			reset: () => {},
 		};
-		const { game, elements } = celebrationSetup(played, gate);
+		const { elements } = await runQualifyingWalkover(played, gate);
 
 		// The qualifying walkover celebrates exactly once...
-		walkover(game, 95, 180);
 		expect(celebrationCalls).toEqual([{ tier: 'big', amount: 205 }]);
 
 		// ...then the settlement fails and the page offers retry/reset. The
@@ -4201,11 +4518,10 @@ describe('big-win celebration on hand results', () => {
 				pendingCommand = null;
 			},
 		};
-		const { game, elements } = celebrationSetup(played, gate);
+		const { elements } = await runQualifyingWalkover(played, gate);
 
 		// The qualifying walkover celebrates exactly once, then the settlement
 		// fails and stays pending.
-		walkover(game, 95, 180);
 		expect(celebrationCalls).toEqual([{ tier: 'big', amount: 205 }]);
 		await flushAsyncWork();
 		expect(pendingCommand).not.toBeNull();

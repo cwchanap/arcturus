@@ -10,145 +10,214 @@ import { formatChips } from '../lib/i18n/messages/common';
 const session = Astro.locals.session;
 const locale = Astro.locals.locale;
 const t = shopTranslator(locale);
-
-if (!session) return Astro.redirect('/signin');
-
-const d1 = Astro.locals.env?.DB;
-if (!d1) {
-	return new Response(t('serviceUnavailable'), { status: 503 });
-}
-// Authenticated, per-user page: never cached by browsers or intermediaries.
+// Guest preview and the per-user shop share this route; both are per-response
+// renders, so the header is set before any branch decision.
 Astro.response.headers.set('Cache-Control', 'private, no-store');
 
-// The wallet read is the authoritative SSR balance; ownership/equipment come
-// from the shop state read so the rendered tiles agree with the database.
-// Deploy-first means user_cosmetic can be missing until db:migrate:remote
-// runs; a failed read answers 503 like the missing-binding path above.
-const state = await Promise.all([
-	readWalletBalance(d1, session.user.id),
-	readShopState(d1, session.user.id),
-]).catch((error: unknown) => {
-	console.error('[SHOP_PAGE] Failed to load shop state:', error);
-	return null;
-});
-if (!state) {
-	return new Response(t('serviceUnavailable'), { status: 503 });
+type ShopState = Awaited<ReturnType<typeof readShopState>>;
+// The guest branch uses none of these: the static catalog renders without any
+// wallet, ownership or equipment read.
+let chipBalance = 0;
+let ownedIds: ReadonlySet<string> = new Set();
+let shopState: ShopState | null = null;
+if (session) {
+	const d1 = Astro.locals.env?.DB;
+	if (!d1) {
+		return new Response(t('serviceUnavailable'), { status: 503 });
+	}
+	// The wallet read is the authoritative SSR balance; ownership/equipment come
+	// from the shop state read so the rendered tiles agree with the database.
+	// Deploy-first means user_cosmetic can be missing until db:migrate:remote
+	// runs; a failed read answers 503 like the missing-binding path above.
+	const state = await Promise.all([
+		readWalletBalance(d1, session.user.id),
+		readShopState(d1, session.user.id),
+	]).catch((error: unknown) => {
+		console.error('[SHOP_PAGE] Failed to load shop state:', error);
+		return null;
+	});
+	if (!state) {
+		return new Response(t('serviceUnavailable'), { status: 503 });
+	}
+	const [walletBalance, stateRead] = state;
+	shopState = stateRead;
+	chipBalance = walletBalance ?? 0;
+	ownedIds = new Set(stateRead.ownedItemIds);
 }
-const [walletBalance, shopState] = state;
-const chipBalance = walletBalance ?? 0;
-const ownedIds = new Set(shopState.ownedItemIds);
 ---
 
 <CasinoLayout title={t('pageTitle')}>
 	<section class="deco-atmosphere relative overflow-hidden">
-		<div class="relative max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-20" id="shop-root">
-			<div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-8">
-				<div>
-					<p class="deco-eyebrow-sm">{t('yourBalance')}</p>
-					<div class="deco-chip-pill mt-2">
-						<DecoIcon name="chip" size={18} class="text-[var(--deco-brass)]" />
-						<span
-							class="font-body font-medium tabular-nums"
-							data-chip-balance
-							data-testid="shop-balance"
-						>
-							{formatChips(chipBalance, locale)}
-						</span>
-					</div>
+		{!session && (
+			<div
+				class="relative max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-20"
+				data-testid="shop-guest-preview"
+			>
+				<div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-8">
+					<a
+						href="/games/poker"
+						class="deco-btn deco-btn-outline self-start"
+						data-testid="back-to-poker"
+					>
+						<span>{t('backToPoker')}</span>
+					</a>
 				</div>
-				<a
-					href="/games/poker"
-					class="deco-btn deco-btn-outline self-start"
-					data-testid="back-to-poker"
-				>
-					<span>{t('backToPoker')}</span>
+
+				<h1 class="deco-section-title text-3xl mb-4">{t('shopHeading')}</h1>
+				<p class="deco-text-dim text-sm mb-6">{t('guestPreviewIntro')}</p>
+				<a href="/signin" class="deco-btn deco-btn-primary" data-testid="shop-signin-cta">
+					{t('guestPreviewCta')}
 				</a>
+
+				{SHOP_ITEM_KINDS.map((kind) => (
+					<section class="mb-10" data-testid={`shop-section-${kind}`}>
+						<h2 class="deco-section-title text-xl mb-4">
+							{kind === 'card-back' ? t('cardBacks') : t('tableFelts')}
+						</h2>
+						<div class="grid grid-cols-2 md:grid-cols-4 gap-4">
+							{SHOP_ITEM_IDS_BY_KIND[kind].map((id) => {
+								const item = CATALOG[id];
+								const name = getShopItemName(locale, id);
+								const isCardBack = item.kind === 'card-back';
+								return (
+									<article
+										class="deco-panel p-4 flex flex-col items-center text-center"
+										data-testid={`shop-guest-item-${item.id}`}
+									>
+										<img
+											src={item.imagePath}
+											alt={name}
+											width={isCardBack ? 80 : 304}
+											height={isCardBack ? 112 : 152}
+											loading="lazy"
+											class={
+												isCardBack
+													? 'h-28 w-20 object-cover rounded-sm'
+													: 'h-24 w-full object-cover rounded-sm'
+											}
+										/>
+										<h3 class="font-body font-semibold mt-3 text-sm">{name}</h3>
+										<p class="deco-text-dim text-sm mt-1" data-testid={`shop-price-${item.id}`}>
+											{formatChips(item.priceChips, locale)}
+										</p>
+									</article>
+								);
+							})}
+						</div>
+					</section>
+				))}
 			</div>
-
-			<h1 class="deco-section-title text-3xl mb-4">{t('shopHeading')}</h1>
-			<p
-				id="shop-status"
-				role="status"
-				aria-live="polite"
-				class="deco-text-dim text-sm mb-6 min-h-5"
-				data-testid="shop-status"
-			></p>
-
-			{SHOP_ITEM_KINDS.map((kind) => (
-				<section class="mb-10" data-testid={`shop-section-${kind}`}>
-					<h2 class="deco-section-title text-xl mb-4">
-						{kind === 'card-back' ? t('cardBacks') : t('tableFelts')}
-					</h2>
-					<div class="grid grid-cols-2 md:grid-cols-4 gap-4">
-						{SHOP_ITEM_IDS_BY_KIND[kind].map((id) => {
-							const item = CATALOG[id];
-							// Defaults are implicitly owned: no ownership row exists for them.
-							const owned = item.priceChips === 0 || ownedIds.has(id);
-							const equipped = shopState.equippedByKind[kind] === id;
-							const name = getShopItemName(locale, id);
-							const announcement = equipped
-								? t('equippedItem', { item: name })
-								: owned
-									? t('equipItem', { item: name })
-									: t('buyItem', { item: name });
-							const isCardBack = item.kind === 'card-back';
-							return (
-								<article
-									class="deco-panel p-4 flex flex-col items-center text-center"
-									data-shop-item={item.id}
-									data-owned={String(owned)}
-									data-equipped={String(equipped)}
-									data-testid={`shop-item-${item.id}`}
-								>
-									<img
-										src={item.imagePath}
-										alt={name}
-										width={isCardBack ? 80 : 304}
-										height={isCardBack ? 112 : 152}
-										loading="lazy"
-										class={
-											isCardBack
-												? 'h-28 w-20 object-cover rounded-sm'
-												: 'h-24 w-full object-cover rounded-sm'
-										}
-									/>
-									<h3 class="font-body font-semibold mt-3 text-sm">{name}</h3>
-									<p
-										class="deco-text-dim text-sm mt-1"
-										data-shop-price
-										data-testid={`shop-price-${item.id}`}
-									>
-										{owned ? t('owned') : formatChips(item.priceChips, locale)}
-									</p>
-									<p
-										class="deco-eyebrow-sm mt-1"
-										data-shop-equipped-label
-										hidden={!equipped}
-										data-testid={`shop-equipped-${item.id}`}
-									>
-										{t('equipped')}
-									</p>
-									<button
-										type="button"
-										class:list={[
-											'deco-btn deco-btn-primary w-full mt-3',
-											equipped && 'deco-btn-done',
-										]}
-										data-shop-action={equipped ? 'equipped' : owned ? 'equip' : 'purchase'}
-										data-item-id={item.id}
-										aria-label={announcement}
-										aria-disabled={equipped}
-										data-testid={`shop-action-${item.id}`}
-									>
-										{equipped ? t('equipped') : owned ? t('equip') : t('buy')}
-									</button>
-								</article>
-							);
-						})}
+		)}
+		{session && shopState && (
+			<div class="relative max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-20" id="shop-root">
+				<div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-8">
+					<div>
+						<p class="deco-eyebrow-sm">{t('yourBalance')}</p>
+						<div class="deco-chip-pill mt-2">
+							<DecoIcon name="chip" size={18} class="text-[var(--deco-brass)]" />
+							<span
+								class="font-body font-medium tabular-nums"
+								data-chip-balance
+								data-testid="shop-balance"
+							>
+								{formatChips(chipBalance, locale)}
+							</span>
+						</div>
 					</div>
-				</section>
-			))}
-		</div>
+					<a
+						href="/games/poker"
+						class="deco-btn deco-btn-outline self-start"
+						data-testid="back-to-poker"
+					>
+						<span>{t('backToPoker')}</span>
+					</a>
+				</div>
+
+				<h1 class="deco-section-title text-3xl mb-4">{t('shopHeading')}</h1>
+				<p
+					id="shop-status"
+					role="status"
+					aria-live="polite"
+					class="deco-text-dim text-sm mb-6 min-h-5"
+					data-testid="shop-status"
+				></p>
+
+				{SHOP_ITEM_KINDS.map((kind) => (
+					<section class="mb-10" data-testid={`shop-section-${kind}`}>
+						<h2 class="deco-section-title text-xl mb-4">
+							{kind === 'card-back' ? t('cardBacks') : t('tableFelts')}
+						</h2>
+						<div class="grid grid-cols-2 md:grid-cols-4 gap-4">
+							{SHOP_ITEM_IDS_BY_KIND[kind].map((id) => {
+								const item = CATALOG[id];
+								// Defaults are implicitly owned: no ownership row exists for them.
+								const owned = item.priceChips === 0 || ownedIds.has(id);
+								const equipped = shopState.equippedByKind[kind] === id;
+								const name = getShopItemName(locale, id);
+								const announcement = equipped
+									? t('equippedItem', { item: name })
+									: owned
+										? t('equipItem', { item: name })
+										: t('buyItem', { item: name });
+								const isCardBack = item.kind === 'card-back';
+								return (
+									<article
+										class="deco-panel p-4 flex flex-col items-center text-center"
+										data-shop-item={item.id}
+										data-owned={String(owned)}
+										data-equipped={String(equipped)}
+										data-testid={`shop-item-${item.id}`}
+									>
+										<img
+											src={item.imagePath}
+											alt={name}
+											width={isCardBack ? 80 : 304}
+											height={isCardBack ? 112 : 152}
+											loading="lazy"
+											class={
+												isCardBack
+													? 'h-28 w-20 object-cover rounded-sm'
+													: 'h-24 w-full object-cover rounded-sm'
+											}
+										/>
+										<h3 class="font-body font-semibold mt-3 text-sm">{name}</h3>
+										<p
+											class="deco-text-dim text-sm mt-1"
+											data-shop-price
+											data-testid={`shop-price-${item.id}`}
+										>
+											{owned ? t('owned') : formatChips(item.priceChips, locale)}
+										</p>
+										<p
+											class="deco-eyebrow-sm mt-1"
+											data-shop-equipped-label
+											hidden={!equipped}
+											data-testid={`shop-equipped-${item.id}`}
+										>
+											{t('equipped')}
+										</p>
+										<button
+											type="button"
+											class:list={[
+												'deco-btn deco-btn-primary w-full mt-3',
+												equipped && 'deco-btn-done',
+											]}
+											data-shop-action={equipped ? 'equipped' : owned ? 'equip' : 'purchase'}
+											data-item-id={item.id}
+											aria-label={announcement}
+											aria-disabled={equipped}
+											data-testid={`shop-action-${item.id}`}
+										>
+											{equipped ? t('equipped') : owned ? t('equip') : t('buy')}
+										</button>
+									</article>
+								);
+							})}
+						</div>
+					</section>
+				))}
+			</div>
+		)}
 	</section>
 </CasinoLayout>
 

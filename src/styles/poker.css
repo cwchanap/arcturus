@@ -102,6 +102,13 @@ a.poker-format {
 a.poker-format:hover {
 	border-color: var(--poker-gold);
 }
+/* Active mode pill: filled like a ready mission count so the current mode
+   reads as a state, not a link to itself. */
+.poker-format-active {
+	border-color: var(--poker-gold);
+	background: var(--poker-gold);
+	color: #070b09;
+}
 .poker-sng-notice {
 	margin: 0;
 	padding: 6px 0 0;
@@ -1543,6 +1550,28 @@ a.poker-format:hover {
 .poker-mission:focus-visible {
 	outline: 2px solid var(--poker-gold);
 	outline-offset: 3px;
+}
+/* Guest-only pointer to the account surfaces the mission strip serves
+   (cash mode, signed out): one compact line, no fake mission state. */
+.poker-guest-rewards {
+	flex: 0 0 100%;
+	margin: 0;
+	display: flex;
+	flex-direction: column;
+	gap: 3px;
+	text-align: center;
+	font-size: 10px;
+	letter-spacing: 0.08em;
+	color: var(--poker-muted);
+}
+.poker-guest-rewards a {
+	color: var(--poker-gold);
+	text-underline-offset: 2px;
+}
+.poker-guest-rewards-links {
+	display: inline-flex;
+	justify-content: center;
+	gap: 8px;
 }
 @keyframes poker-mission-glow {
 	50% {

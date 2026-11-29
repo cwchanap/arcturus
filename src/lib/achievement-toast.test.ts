@@ -5,6 +5,7 @@ import { initAchievementToast } from './achievement-toast';
 type MockElement = {
 	textContent: string;
 	isConnected: boolean;
+	hidden: boolean;
 	classList: {
 		add: (...classes: string[]) => void;
 		remove: (...classes: string[]) => void;
@@ -17,6 +18,8 @@ const createMockElement = (): MockElement => {
 	return {
 		textContent: '',
 		isConnected: true,
+		// Mirrors the shipped markup: the idle toast starts [hidden].
+		hidden: true,
 		classList: {
 			add: (...newClasses: string[]) => {
 				for (const cls of newClasses) classes.add(cls);
@@ -80,6 +83,8 @@ describe('initAchievementToast', () => {
 			expect(name.textContent).toBe('High Roller');
 			expect(toast.classList.has('opacity-100')).toBe(true);
 			expect(toast.classList.has('translate-y-0')).toBe(true);
+			// Showing a named grant reveals the initially-hidden markup.
+			expect(toast.hidden).toBe(false);
 		} finally {
 			global.setTimeout = originalSetTimeout;
 		}
@@ -172,6 +177,8 @@ describe('initAchievementToast', () => {
 			expect(name.textContent).toBe('');
 			expect(toast.classList.has('opacity-100')).toBe(false);
 			expect(toast.classList.has('translate-y-0')).toBe(false);
+			// The toast returns to the [hidden] idle state once the queue clears.
+			expect(toast.hidden).toBe(true);
 		} finally {
 			global.setTimeout = originalSetTimeout;
 		}

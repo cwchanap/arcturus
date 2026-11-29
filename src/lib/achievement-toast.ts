@@ -67,6 +67,8 @@ export function initAchievementToast(
 		icon.textContent = achievement.icon;
 		name.textContent = getAchievementName(getDocumentLocale(), achievement.id);
 
+		// A named grant is on screen: reveal the initially-hidden markup.
+		toast.hidden = false;
 		toast.classList.remove('opacity-0', 'pointer-events-none', 'translate-y-4');
 		toast.classList.add('opacity-100', 'translate-y-0');
 
@@ -96,6 +98,8 @@ export function initAchievementToast(
 						finalElements.name.textContent = '';
 						finalElements.toast.classList.add('opacity-0', 'pointer-events-none', 'translate-y-4');
 						finalElements.toast.classList.remove('opacity-100', 'translate-y-0');
+						// Fade finished: return to the [hidden] idle state.
+						finalElements.toast.hidden = true;
 					}
 				}
 				showNextToast();

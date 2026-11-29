@@ -77,6 +77,9 @@ export const SHOP_MESSAGES = defineMessages({
 		purchasedItem: '{item} purchased',
 		busy: 'Please wait…',
 		backToPoker: 'Back to Poker',
+		guestPreviewIntro:
+			'The full catalog at catalog prices — sign in to buy and equip them with chips.',
+		guestPreviewCta: 'Sign in to shop',
 		serviceUnavailable: 'Service temporarily unavailable',
 	},
 	'zh-Hant': {
@@ -95,6 +98,8 @@ export const SHOP_MESSAGES = defineMessages({
 		purchasedItem: '已購買{item}',
 		busy: '請稍候…',
 		backToPoker: '返回撲克',
+		guestPreviewIntro: '完整目錄與標價一覽 — 登入後即可用籌碼購買並裝備。',
+		guestPreviewCta: '登入選購',
 		serviceUnavailable: '服務暫時無法使用',
 	},
 	'zh-Hans': {
@@ -113,6 +118,8 @@ export const SHOP_MESSAGES = defineMessages({
 		purchasedItem: '已购买{item}',
 		busy: '请稍候…',
 		backToPoker: '返回扑克',
+		guestPreviewIntro: '完整目录与标价一览 — 登录后即可用筹码购买并装备。',
+		guestPreviewCta: '登录选购',
 		serviceUnavailable: '服务暂时无法使用',
 	},
 	ja: {
@@ -131,6 +138,8 @@ export const SHOP_MESSAGES = defineMessages({
 		purchasedItem: '{item}を購入しました',
 		busy: 'しばらくお待ちください…',
 		backToPoker: 'ポーカーに戻る',
+		guestPreviewIntro: 'カタログの全品と価格一覧 — ログインするとチップで購入・装備できます。',
+		guestPreviewCta: 'ログインしてショップへ',
 		serviceUnavailable: 'サービスは一時的に利用できません',
 	},
 });

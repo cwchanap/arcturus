@@ -73,11 +73,20 @@ const clientUserId = gameSession.clientUserId;
 					<img class="poker-emblem" src="/images/poker/emblem.webp" alt="" width="40" height="40" />
 					<h1>{getGameName(locale, 'poker')}</h1>
 					<span class="poker-format">{NUM_PLAYERS}-Max</span>
-					{!isSng && (
-						<a class="poker-format" href="/games/poker?mode=sng">
-							{t('tournamentSitGo')}
-						</a>
-					)}
+					<a
+						class:list={['poker-format', !isSng && 'poker-format-active']}
+						href="/games/poker"
+						aria-current={isSng ? undefined : 'page'}
+					>
+						{t('tournamentCashPoker')}
+					</a>
+					<a
+						class:list={['poker-format', isSng && 'poker-format-active']}
+						href="/games/poker?mode=sng"
+						aria-current={isSng ? 'page' : undefined}
+					>
+						{t('tournamentSitGo')}
+					</a>
 				</div>
 				<div class="poker-tools">
 					{isSng ? (
@@ -339,6 +348,18 @@ const clientUserId = gameSession.clientUserId;
 						<div class="poker-mission-tokens" data-mission-tokens />
 						<span class="sr-only" aria-live="polite" data-mission-announcer />
 					</div>
+				)}
+				{gameSession.isGuest && !isSng && (
+					<p class="poker-guest-rewards" data-testid="poker-guest-rewards">
+						<span>{t('guestRewardsHint')}</span>
+						<span class="poker-guest-rewards-links">
+							<a href="/missions">{t('missionsLabel')}</a>
+							<span aria-hidden="true">·</span>
+							<a href="/shop">{t('shopLabel')}</a>
+							<span aria-hidden="true">·</span>
+							<a href="/signin">{t('guestRewardsSignIn')}</a>
+						</span>
+					</p>
 				)}
 				<span id="seat-delta-0" class="poker-seat-delta" hidden aria-hidden="true"></span>
 				<div class="poker-bankroll">

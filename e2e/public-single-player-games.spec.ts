@@ -364,6 +364,25 @@ test.describe('public single-player games', () => {
 		expect(walletRequests).toEqual([]);
 	});
 
+	test('guest poker keeps the live hand when the active mode is clicked', async ({ page }) => {
+		await page.goto('/games/poker', { waitUntil: 'domcontentloaded' });
+		await expect(page.locator('#poker-root')).toHaveAttribute('data-guest-mode', 'true');
+		await page.locator('#btn-deal').click();
+		await expect(page.locator('#btn-fold')).toBeEnabled();
+
+		const navigations: string[] = [];
+		page.on('framenavigated', (frame) => {
+			if (frame === page.mainFrame()) navigations.push(frame.url());
+		});
+		await page.locator('.poker-format[aria-current="page"]').click();
+
+		// A reload would navigate and rebuild the table in its idle state, where
+		// fold is disabled.
+		await page.waitForTimeout(1000);
+		expect(navigations).toEqual([]);
+		await expect(page.locator('#btn-fold')).toBeEnabled();
+	});
+
 	test('guest blackjack plays a hand after a practice-chip reset', async ({ page }) => {
 		const walletRequests = trackGuestAccountRequests(page);
 		await page.addInitScript(() => {
@@ -726,5 +745,33 @@ test.describe('public single-player games', () => {
 
 		await page.waitForLoadState('networkidle');
 		expect(settlementRequests).toEqual([]);
+	});
+
+	test('guest baccarat resets practice chips from the round result panel', async ({ page }) => {
+		await page.addInitScript(() => localStorage.setItem('baccarat-bankroll:anonymous', '25'));
+
+		await page.goto('/games/baccarat', { waitUntil: 'domcontentloaded' });
+		await expect(page.locator('#baccarat-root')).toHaveAttribute('data-guest-mode', 'true');
+
+		// A 10-chip bet on a 25-chip bankroll keeps every outcome below the
+		// 1,000-chip default, so the finished round always offers the reset.
+		await page.locator('.chip-select[data-amount="10"]').click();
+		await page.locator('[data-bet-type="player"]').click();
+		await page.locator('#deal-button').click();
+		await expect(page.locator('#new-round-button')).toBeVisible({ timeout: 15000 });
+
+		const resultReset = page.locator('#btn-guest-reset-result');
+		await expect(resultReset).toBeVisible();
+		await resultReset.click();
+
+		// The result-panel entry restores and persists the bankroll and returns
+		// the table to a clean betting state.
+		await expect(page.locator('#chip-balance')).toContainText('1,000 chip');
+		await expect(resultReset).toBeHidden();
+		await expect(page.locator('#round-result')).toBeHidden();
+		await expect(page.locator('#betting-area')).not.toHaveClass(/betting-disabled/);
+		expect(await page.evaluate(() => localStorage.getItem('baccarat-bankroll:anonymous'))).toBe(
+			'1000',
+		);
 	});
 });

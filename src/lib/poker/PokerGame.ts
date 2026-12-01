@@ -2123,7 +2123,7 @@ export class PokerGame {
 			if (key === 'f') handled = press('btn-fold');
 			else if (key === 'c') handled = press('btn-check') || press('btn-call');
 			else if (key === 'r') handled = press('btn-raise');
-			else if ((key === ' ' || key === 'enter') && target?.tagName !== 'BUTTON')
+			else if ((key === ' ' || key === 'enter') && !target?.closest?.('button, a'))
 				handled = press('btn-deal');
 			if (handled) event.preventDefault();
 		});

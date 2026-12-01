@@ -432,6 +432,26 @@ describe('kenoClient gameplay coverage', () => {
 			expect(Number(bankroll)).toBeGreaterThanOrEqual(0);
 		});
 
+		test('guest reset confirms the restored practice balance in the status line', () => {
+			root.remove();
+			localStorage.setItem(`keno-bankroll:${USER_ID}`, '25');
+			root = makeKenoRoot({ guestMode: 'true', initialBalance: '25' });
+			installFetch([{ status: 200, body: { balance: 0 } }]);
+
+			initKenoClient();
+			const resetButton = document.getElementById('btn-guest-reset') as HTMLButtonElement;
+			expect(resetButton.hidden).toBe(false);
+
+			resetButton.click();
+
+			expect(document.querySelector('[data-testid="chip-balance"]')?.textContent).toBe(
+				'1,000 chips',
+			);
+			expect(document.querySelector('[data-testid="game-status"]')?.textContent).toBe(
+				'Practice balance restored to 1,000 chips.',
+			);
+		});
+
 		test('a stale reset click mid-draw leaves balance and bankroll untouched', async () => {
 			root.remove();
 			localStorage.setItem(`keno-bankroll:${USER_ID}`, '25');

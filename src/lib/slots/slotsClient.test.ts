@@ -160,6 +160,32 @@ describe('Slots wallet settlement client', () => {
 		}
 	});
 
+	test('guest reset confirms the restored practice balance in the status line', () => {
+		localStorage.clear();
+		localStorage.setItem(
+			'arcturus:slots:settings:slots-test-user',
+			JSON.stringify({ quickSpin: true }),
+		);
+		localStorage.setItem('slots-bankroll:slots-test-user', '25');
+		const root = makeSlotsRoot();
+		try {
+			initSlotsClient();
+			const resetButton = document.getElementById('btn-guest-reset') as HTMLButtonElement;
+			expect(resetButton.hidden).toBe(false);
+
+			resetButton.click();
+
+			expect((document.getElementById('chip-balance') as HTMLElement).textContent).toBe(
+				'1,000 chips',
+			);
+			expect((document.getElementById('game-status') as HTMLElement).textContent).toBe(
+				'Practice balance restored to 1,000 chips.',
+			);
+		} finally {
+			root.remove();
+		}
+	});
+
 	test('a stale guest reset click during an in-flight spin leaves balance and bankroll untouched', async () => {
 		localStorage.clear();
 		localStorage.setItem(

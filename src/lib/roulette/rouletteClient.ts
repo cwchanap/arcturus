@@ -379,6 +379,11 @@ export function initRouletteClient(): void {
 			return;
 		}
 		if (state.phase === 'spinning' || !canOfferGuestReset(true, game.getBalance())) return;
+		try {
+			localStorage.removeItem(sessionKey);
+		} catch (error) {
+			console.warn('[ROULETTE] Unable to remove saved session:', error);
+		}
 		game.setBalance(resetGuestBankroll(gameKey, userId));
 		game.discardActiveBets();
 		ui.clearResult();

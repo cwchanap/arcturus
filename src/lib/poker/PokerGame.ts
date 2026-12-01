@@ -1918,7 +1918,9 @@ export class PokerGame {
 		// visibility) through the shared action refresh.
 		this.players[0] = { ...this.players[0], chips: this.serverSyncedBalance };
 		this.ui.updateUI(this.pot, this.players[0]);
-		this.updateGameStatus(this.t('startHint', { deal: this.t('dealNewHand') }));
+		this.ui.clearHandResult();
+		const dealKey = this.handNumber > 0 ? 'nextHand' : 'dealNewHand';
+		this.updateGameStatus(this.t('startHint', { deal: this.t(dealKey) }));
 		this.updateActionButtons();
 	}
 

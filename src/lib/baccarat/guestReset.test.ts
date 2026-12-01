@@ -4,6 +4,7 @@ import {
 	applyBaccaratGuestReset,
 	bindBaccaratGuestReset,
 	canResetBaccaratGuest,
+	shouldShowIdleBaccaratGuestReset,
 } from './guestReset';
 import { BaccaratGame } from './BaccaratGame';
 import { DEFAULT_GUEST_GAME_BALANCE, resetGuestBankroll } from '../public-game-session';
@@ -234,6 +235,115 @@ describe('applyBaccaratGuestReset (client reset path)', () => {
 			else Reflect.deleteProperty(globalThis, 'HTMLButtonElement');
 			win.close();
 		}
+	});
+
+	test('a betting-phase reset clears an obsolete wager error banner in #game-status', () => {
+		const storage = installStorage();
+		const game = new BaccaratGame({
+			initialBalance: 25,
+			settings: {
+				minBet: 10,
+				maxBet: 5000,
+				startingChips: 25,
+				animationSpeed: 'normal',
+				llmEnabled: false,
+				soundEnabled: true,
+			},
+		});
+
+		const win = new Window();
+		const documentDesc = Object.getOwnPropertyDescriptor(globalThis, 'document');
+		const buttonCtorDesc = Object.getOwnPropertyDescriptor(globalThis, 'HTMLButtonElement');
+		Object.defineProperty(globalThis, 'document', {
+			configurable: true,
+			writable: true,
+			value: win.document,
+		});
+		Object.defineProperty(globalThis, 'HTMLButtonElement', {
+			configurable: true,
+			writable: true,
+			value: win.HTMLButtonElement,
+		});
+		try {
+			win.document.body.innerHTML = `
+				<div id="game-status">Insufficient balance. Available: 25 chips</div>
+				<button id="btn-guest-reset" type="button"></button>
+				<span id="chip-balance"></span>
+			`;
+			const statusEl = document.getElementById('game-status') as HTMLElement;
+			const balanceEl = document.getElementById('chip-balance') as HTMLElement;
+
+			bindBaccaratGuestReset({
+				buildResetInput: () => ({
+					isGuestMode: true,
+					dealInFlight: false,
+					phase: game.getState().phase,
+					activeBetCount: game.getState().activeBets.length,
+					getBalance: () => game.getBalance(),
+					returnToBetting: () => game.newRound(),
+					setBalance: (balance) => game.setBalance(balance),
+					updateBaseline: () => {},
+					resetBankroll: () => resetGuestBankroll('baccarat', 'guest-betting-error'),
+				}),
+				refreshUI: () => {
+					balanceEl.textContent = `${game.getBalance().toLocaleString('en-US')} chips`;
+				},
+			});
+
+			(document.getElementById('btn-guest-reset') as HTMLButtonElement).click();
+
+			expect(statusEl.classList.contains('hidden')).toBe(true);
+			expect(statusEl.textContent).toBe('');
+			expect(balanceEl.textContent).toBe('1,000 chips');
+			expect(storage['baccarat-bankroll:guest-betting-error']).toBe(
+				String(DEFAULT_GUEST_GAME_BALANCE),
+			);
+		} finally {
+			if (documentDesc) Object.defineProperty(globalThis, 'document', documentDesc);
+			else Reflect.deleteProperty(globalThis, 'document');
+			if (buttonCtorDesc) Object.defineProperty(globalThis, 'HTMLButtonElement', buttonCtorDesc);
+			else Reflect.deleteProperty(globalThis, 'HTMLButtonElement');
+			win.close();
+		}
+	});
+});
+
+describe('shouldShowIdleBaccaratGuestReset', () => {
+	test('shows the idle entry in a clean betting phase', () => {
+		expect(
+			shouldShowIdleBaccaratGuestReset({
+				dealInFlight: false,
+				phase: 'betting',
+				activeBetCount: 0,
+			}),
+		).toBe(true);
+	});
+
+	test('hides the idle entry when bets are staged or a deal is in flight', () => {
+		expect(
+			shouldShowIdleBaccaratGuestReset({
+				dealInFlight: false,
+				phase: 'betting',
+				activeBetCount: 1,
+			}),
+		).toBe(false);
+		expect(
+			shouldShowIdleBaccaratGuestReset({
+				dealInFlight: true,
+				phase: 'betting',
+				activeBetCount: 0,
+			}),
+		).toBe(false);
+	});
+
+	test('hides the idle entry on a finished resolution so only the result entry remains', () => {
+		expect(
+			shouldShowIdleBaccaratGuestReset({
+				dealInFlight: false,
+				phase: 'resolution',
+				activeBetCount: 1,
+			}),
+		).toBe(false);
 	});
 });
 

@@ -17,6 +17,7 @@ import { formatChips } from '../i18n/messages/common';
 import { formatBlackjackHandValue } from './presentation';
 import {
 	canOfferGuestReset,
+	DEFAULT_GUEST_GAME_BALANCE,
 	isGuestModeValue,
 	loadGuestBankroll,
 	persistGuestBankroll,
@@ -654,9 +655,9 @@ export function initBlackjackClient(): void {
 		// The settled hand may still be on screen (New Round visible); its
 		// cleanup restores the betting UI before the balance is adopted.
 		if (!btnNewRound.classList.contains('hidden') && !runNewRoundCleanup()) return;
-		const restored = resetGuestBankroll(guestBankrollGameKey, userId);
-		if (!game.setBalance(restored)) return;
-		serverSyncedBalance = restored;
+		if (!game.setBalance(DEFAULT_GUEST_GAME_BALANCE)) return;
+		serverSyncedBalance = DEFAULT_GUEST_GAME_BALANCE;
+		resetGuestBankroll(guestBankrollGameKey, userId);
 		applyBetConstraints();
 		renderGame();
 		refreshGuestResetVisibility();

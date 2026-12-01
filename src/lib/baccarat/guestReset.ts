@@ -18,6 +18,14 @@ export function canResetBaccaratGuest(input: {
 	return input.phase === 'resolution';
 }
 
+export function shouldShowIdleBaccaratGuestReset(input: {
+	dealInFlight: boolean;
+	phase: 'betting' | 'dealing' | 'playerThird' | 'bankerThird' | 'resolution';
+	activeBetCount: number;
+}): boolean {
+	return input.phase !== 'resolution' && canResetBaccaratGuest(input);
+}
+
 export type BaccaratGuestResetOutcome = 'applied' | 'blocked' | 'refused';
 
 /**
@@ -82,6 +90,11 @@ export function bindBaccaratGuestReset(input: {
 			if (overlay) {
 				overlay.classList.add('hidden');
 				overlay.classList.remove('flex');
+			}
+			const status = document.getElementById('game-status');
+			if (status) {
+				status.classList.add('hidden');
+				status.textContent = '';
 			}
 			input.refreshUI();
 		});

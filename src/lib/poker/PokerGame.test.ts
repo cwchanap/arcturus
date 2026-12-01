@@ -1039,6 +1039,7 @@ describe('PokerGame bankroll and auto-deal guards', () => {
 		const game = new PokerGame() as unknown as {
 			players: Player[];
 			serverSyncedBalance: number;
+			handNumber: number;
 			rebuyBustedGuest: () => void;
 		};
 
@@ -1048,12 +1049,20 @@ describe('PokerGame bankroll and auto-deal guards', () => {
 		expect(game.players[0].chips).toBe(500);
 		expect(elements['btn-rebuy']?.hidden).toBe(false);
 
+		game.handNumber = 1;
+		if (elements['btn-deal']) elements['btn-deal'].textContent = 'Next Hand';
+		const resultBanner = document.getElementById('poker-result') as HTMLElement | null;
+		if (resultBanner) resultBanner.hidden = false;
+
 		game.rebuyBustedGuest();
 		expect(game.players[0].chips).toBe(DEFAULT_GUEST_GAME_BALANCE);
 		expect(game.serverSyncedBalance).toBe(DEFAULT_GUEST_GAME_BALANCE);
 		expect(storage['poker-bankroll:guest-short']).toBe(String(DEFAULT_GUEST_GAME_BALANCE));
-		// After the reset the offer is gone.
 		expect(elements['btn-rebuy']?.hidden).toBe(true);
+		expect(elements['btn-deal']?.textContent).toBe('Next Hand');
+		expect(String(elements['game-status']?.textContent)).toContain('Next Hand');
+		expect(String(elements['game-status']?.textContent)).not.toContain('DEAL NEW HAND');
+		expect(resultBanner?.hidden).toBe(true);
 	});
 
 	test('reset is refused during an active hand and with a full stack', () => {

@@ -124,7 +124,11 @@ describe('initAchievementToast', () => {
 
 	test('forces a reflow after revealing before applying the transition classes', () => {
 		const originalSetTimeout = global.setTimeout;
-		global.setTimeout = (() => 0 as unknown as ReturnType<typeof setTimeout>) as typeof setTimeout;
+		const timers: Array<() => void> = [];
+		global.setTimeout = ((callback: () => void) => {
+			timers.push(callback);
+			return 0 as unknown as ReturnType<typeof setTimeout>;
+		}) as typeof setTimeout;
 
 		try {
 			const mocks = createToastMocks();

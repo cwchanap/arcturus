@@ -261,9 +261,11 @@ export function initThreeCardShowdownClient(): void {
 		if (state.phase === 'decision' || !canOfferGuestReset(true, state.balance)) return;
 		if (state.phase === 'complete') {
 			game.resetRound();
-			anteMessage = null;
 		}
-		if (settlement.resetGuestBalance(state.balance)) render();
+		if (settlement.resetGuestBalance(state.balance)) {
+			anteMessage = null;
+			render();
+		}
 	});
 
 	render();

@@ -334,9 +334,11 @@ export function initPaiGowPokerClient(): void {
 		if (state.phase === 'arranging' || !canOfferGuestReset(true, state.balance)) return;
 		if (state.phase === 'complete') {
 			game.resetRound();
-			wagerMessage = null;
 		}
-		if (settlement.resetGuestBalance(state.balance)) render();
+		if (settlement.resetGuestBalance(state.balance)) {
+			wagerMessage = null;
+			render();
+		}
 	});
 
 	render();

@@ -389,6 +389,29 @@ describe('initThreeCardShowdownClient — guest round flow', () => {
 		}
 	});
 
+	test('clears an unaffordable ante error after a betting-phase guest reset', () => {
+		localStorage.clear();
+		localStorage.setItem('three-card-showdown-bankroll:anonymous', '25');
+		installFetch();
+		const root = buildThreeCardShowdownDOM({
+			guestMode: true,
+			userId: 'anonymous',
+			initialBalance: 25,
+		});
+		try {
+			initThreeCardShowdownClient();
+
+			anteButton(100).click();
+			expect(statusEl().textContent).toBe('Ante plus Play wager exceeds available balance');
+
+			(document.getElementById('btn-guest-reset') as HTMLButtonElement).click();
+			expect(localStorage.getItem('three-card-showdown-bankroll:anonymous')).toBe('1000');
+			expect(statusEl().textContent).toBe('Choose an ante, then deal.');
+		} finally {
+			root.remove();
+		}
+	});
+
 	test('rejects an unaffordable ante without throwing and keeps ante 1 selected', () => {
 		localStorage.clear();
 		installFetch();

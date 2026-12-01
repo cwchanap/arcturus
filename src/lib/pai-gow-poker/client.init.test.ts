@@ -373,6 +373,25 @@ describe('initPaiGowPokerClient', () => {
 		}
 	});
 
+	test('clears an unaffordable wager error after a betting-phase guest reset', () => {
+		localStorage.clear();
+		localStorage.setItem('pai-gow-poker-bankroll:anonymous', '25');
+		installFetch();
+		const root = buildPaiGowDOM({ guestMode: true, initialBalance: 25 });
+		try {
+			initPaiGowPokerClient();
+
+			document.querySelector<HTMLButtonElement>('[data-wager="50"]')!.click();
+			expect(status().textContent).toBe('Wager exceeds available balance');
+
+			(document.getElementById('btn-guest-reset') as HTMLButtonElement).click();
+			expect(localStorage.getItem('pai-gow-poker-bankroll:anonymous')).toBe('1000');
+			expect(status().textContent).toBe('Choose a wager, then deal.');
+		} finally {
+			root.remove();
+		}
+	});
+
 	test('blocks New Round while an authenticated settlement is pending', async () => {
 		localStorage.clear();
 		let resolveSettlement!: (result: MockResponse) => void;

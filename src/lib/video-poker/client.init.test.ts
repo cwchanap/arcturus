@@ -567,6 +567,30 @@ describe('initVideoPokerClient — guest practice-chip reset', () => {
 			root.remove();
 		}
 	});
+
+	test('clears an unaffordable wager error after a ready-phase guest reset', () => {
+		localStorage.clear();
+		localStorage.setItem('video-poker-bankroll:vp-guest-reset-error', '2');
+		installFetch();
+		const root = buildVideoPokerDOM({
+			guestMode: true,
+			userId: 'vp-guest-reset-error',
+			initialBalance: 2,
+		});
+		try {
+			initVideoPokerClient();
+
+			wagerButton(5).click();
+			const statusEl = document.getElementById('video-poker-status') as HTMLElement;
+			expect(statusEl.textContent).toBe('Wager exceeds available balance');
+
+			(document.getElementById('btn-guest-reset') as HTMLButtonElement).click();
+			expect(localStorage.getItem('video-poker-bankroll:vp-guest-reset-error')).toBe('1000');
+			expect(statusEl.textContent).toBe('Choose a wager, then deal.');
+		} finally {
+			root.remove();
+		}
+	});
 });
 
 describe('initVideoPokerClient — authenticated settlement', () => {

@@ -836,6 +836,11 @@ const clientUserId = gameSession.clientUserId;
 	import { pokerSound } from '../../lib/poker/sound';
 	import { getDocumentLocale } from '../../lib/i18n/locale';
 	const game = new PokerGame();
+	// Activating the already-selected mode would reload the page and discard a
+	// hand in progress; keep the link focusable but inert.
+	for (const currentMode of document.querySelectorAll('[aria-current="page"].poker-format')) {
+		currentMode.addEventListener('click', (event) => event.preventDefault());
+	}
 	const missionsRoot = document.getElementById('poker-missions');
 	if (missionsRoot) {
 		initPokerTableMissions({

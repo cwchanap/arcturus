@@ -996,6 +996,60 @@ describe('PokerGame bankroll and auto-deal guards', () => {
 		expect(String(elements['game-status']?.textContent)).toContain('DEAL NEW HAND');
 	});
 
+	test('Space and Enter deal only when focus is not on a link or button', () => {
+		const elements = mockPokerGameDOM();
+		(globalThis as typeof globalThis & { localStorage: Storage }).localStorage = {
+			getItem: () => null,
+			setItem: () => {},
+			removeItem: () => {},
+			clear: () => {},
+			key: () => null,
+			length: 0,
+		};
+		new PokerGame();
+		let deals = 0;
+		const dealButton = elements['btn-deal'];
+		dealButton.disabled = false;
+		dealButton.hidden = false;
+		dealButton.click = () => {
+			deals += 1;
+		};
+		const target = (tagName: string) => ({
+			tagName,
+			closest: (selector: string) =>
+				selector
+					.split(',')
+					.map((part) => part.trim())
+					.includes(tagName.toLowerCase())
+					? { tagName }
+					: null,
+		});
+		const press = (key: string, focused: unknown) => {
+			let prevented = false;
+			(windowListeners.keydown as unknown as (event: unknown) => void)({
+				key,
+				target: focused,
+				ctrlKey: false,
+				metaKey: false,
+				altKey: false,
+				preventDefault: () => {
+					prevented = true;
+				},
+			});
+			return prevented;
+		};
+
+		// Enter/Space on a focused link or button keeps its native action.
+		expect(press('Enter', target('a'))).toBe(false);
+		expect(press(' ', target('a'))).toBe(false);
+		expect(press('Enter', target('button'))).toBe(false);
+		expect(deals).toBe(0);
+
+		// With focus on the page itself, Enter still deals the next hand.
+		expect(press('Enter', target('body'))).toBe(true);
+		expect(deals).toBe(1);
+	});
+
 	test('a restored short guest stack sees the reset button between hands', () => {
 		const elements = mockPokerGameDOM();
 		elements['poker-root'] = {

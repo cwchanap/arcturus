@@ -8,7 +8,7 @@ import {
 } from '../public-game-session';
 import { getDocumentLocale } from '../i18n/locale';
 import { slotsTranslator } from '../i18n/messages/slots';
-import { getGuestResetExplanation } from '../i18n/messages/common';
+import { getGuestResetConfirmation } from '../i18n/messages/common';
 import { celebrateWin } from '../celebration/index';
 import { MAX_BET, MIN_BET } from './constants';
 import { GameSettingsManager } from './GameSettingsManager';
@@ -203,7 +203,7 @@ export function initSlotsClient(): void {
 		if (!canOfferGuestReset(true, game.getBalance())) return;
 		game.setBalance(resetGuestBankroll('slots', clientUserId));
 		serverSyncedBalance = game.getBalance();
-		renderer.showStatus(getGuestResetExplanation(locale));
+		renderer.showStatus(getGuestResetConfirmation(locale));
 	});
 
 	function updateGuestResetVisibility(): void {

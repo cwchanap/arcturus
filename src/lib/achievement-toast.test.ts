@@ -112,12 +112,42 @@ describe('initAchievementToast', () => {
 
 			expect(mocks.icon.textContent).toBe('🏆');
 			expect(mocks.name.textContent).toBe('High Roller');
-			// The live region receives the icon plus the localized name.
-			expect(mocks.announcer.textContent).toBe('🏆 High Roller');
+			expect(mocks.announcer.textContent).toBe('🏆 Achievement Unlocked: High Roller');
 			expect(mocks.toast.classList.has('opacity-100')).toBe(true);
 			expect(mocks.toast.classList.has('translate-y-0')).toBe(true);
 			// Showing a named grant reveals the initially-hidden markup.
 			expect(mocks.toast.hidden).toBe(false);
+		} finally {
+			global.setTimeout = originalSetTimeout;
+		}
+	});
+
+	test('forces a reflow after revealing before applying the transition classes', () => {
+		const originalSetTimeout = global.setTimeout;
+		global.setTimeout = (() => 0 as unknown as ReturnType<typeof setTimeout>) as typeof setTimeout;
+
+		try {
+			const mocks = createToastMocks();
+			const events: string[] = [];
+			Object.defineProperty(mocks.toast, 'offsetWidth', {
+				configurable: true,
+				get: () => {
+					events.push(
+						`reflow:hidden=${mocks.toast.hidden}:opacity100=${mocks.toast.classList.has('opacity-100')}`,
+					);
+					return 0;
+				},
+			});
+			const originalRemove = mocks.toast.classList.remove;
+			mocks.toast.classList.remove = (...classes: string[]) => {
+				events.push('remove-idle-classes');
+				originalRemove(...classes);
+			};
+
+			const { enqueue } = initAchievementToast(() => bindMocks(mocks));
+			enqueue([{ id: 'high_roller', icon: '🏆' }]);
+
+			expect(events).toEqual(['reflow:hidden=false:opacity100=false', 'remove-idle-classes']);
 		} finally {
 			global.setTimeout = originalSetTimeout;
 		}
@@ -141,7 +171,7 @@ describe('initAchievementToast', () => {
 
 			expect(mocks.icon.textContent).toBe('🏆');
 			expect(mocks.name.textContent).toBe('ハイローラー');
-			expect(mocks.announcer.textContent).toBe('🏆 ハイローラー');
+			expect(mocks.announcer.textContent).toBe('🏆 実績アンロック: ハイローラー');
 		} finally {
 			delete happyWindow.document.documentElement.dataset.locale;
 			global.setTimeout = originalSetTimeout;
@@ -227,7 +257,7 @@ describe('initAchievementToast', () => {
 				{ id: 'high_roller', icon: '🏆' },
 				{ id: 'big_score', icon: '💎' },
 			]);
-			expect(mocks.announcer.textContent).toBe('🏆 High Roller');
+			expect(mocks.announcer.textContent).toBe('🏆 Achievement Unlocked: High Roller');
 
 			// First hide: the fade starts and the live region empties even
 			// though another grant is still queued.
@@ -238,7 +268,7 @@ describe('initAchievementToast', () => {
 			// Fade completes: the queued grant reveals and announces fresh.
 			timers[1]();
 			expect(mocks.name.textContent).toBe('Big Score');
-			expect(mocks.announcer.textContent).toBe('💎 Big Score');
+			expect(mocks.announcer.textContent).toBe('💎 Achievement Unlocked: Big Score');
 
 			// Second hide clears the announcer again.
 			timers[2]();
@@ -270,7 +300,7 @@ describe('initAchievementToast', () => {
 
 			enqueue([{ id: 'high_roller', icon: '🏆' }]);
 			expect(mocks.toast.hidden).toBe(false);
-			expect(mocks.announcer.textContent).toBe('🏆 High Roller');
+			expect(mocks.announcer.textContent).toBe('🏆 Achievement Unlocked: High Roller');
 
 			// Dispose while the toast is on screen (no timer callbacks run).
 			dispose();

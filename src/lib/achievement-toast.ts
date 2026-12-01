@@ -1,6 +1,6 @@
 import type { AchievementId } from './achievements/types';
 import { getDocumentLocale } from './i18n/locale';
-import { getAchievementName } from './i18n/messages/achievements';
+import { getAchievementName, getAchievementToastTitle } from './i18n/messages/achievements';
 
 export type AchievementToastEntry = {
 	id: AchievementId;
@@ -69,15 +69,19 @@ export function initAchievementToast(
 		if (!achievement) return;
 		isShowing = true;
 
-		const displayName = getAchievementName(getDocumentLocale(), achievement.id);
+		const locale = getDocumentLocale();
+		const displayName = getAchievementName(locale, achievement.id);
 		icon.textContent = achievement.icon;
 		name.textContent = displayName;
 		// Announce through the always-mounted live region: the visual toast is
 		// [hidden] at this moment, so it cannot relay the announcement itself.
-		if (announcer) announcer.textContent = `${achievement.icon} ${displayName}`;
+		if (announcer) {
+			announcer.textContent = `${achievement.icon} ${getAchievementToastTitle(locale)}: ${displayName}`;
+		}
 
 		// A named grant is on screen: reveal the initially-hidden markup.
 		toast.hidden = false;
+		void toast.offsetWidth;
 		toast.classList.remove('opacity-0', 'pointer-events-none', 'translate-y-4');
 		toast.classList.add('opacity-100', 'translate-y-0');
 

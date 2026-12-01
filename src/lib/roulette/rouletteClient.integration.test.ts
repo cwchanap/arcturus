@@ -668,6 +668,33 @@ describe('roulette guest practice-chip reset (client path)', () => {
 		expect(s.doc.elements['btn-guest-reset'].hidden).toBe(true);
 	});
 
+	it('drops the stale snapshot before reset persistence so a failed snapshot write cannot undo it', async () => {
+		const s = setup({ guestMode: true, userId: 'guest-quota', guestBankroll: 500 });
+		const sessionKey = 'roulette-session:guest-quota';
+		const resetBtn = s.doc.elements['btn-guest-reset'];
+
+		s.betCells.red.dispatchEvent(new MockEvent('click'));
+		s.spinBtn.dispatchEvent(new MockEvent('click'));
+		await flush();
+		s.timers.flush();
+		expect(s.storage.getItem(sessionKey)).toContain('"chipBalance":495');
+
+		const originalSetItem = s.storage.setItem;
+		s.storage.setItem = (key: string, value: string) => {
+			if (key === sessionKey) throw new Error('storage quota exceeded');
+			originalSetItem.call(s.storage, key, value);
+		};
+		resetBtn.dispatchEvent(new MockEvent('click'));
+
+		expect(s.storage.getItem('roulette-bankroll:guest-quota')).toBe('1000');
+		expect(s.storage.getItem(sessionKey)).toBeNull();
+
+		s.storage.setItem = originalSetItem;
+		s.doc.elements['roulette-root'].dataset.initialBalance = '300';
+		initRouletteClient();
+		expect(s.balanceEl.textContent).toBe('1,000 chips');
+	});
+
 	it('refuses a reset while the wheel reveal is pending', async () => {
 		const s = setup({ guestMode: true, userId: 'guest-reveal', guestBankroll: 500 });
 		const resetBtn = s.doc.elements['btn-guest-reset'];

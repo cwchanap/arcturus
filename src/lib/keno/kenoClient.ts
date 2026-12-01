@@ -20,7 +20,7 @@ import { KenoUIRenderer } from './KenoUIRenderer';
 import type { DrawResult } from './types';
 import { getDocumentLocale } from '../i18n/locale';
 import { kenoTranslator, getKenoErrorText } from '../i18n/messages/keno';
-import { getGuestResetExplanation } from '../i18n/messages/common';
+import { getGuestResetConfirmation } from '../i18n/messages/common';
 import { celebrateWin } from '../celebration/index';
 
 const GAME_KEY = 'keno';
@@ -102,7 +102,7 @@ export function initKenoClient(): void {
 		if (!canOfferGuestReset(true, game.getBalance())) return;
 		game.setBalance(resetGuestBankroll(GAME_KEY, clientUserId));
 		serverSyncedBalance = game.getBalance();
-		renderer.setStatus(getGuestResetExplanation(locale));
+		renderer.setStatus(getGuestResetConfirmation(locale));
 		updateGuestResetVisibility();
 	});
 

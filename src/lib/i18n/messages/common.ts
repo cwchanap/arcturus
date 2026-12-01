@@ -49,21 +49,25 @@ const GUEST_RESET_MESSAGES = defineMessages({
 		label: 'Reset practice chips',
 		explanation:
 			"Restore this game's practice balance to {amount}. Practice chips live in this browser, are per game, and never affect your account.",
+		confirmation: 'Practice balance restored to {amount}.',
 	},
 	'zh-Hant': {
 		label: '重設練習籌碼',
 		explanation:
 			'將本遊戲的練習餘額恢復為 {amount}。練習籌碼僅存於此瀏覽器、每個遊戲各自保存，絕不影響你的帳戶。',
+		confirmation: '練習餘額已恢復為 {amount}。',
 	},
 	'zh-Hans': {
 		label: '重置练习筹码',
 		explanation:
 			'将本游戏的练习余额恢复为 {amount}。练习筹码仅保存在此浏览器、每个游戏各自保存，绝不影响你的账户。',
+		confirmation: '练习余额已恢复为 {amount}。',
 	},
 	ja: {
 		label: '練習チップをリセット',
 		explanation:
 			'このゲームの練習残高を {amount} に戻します。練習チップはこのブラウザ内にゲームごとに保存され、アカウントには一切影響しません。',
+		confirmation: '練習残高を {amount} に戻しました。',
 	},
 });
 
@@ -81,6 +85,15 @@ export function getGuestResetExplanation(
 	amount: number = DEFAULT_GUEST_GAME_BALANCE,
 ): string {
 	return createTranslator(GUEST_RESET_MESSAGES, locale)('explanation', {
+		amount: formatChips(amount, locale),
+	});
+}
+
+export function getGuestResetConfirmation(
+	locale: Locale,
+	amount: number = DEFAULT_GUEST_GAME_BALANCE,
+): string {
+	return createTranslator(GUEST_RESET_MESSAGES, locale)('confirmation', {
 		amount: formatChips(amount, locale),
 	});
 }

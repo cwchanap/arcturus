@@ -265,9 +265,9 @@ const clientUserId = gameSession.clientUserId;
 					</div>
 				</div>
 
-				<!-- Guest practice-chip reset sits outside the betting area: a
-					finished resolution leaves that area pointer-disabled, so a
-					reset offered on the result must stay clickable here. -->
+				<!-- Idle guest practice-chip reset for clean betting states (finished
+					resolutions use #btn-guest-reset-result on the result panel, and busted
+					rounds use #btn-guest-reset-overlay). -->
 				{gameSession.isGuest && (
 					<div class="mt-3 flex flex-col items-center gap-1">
 						<button
@@ -524,7 +524,11 @@ const clientUserId = gameSession.clientUserId;
 		resetGuestBankroll,
 		shouldSyncAccountChips,
 	} from '../../lib/public-game-session';
-	import { bindBaccaratGuestReset, canResetBaccaratGuest } from '../../lib/baccarat/guestReset';
+	import {
+		bindBaccaratGuestReset,
+		canResetBaccaratGuest,
+		shouldShowIdleBaccaratGuestReset,
+	} from '../../lib/baccarat/guestReset';
 	import {
 		createSettlementGate,
 		ensureSettlementRecoveryControls,
@@ -740,6 +744,7 @@ const clientUserId = gameSession.clientUserId;
 			}
 			const result = game.placeBet(type, selectedChipAmount);
 			if (result.success) {
+				hideStatus();
 				persistGuestBalance();
 				updateUI();
 			} else {
@@ -1004,26 +1009,28 @@ const clientUserId = gameSession.clientUserId;
 		// the idle button only renders for guests).
 		const idleGuestReset = document.getElementById('btn-guest-reset') as HTMLButtonElement | null;
 		const idleGuestResetHidden =
-			!canResetBaccaratGuest({
+			!shouldShowIdleBaccaratGuestReset({
 				dealInFlight,
 				phase: state.phase,
 				activeBetCount: state.activeBets.length,
-			}) || !canOfferGuestReset(true, game.getBalance());
+			}) || !canOfferGuestReset(isGuestMode, game.getBalance());
 		idleGuestReset?.classList.toggle('hidden', idleGuestResetHidden);
 		document
 			.getElementById('btn-guest-reset-caption')
 			?.classList.toggle('hidden', idleGuestResetHidden);
 
 		// The finished-round entry sits on the result panel beside New Round; the
-		// idle entry above keeps covering the betting-no-bets state.
+		// idle entry above keeps covering the betting-no-bets state, and busted
+		// rounds show only the insufficient-chips overlay entry.
 		const showResultGuestReset =
 			state.phase === 'resolution' &&
+			!game.hasInsufficientChips() &&
 			canResetBaccaratGuest({
 				dealInFlight,
 				phase: state.phase,
 				activeBetCount: state.activeBets.length,
 			}) &&
-			canOfferGuestReset(true, game.getBalance());
+			canOfferGuestReset(isGuestMode, game.getBalance());
 		document
 			.getElementById('btn-guest-reset-result')
 			?.classList.toggle('hidden', !showResultGuestReset);

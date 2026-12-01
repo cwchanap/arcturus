@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import { Window } from 'happy-dom';
 import { initBlackjackClient } from './blackjackClient';
+import { BlackjackGame } from './BlackjackGame';
 
 // ---------------------------------------------------------------------------
 // happy-dom globals
@@ -967,6 +968,72 @@ describe('Blackjack client initialization and settlement flow', () => {
 			root.remove();
 		} finally {
 			Math.random = originalRandom;
+		}
+	});
+
+	test('guest reset adopts the restored balance before persisting it', async () => {
+		installFetch();
+		const root = buildBlackjackDOM({
+			guestMode: true,
+			userId: 'guest-order',
+			initialBalance: 100,
+		});
+		localStorage.setItem('blackjack-bankroll:guest-order', '100');
+
+		const events: string[] = [];
+		const originalSetBalance = BlackjackGame.prototype.setBalance;
+		BlackjackGame.prototype.setBalance = function (this: BlackjackGame, balance: number) {
+			if (balance === 1000) events.push('adopt');
+			return originalSetBalance.call(this, balance);
+		};
+		const originalSetItem = localStorage.setItem;
+		Object.defineProperty(localStorage, 'setItem', {
+			configurable: true,
+			writable: true,
+			value: (key: string, value: string) => {
+				if (key === 'blackjack-bankroll:guest-order' && value === '1000') events.push('persist');
+				originalSetItem.call(localStorage, key, value);
+			},
+		});
+
+		try {
+			initBlackjackClient();
+			await flush(5);
+			events.length = 0;
+
+			(document.getElementById('btn-guest-reset') as HTMLButtonElement).click();
+
+			expect(events).toEqual(['adopt', 'persist']);
+			expect(localStorage.getItem('blackjack-bankroll:guest-order')).toBe('1000');
+		} finally {
+			BlackjackGame.prototype.setBalance = originalSetBalance;
+			Reflect.deleteProperty(localStorage, 'setItem');
+			root.remove();
+		}
+	});
+
+	test('guest reset leaves localStorage untouched when balance adoption is refused', async () => {
+		installFetch();
+		const root = buildBlackjackDOM({
+			guestMode: true,
+			userId: 'guest-refused',
+			initialBalance: 100,
+		});
+		localStorage.setItem('blackjack-bankroll:guest-refused', '100');
+
+		const originalSetBalance = BlackjackGame.prototype.setBalance;
+		BlackjackGame.prototype.setBalance = () => false;
+
+		try {
+			initBlackjackClient();
+			await flush(5);
+
+			(document.getElementById('btn-guest-reset') as HTMLButtonElement).click();
+
+			expect(localStorage.getItem('blackjack-bankroll:guest-refused')).toBe('100');
+		} finally {
+			BlackjackGame.prototype.setBalance = originalSetBalance;
+			root.remove();
 		}
 	});
 

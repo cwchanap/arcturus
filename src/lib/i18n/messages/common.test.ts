@@ -1,5 +1,10 @@
 import { describe, expect, test } from 'bun:test';
-import { formatChips, getGuestResetExplanation, getGuestResetLabel } from './common';
+import {
+	formatChips,
+	getGuestResetConfirmation,
+	getGuestResetExplanation,
+	getGuestResetLabel,
+} from './common';
 import { SUPPORTED_LOCALES } from '../locale';
 
 describe('formatChips', () => {
@@ -55,5 +60,13 @@ describe('guest reset copy', () => {
 
 	test('explanation accepts a custom restored amount', () => {
 		expect(getGuestResetExplanation('en', 500)).toContain('500 chips');
+	});
+
+	test('confirmation reports the completed restore with the localized amount', () => {
+		expect(getGuestResetConfirmation('en')).toBe('Practice balance restored to 1,000 chips.');
+		expect(getGuestResetConfirmation('en', 500)).toBe('Practice balance restored to 500 chips.');
+		expect(getGuestResetConfirmation('zh-Hant')).toContain('1,000 籌碼');
+		expect(getGuestResetConfirmation('zh-Hans')).toContain('1,000 筹码');
+		expect(getGuestResetConfirmation('ja')).toContain('1,000 チップ');
 	});
 });

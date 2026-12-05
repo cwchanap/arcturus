@@ -38,6 +38,9 @@
 .craps-cabinet .die-display:not([data-value='0']) .die-empty {
 	display: none;
 }
+.craps-cabinet .die-display:not([data-value='0']) svg {
+	visibility: hidden;
+}
 .craps-cabinet .die-rolling {
 	animation: craps-roll 0.4s ease-out;
 }

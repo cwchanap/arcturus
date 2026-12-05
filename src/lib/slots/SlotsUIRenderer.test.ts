@@ -192,7 +192,7 @@ function setupSlotsDom(betIncrements: number[] = [1, 5, 10, 25, 50, 100]): DomFi
 			});
 			const glyph = make('span', { classes: ['symbol-glyph'] });
 			cell.appendChild(glyph);
-			cell.appendChild(make('use', { classes: ['symbol-art'] }));
+			cell.appendChild(make('img', { classes: ['symbol-art'] }));
 			reel.appendChild(cell);
 		}
 	}
@@ -339,8 +339,8 @@ describe('SlotsUIRenderer', () => {
 			for (let row = 0; row < NUM_ROWS; row++) {
 				const g = fx.glyph(reel, row);
 				expect(g?.textContent).toBe(getSlotsSymbolLabel('en', grid[reel][row]));
-				expect(fx.cell(reel, row)?.querySelector('.symbol-art')?.getAttribute('href')).toBe(
-					`/images/slots-symbols.svg#${grid[reel][row]}`,
+				expect(fx.cell(reel, row)?.querySelector('.symbol-art')?.getAttribute('src')).toBe(
+					`/images/slots/symbol-${grid[reel][row]}.webp`,
 				);
 			}
 		}

@@ -14,6 +14,11 @@ export const SYMBOLS: Record<SymbolId, SymbolDef> = {
 	cherry: { id: 'cherry', label: 'Cherry', glyph: '🍒', weight: 28 },
 };
 
+/** Painted reel art for one symbol, served from `public/images/slots/`. */
+export function getSymbolArtSrc(id: SymbolId): string {
+	return `/images/slots/symbol-${id}.webp`;
+}
+
 export const SYMBOL_ORDER: readonly SymbolId[] = [
 	'seven',
 	'bell',

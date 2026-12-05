@@ -11,10 +11,11 @@ interface Props {
 	minBet: number;
 	href: string;
 	featured?: boolean;
-	icon?: string;
+	/** Painted cover art; games without one fall back to the line emblem. */
+	cover?: string;
 }
 
-const { gameKey, emblem, minBet, href, featured = false, icon } = Astro.props;
+const { gameKey, emblem, minBet, href, featured = false, cover } = Astro.props;
 const locale = Astro.locals.locale;
 const t = gameCardTranslator(locale);
 const name = getGameName(locale, gameKey);
@@ -28,14 +29,17 @@ const formattedMinBet = formatChips(minBet, locale);
 		</div>
 	)}
 
-	<div class="deco-emblem-frame relative h-44 border-b border-[var(--deco-brass)]/20">
-		{icon ? (
-			<span
-				class="absolute inset-0 flex items-center justify-center text-6xl transition-transform duration-300 group-hover:scale-110"
-				aria-hidden="true"
-			>
-				{icon}
-			</span>
+	<div class="deco-emblem-frame relative h-44 overflow-hidden border-b border-[var(--deco-brass)]/20">
+		{cover ? (
+			<img
+				src={cover}
+				alt=""
+				width="768"
+				height="384"
+				loading="lazy"
+				decoding="async"
+				class="absolute inset-0 h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
+			/>
 		) : (
 			<GameEmblem
 				kind={emblem}

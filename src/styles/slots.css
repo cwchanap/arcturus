@@ -13,8 +13,9 @@
 	flex-direction: column;
 	min-height: calc(100svh - 118px);
 	background:
-		repeating-linear-gradient(90deg, #c8a55c06 0 2px, transparent 2px 9px),
-		radial-gradient(72% 52% at 50% 46%, #143e30, #081a14 48%, #050706 86%);
+		radial-gradient(72% 60% at 50% 46%, #0507061a, #050706b3 70%, #050706f2),
+		url('/images/slots/background.webp') center / cover no-repeat,
+		#050706;
 	box-shadow:
 		inset 0 0 180px #000e,
 		inset 0 0 60px #000b;
@@ -194,6 +195,12 @@
 	padding: 58px 26px 0;
 }
 .slots-machine {
+	/* The painted frame's bands are fixed fractions of its 1200x750 art, so the
+	   frame is sized from the machine width and the payline rails share it. */
+	--slots-rail: 84px;
+	--slots-window-pad: 12px;
+	--slots-frame-w: min(830px, 100cqw - var(--slots-rail));
+	container-type: inline-size;
 	display: flex;
 	align-items: stretch;
 	justify-content: center;
@@ -206,7 +213,8 @@
 	flex-direction: column;
 	justify-content: space-around;
 	flex: 0 0 30px;
-	padding: 14px 0;
+	padding: calc(var(--slots-frame-w) * 131 / 1200 + var(--slots-window-pad)) 0
+		calc(var(--slots-frame-w) * 126 / 1200 + var(--slots-window-pad));
 }
 .slots-line {
 	position: relative;
@@ -240,26 +248,32 @@
 	color: #101810;
 }
 .slots-reel-frame {
-	width: 100%;
-	max-width: 830px;
-	min-width: 0;
-	padding: 5px;
-	background: linear-gradient(135deg, #e4c988, #8c7438 24%, #5c4a22 48%, #c8a55c 80%, #e4c988);
-	box-shadow:
-		0 24px 70px #000c,
-		0 0 60px #c8a55c14;
+	position: relative;
+	flex: none;
+	width: var(--slots-frame-w);
+	/* Band sizes of reel-frame.webp (aperture x 107-1092, y 131-624 of 1200x750),
+	   less 4px so the reel window tucks under the frame's inner lip. */
+	padding: calc(var(--slots-frame-w) * 131 / 1200 - 4px)
+		calc(var(--slots-frame-w) * 108 / 1200 - 4px) calc(var(--slots-frame-w) * 126 / 1200 - 4px)
+		calc(var(--slots-frame-w) * 107 / 1200 - 4px);
+	filter: drop-shadow(0 24px 40px #000c);
+}
+.slots-reel-frame::after {
+	content: '';
+	position: absolute;
+	inset: 0;
+	background: url('/images/slots/reel-frame.webp') 0 0 / 100% 100% no-repeat;
+	pointer-events: none;
 }
 .slots-reel-inset {
-	padding: 5px;
-	background: #080c09;
-	border: 1px solid #c8a55c88;
+	padding: 4px;
+	background: #070b09;
 }
 .slots-cabinet #reel-window {
 	display: grid;
 	grid-template-columns: repeat(5, minmax(0, 1fr));
 	gap: 8px;
-	padding: 12px;
-	border: 1px solid #c8a55c44;
+	padding: calc(var(--slots-window-pad) - 4px);
 	background: #070b09;
 }
 .slots-cabinet .reel {
@@ -272,7 +286,7 @@
 	position: relative;
 	display: grid;
 	place-items: center;
-	aspect-ratio: 1;
+	aspect-ratio: 6 / 5;
 	min-width: 0;
 	overflow: hidden;
 	border: 1px solid #c8a55c26;
@@ -282,11 +296,10 @@
 		inset 0 -12px 24px #0005;
 }
 .slots-symbol {
-	width: 74%;
-	height: 74%;
-	color: #e4c988;
-	font-family: var(--font-display);
-	filter: drop-shadow(0 2px 2px #000b);
+	width: 84%;
+	height: 84%;
+	object-fit: contain;
+	filter: drop-shadow(0 3px 4px #000c);
 }
 .slots-cabinet .symbol-cell.win {
 	border-color: #e4c988;
@@ -727,6 +740,8 @@
 		gap: 16px;
 	}
 	.slots-machine {
+		--slots-rail: 44px;
+		--slots-window-pad: 4px;
 		gap: 4px;
 	}
 	.slots-paylines {
@@ -740,22 +755,14 @@
 	.slots-line::before {
 		inset: 2px;
 	}
-	.slots-reel-frame {
-		padding: 3px;
-	}
 	.slots-reel-inset {
 		padding: 2px;
 	}
 	.slots-cabinet #reel-window {
-		padding: 4px;
 		gap: 3px;
 	}
 	.slots-cabinet .reel {
 		gap: 3px;
-	}
-	.slots-symbol {
-		width: 84%;
-		height: 84%;
 	}
 	.slots-result-panel {
 		gap: 8px;

@@ -18,6 +18,7 @@ import {
 	NUM_REELS,
 	NUM_ROWS,
 	NUM_PAYLINES,
+	getSymbolArtSrc,
 } from '../../lib/slots/constants';
 
 const locale = Astro.locals.locale;
@@ -154,9 +155,13 @@ const clientUserId = gameSession.clientUserId;
 									<div class="reel" data-reel={reel}>
 										{Array.from({ length: NUM_ROWS }, (_, row) => (
 											<div class="symbol-cell" data-reel={reel} data-row={row}>
-												<svg class="slots-symbol" viewBox="0 0 24 24" aria-hidden="true">
-													<use class="symbol-art" href="/images/slots-symbols.svg#cherry" />
-												</svg>
+												<img
+													class="slots-symbol symbol-art"
+													src={getSymbolArtSrc('cherry')}
+													alt=""
+													width="320"
+													height="320"
+												/>
 												<span class="symbol-glyph sr-only">
 													{getSlotsSymbolLabel(locale, 'cherry')}
 												</span>
@@ -297,9 +302,14 @@ const clientUserId = gameSession.clientUserId;
 									<th scope="row">
 										<span class="slots-paytable-symbol">
 											<>
-												<svg class="slots-symbol" viewBox="0 0 24 24" aria-hidden="true">
-													<use href={`/images/slots-symbols.svg#${id}`} />
-												</svg>
+												<img
+													class="slots-symbol"
+													src={getSymbolArtSrc(id)}
+													alt=""
+													width="320"
+													height="320"
+													loading="lazy"
+												/>
 												<span>{getSlotsSymbolLabel(locale, id)}</span>
 											</>
 										</span>

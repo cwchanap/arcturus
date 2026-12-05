@@ -2,7 +2,14 @@ import { getDocumentLocale } from '../i18n/locale';
 import { formatChips } from '../i18n/messages/common';
 import { slotsTranslator, getSlotsSymbolLabel, formatSlotsNet } from '../i18n/messages/slots';
 import { formatWholeNumber } from '../formatting';
-import { MAX_HISTORY, NUM_REELS, NUM_ROWS, PAYLINES, getSpinDurationMs } from './constants';
+import {
+	MAX_HISTORY,
+	NUM_REELS,
+	NUM_ROWS,
+	PAYLINES,
+	getSpinDurationMs,
+	getSymbolArtSrc,
+} from './constants';
 import type { LineWin, ReelGrid, SpinResult, SlotSettings } from './types';
 
 export class SlotsUIRenderer {
@@ -36,9 +43,7 @@ export class SlotsUIRenderer {
 				);
 				const glyph = cell?.querySelector<HTMLElement>('.symbol-glyph');
 				if (glyph) glyph.textContent = getSlotsSymbolLabel(this.locale, grid[reel][row]);
-				cell
-					?.querySelector('.symbol-art')
-					?.setAttribute('href', `/images/slots-symbols.svg#${grid[reel][row]}`);
+				cell?.querySelector('.symbol-art')?.setAttribute('src', getSymbolArtSrc(grid[reel][row]));
 			}
 		}
 	}

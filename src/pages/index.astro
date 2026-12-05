@@ -21,7 +21,7 @@ interface HomeGame {
 	minBet: number;
 	href: string;
 	featured?: boolean;
-	icon?: string;
+	cover?: string;
 }
 
 // Game titles resolve through getGameName() inside GameCard; only stable
@@ -29,6 +29,7 @@ interface HomeGame {
 const games: HomeGame[] = [
 	{
 		gameKey: 'poker',
+		cover: '/images/lobby/cover-poker.webp',
 		emblem: 'cards' as const,
 		minBet: 10,
 		href: '/games/poker',
@@ -43,12 +44,14 @@ const games: HomeGame[] = [
 	},
 	{
 		gameKey: 'video-poker',
+		cover: '/images/lobby/cover-video-poker.webp',
 		emblem: 'cards' as const,
 		minBet: 1,
 		href: '/games/video-poker',
 	},
 	{
 		gameKey: 'blackjack',
+		cover: '/images/lobby/cover-blackjack.webp',
 		emblem: 'cards' as const,
 		minBet: 5,
 		href: '/games/blackjack',
@@ -56,6 +59,7 @@ const games: HomeGame[] = [
 	},
 	{
 		gameKey: 'daily-challenge',
+		cover: '/images/lobby/cover-daily-challenge.webp',
 		emblem: 'cards' as const,
 		minBet: 10,
 		href: '/games/daily-challenge',
@@ -63,12 +67,14 @@ const games: HomeGame[] = [
 	},
 	{
 		gameKey: 'roulette',
+		cover: '/images/lobby/cover-roulette.webp',
 		emblem: 'wheel' as const,
 		minBet: 1,
 		href: '/games/roulette',
 	},
 	{
 		gameKey: 'baccarat',
+		cover: '/images/lobby/cover-baccarat.webp',
 		emblem: 'cards' as const,
 		minBet: 10,
 		href: '/games/baccarat',
@@ -76,6 +82,7 @@ const games: HomeGame[] = [
 	},
 	{
 		gameKey: 'craps',
+		cover: '/images/lobby/cover-craps.webp',
 		emblem: 'dice' as const,
 		minBet: 5,
 		href: '/games/craps',
@@ -83,6 +90,7 @@ const games: HomeGame[] = [
 	},
 	{
 		gameKey: 'slots',
+		cover: '/images/lobby/cover-slots.webp',
 		emblem: 'spark' as const,
 		minBet: 1,
 		href: '/games/slots',
@@ -90,26 +98,29 @@ const games: HomeGame[] = [
 	},
 	{
 		gameKey: 'keno',
+		cover: '/images/lobby/cover-keno.webp',
 		emblem: 'spark' as const,
 		minBet: 1,
 		href: '/games/keno',
 	},
 	{
 		gameKey: 'sic-bo',
+		cover: '/images/lobby/cover-sic-bo.webp',
 		emblem: 'dice' as const,
 		minBet: 1,
 		href: '/games/sic-bo',
 	},
 	{
 		gameKey: 'three-card-showdown',
+		cover: '/images/lobby/cover-three-card-showdown.webp',
 		emblem: 'cards' as const,
 		minBet: 1,
 		href: '/games/three-card-showdown',
 	},
 	{
 		gameKey: 'pai-gow-poker',
+		cover: '/images/lobby/cover-pai-gow-poker.webp',
 		emblem: 'cards' as const,
-		icon: '☯️',
 		minBet: 5,
 		href: '/games/pai-gow-poker',
 	},

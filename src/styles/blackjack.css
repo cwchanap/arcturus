@@ -254,10 +254,14 @@
 	justify-content: center;
 	width: 132px;
 	height: 132px;
-	gap: 2px;
 	border: 3px double #e4c988;
-	background: radial-gradient(ellipse at top, #25342a, #070b09);
+	background: #070b09;
 	color: #e4c988;
+}
+.cabinet-dealer-emblem img {
+	width: 100%;
+	height: 100%;
+	object-fit: cover;
 }
 .cabinet-dealer-emblem::before,
 .cabinet-dealer-emblem::after {
@@ -270,14 +274,6 @@
 .cabinet-dealer-emblem::after {
 	left: auto;
 	right: -7px;
-}
-.cabinet-dealer-emblem > span:not(.cabinet-suits) {
-	font: 800 38px/1 var(--font-display);
-}
-.cabinet-suits {
-	font-size: 13px;
-	letter-spacing: 0.4em;
-	margin-left: 0.4em;
 }
 .cabinet-dealer-tag {
 	border: 1px solid #e4c98880;
@@ -805,17 +801,6 @@
 	.cabinet-dealer-emblem {
 		width: 62px;
 		height: 70px;
-	}
-	.cabinet-dealer-emblem svg {
-		width: 20px;
-		height: 20px;
-	}
-	.cabinet-dealer-emblem > span:not(.cabinet-suits) {
-		font-size: 25px;
-	}
-	.cabinet-suits {
-		font-size: 9px;
-		letter-spacing: 0.1em;
 	}
 	.cabinet-dealer-rule {
 		font-size: 9px;

@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import type { Browser, Page } from '@playwright/test';
+import type { Browser, Page, Route } from '@playwright/test';
 import { createIsolatedPage } from './isolated-page';
 
 async function gotoSlots(page: Page) {
@@ -98,6 +98,35 @@ test.describe('Slots game', () => {
 		await expect(page.locator('.slots-history-description')).toContainText(description);
 		await expect(page.locator('.slots-history-net')).toHaveText(/[+−]?\d[\d,]* chips?/);
 		await expect(page.locator('.slots-empty-history')).toBeHidden();
+	});
+
+	test('first spin on a cold cache never shows a stale symbol as the result', async ({ page }) => {
+		// Hold every symbol image except the cherry the reels start on.
+		const held: Route[] = [];
+		await page.route(/\/images\/slots\/symbol-(?!cherry)\w+\.webp$/, (route) => {
+			held.push(route);
+		});
+		await page.goto('/games/slots', { waitUntil: 'domcontentloaded' });
+		await page.locator('#btn-spin').click();
+		await expect(page.locator('#btn-spin')).toBeEnabled();
+
+		// A cell may show its picture only once the picture for the result has loaded.
+		const staleCells = () =>
+			page.$$eval(
+				'.symbol-art',
+				(imgs) =>
+					(imgs as HTMLImageElement[]).filter(
+						(img) =>
+							getComputedStyle(img).display !== 'none' && !(img.complete && img.naturalWidth),
+					).length,
+			);
+		await expect(page.locator('.symbol-art[src$="cherry.webp"]')).not.toHaveCount(15);
+		expect(await staleCells()).toBe(0);
+		await expect(page.locator('.symbol-glyph:not(.sr-only)').first()).toBeVisible();
+
+		await Promise.all(held.map((route) => route.continue()));
+		await expect(page.locator('.symbol-art:visible')).toHaveCount(15);
+		await expect(page.locator('.symbol-glyph:not(.sr-only)')).toHaveCount(0);
 	});
 
 	test('is responsive on mobile viewport', async ({ page }) => {

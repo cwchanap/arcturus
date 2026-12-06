@@ -43,9 +43,26 @@ export class SlotsUIRenderer {
 				);
 				const glyph = cell?.querySelector<HTMLElement>('.symbol-glyph');
 				if (glyph) glyph.textContent = getSlotsSymbolLabel(this.locale, grid[reel][row]);
-				cell?.querySelector('.symbol-art')?.setAttribute('src', getSymbolArtSrc(grid[reel][row]));
+				const art = cell?.querySelector<HTMLImageElement>('.symbol-art');
+				if (art) this.setSymbolArt(art, glyph, getSymbolArtSrc(grid[reel][row]));
 			}
 		}
+	}
+
+	/**
+	 * An `<img>` keeps painting its old picture while a new `src` loads, which
+	 * would show a stale symbol as the settled result. Until the new art is
+	 * ready, hide the image and show the symbol's text label instead; if the
+	 * art never loads, the label stays.
+	 */
+	private setSymbolArt(art: HTMLImageElement, glyph: HTMLElement | null | undefined, src: string) {
+		const showArt = (ready: boolean) => {
+			art.style.display = ready ? '' : 'none';
+			glyph?.classList.toggle('sr-only', ready);
+		};
+		art.onload = () => showArt(true);
+		art.setAttribute('src', src);
+		showArt(art.complete && art.naturalWidth > 0);
 	}
 
 	clearHighlight(): void {

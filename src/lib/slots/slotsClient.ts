@@ -78,6 +78,7 @@ export function initSlotsClient(): void {
 
 	const settingsMgr = new GameSettingsManager(clientUserId);
 	const renderer = new SlotsUIRenderer();
+	renderer.watchInitialArt();
 
 	const fallback = Number(root.dataset.initialBalance) || 0;
 	const initialBalance = isGuest ? loadGuestBankroll('slots', clientUserId, fallback) : fallback;

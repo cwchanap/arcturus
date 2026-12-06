@@ -23,6 +23,7 @@ class FakeElement {
 	complete = false;
 	naturalWidth = 0;
 	onload: (() => void) | null = null;
+	onerror: (() => void) | null = null;
 	dataset: Record<string, string> = {};
 	style = Object.assign({} as Record<string, string>, {
 		setProperty: (name: string, value: string) => {
@@ -365,6 +366,28 @@ describe('SlotsUIRenderer', () => {
 		art.naturalWidth = 320;
 		art.onload?.();
 		expect(cell.hasClass('art-pending')).toBe(false);
+	});
+
+	test('a load event queued for the previous image does not reveal a still-loading one', () => {
+		new SlotsUIRenderer().renderGrid(gridWhereEachCellIsUnique());
+		const cell = fx.cell(0, 0)!;
+		cell.querySelector('.symbol-art')!.onload?.();
+		expect(cell.hasClass('art-pending')).toBe(true);
+	});
+
+	test('watchInitialArt shows the glyph when the starting art fails', () => {
+		const [failed, later, fine] = fx.all.filter((e) => e.hasClass('symbol-art'));
+		failed.complete = true;
+		for (const art of [later, fine]) {
+			art.complete = true;
+			art.naturalWidth = 320;
+		}
+		new SlotsUIRenderer().watchInitialArt();
+		expect(failed.parent!.hasClass('art-pending')).toBe(true);
+		expect(later.parent!.hasClass('art-pending')).toBe(false);
+		later.onerror?.();
+		expect(later.parent!.hasClass('art-pending')).toBe(true);
+		expect(fine.parent!.hasClass('art-pending')).toBe(false);
 	});
 
 	test('renderGrid shows cached art immediately', () => {

@@ -62,9 +62,22 @@ export class SlotsUIRenderer {
 	 */
 	private setSymbolArt(cell: HTMLElement, art: HTMLImageElement, src: string) {
 		const showArt = (ready: boolean) => cell.classList.toggle('art-pending', !ready);
-		art.onload = () => showArt(true);
+		// A load event queued by the previous src must not reveal a still-loading image.
+		art.onload = () =>
+			showArt(art.getAttribute('src') === src && art.complete && art.naturalWidth > 0);
 		art.setAttribute('src', src);
 		showArt(art.complete && art.naturalWidth > 0);
+	}
+
+	/** If the starting cherry art fails before the first spin, show its glyph instead of a blank cell. */
+	watchInitialArt(): void {
+		document.querySelectorAll<HTMLElement>('.symbol-cell').forEach((cell) => {
+			const art = cell.querySelector<HTMLImageElement>('.symbol-art');
+			if (!art) return;
+			const fail = () => cell.classList.add('art-pending');
+			art.onerror = fail;
+			if (art.complete && art.naturalWidth === 0) fail();
+		});
 	}
 
 	clearHighlight(): void {

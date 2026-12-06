@@ -178,6 +178,16 @@
 		0 18px 50px #000d,
 		0 0 60px #e4c9881f;
 }
+/* Drawn brass bowl under the painted one, so the wheel is still framed while
+   rim.webp loads or if it fails. Inset to the art's own edge (about 97.6% of the
+   width) so no ring shows around it once the art paints. */
+.roulette-cabinet .wheel-container::before {
+	content: '';
+	position: absolute;
+	inset: 1.5%;
+	border-radius: 50%;
+	background: linear-gradient(160deg, #e4c988, #8c7438 46%, #5c4a22 62%, #8c7438);
+}
 /* Painted wood-and-brass bowl. Its transparent centre is 72% of the art, so the
    spinning pocket ring (inset 13.25%, 73.5% wide) tucks just under the lip. */
 .roulette-cabinet .wheel-container::after {
@@ -203,7 +213,8 @@
 .roulette-cabinet .wheel-pointer {
 	position: absolute;
 	z-index: 2;
-	top: -4px;
+	/* Tip lands 2px inside the pocket ring, which starts at 13.25% of the wheel. */
+	top: calc(13.25% - 13px);
 	left: 50%;
 	transform: translateX(-50%);
 	border-left: 8px solid transparent;

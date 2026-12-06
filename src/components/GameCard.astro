@@ -11,7 +11,7 @@ interface Props {
 	minBet: number;
 	href: string;
 	featured?: boolean;
-	/** Painted cover art; games without one fall back to the line emblem. */
+	/** Painted cover art, layered over the line emblem so a card is never blank while it loads. */
 	cover?: string;
 }
 
@@ -30,7 +30,12 @@ const formattedMinBet = formatChips(minBet, locale);
 	)}
 
 	<div class="deco-emblem-frame relative h-44 overflow-hidden border-b border-[var(--deco-brass)]/20">
-		{cover ? (
+		<GameEmblem
+			kind={emblem}
+			size={84}
+			class="transition-transform duration-300 group-hover:scale-110"
+		/>
+		{cover && (
 			<img
 				src={cover}
 				alt=""
@@ -38,13 +43,8 @@ const formattedMinBet = formatChips(minBet, locale);
 				height="384"
 				loading="lazy"
 				decoding="async"
+				onerror="this.hidden = true"
 				class="absolute inset-0 h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
-			/>
-		) : (
-			<GameEmblem
-				kind={emblem}
-				size={84}
-				class="transition-transform duration-300 group-hover:scale-110"
 			/>
 		)}
 	</div>

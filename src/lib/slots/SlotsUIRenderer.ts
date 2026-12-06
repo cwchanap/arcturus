@@ -7,6 +7,7 @@ import {
 	NUM_REELS,
 	NUM_ROWS,
 	PAYLINES,
+	SYMBOLS,
 	getSpinDurationMs,
 	getSymbolArtSrc,
 } from './constants';
@@ -41,10 +42,14 @@ export class SlotsUIRenderer {
 				const cell = document.querySelector<HTMLElement>(
 					`.symbol-cell[data-reel="${reel}"][data-row="${row}"]`,
 				);
-				const glyph = cell?.querySelector<HTMLElement>('.symbol-glyph');
-				if (glyph) glyph.textContent = getSlotsSymbolLabel(this.locale, grid[reel][row]);
-				const art = cell?.querySelector<HTMLImageElement>('.symbol-art');
-				if (art) this.setSymbolArt(art, glyph, getSymbolArtSrc(grid[reel][row]));
+				if (!cell) continue;
+				const id = grid[reel][row];
+				const glyph = cell.querySelector<HTMLElement>('.symbol-glyph');
+				if (glyph) glyph.textContent = getSlotsSymbolLabel(this.locale, id);
+				const fallback = cell.querySelector<HTMLElement>('.symbol-fallback');
+				if (fallback) fallback.textContent = SYMBOLS[id].glyph;
+				const art = cell.querySelector<HTMLImageElement>('.symbol-art');
+				if (art) this.setSymbolArt(cell, art, getSymbolArtSrc(id));
 			}
 		}
 	}
@@ -52,14 +57,11 @@ export class SlotsUIRenderer {
 	/**
 	 * An `<img>` keeps painting its old picture while a new `src` loads, which
 	 * would show a stale symbol as the settled result. Until the new art is
-	 * ready, hide the image and show the symbol's text label instead; if the
-	 * art never loads, the label stays.
+	 * ready, the cell shows its compact symbol glyph instead; if the art never
+	 * loads, the glyph stays.
 	 */
-	private setSymbolArt(art: HTMLImageElement, glyph: HTMLElement | null | undefined, src: string) {
-		const showArt = (ready: boolean) => {
-			art.style.display = ready ? '' : 'none';
-			glyph?.classList.toggle('sr-only', ready);
-		};
+	private setSymbolArt(cell: HTMLElement, art: HTMLImageElement, src: string) {
+		const showArt = (ready: boolean) => cell.classList.toggle('art-pending', !ready);
 		art.onload = () => showArt(true);
 		art.setAttribute('src', src);
 		showArt(art.complete && art.naturalWidth > 0);

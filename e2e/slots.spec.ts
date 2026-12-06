@@ -101,7 +101,8 @@ test.describe('Slots game', () => {
 	});
 
 	test('first spin on a cold cache never shows a stale symbol as the result', async ({ page }) => {
-		// Hold every symbol image except the cherry the reels start on.
+		// Phone width, where cells are narrowest. Hold every symbol image except the starting cherry.
+		await page.setViewportSize({ width: 320, height: 667 });
 		const held: Route[] = [];
 		await page.route(/\/images\/slots\/symbol-(?!cherry)\w+\.webp$/, (route) => {
 			held.push(route);
@@ -129,11 +130,28 @@ test.describe('Slots game', () => {
 		await expect(page.locator('#last-result')).toHaveText('No win');
 		await expect(page.locator('.symbol-art[src$="cherry.webp"]')).toHaveCount(0);
 		expect(await staleCells()).toBe(0);
-		await expect(page.locator('.symbol-glyph:not(.sr-only)')).toHaveCount(15);
+		await expect(page.locator('.symbol-cell.art-pending')).toHaveCount(15);
+		// Each fallback glyph fits inside its cell.
+		const overflowing = await page.$$eval(
+			'.symbol-cell',
+			(cells) =>
+				cells.filter((cell) => {
+					const box = cell.getBoundingClientRect();
+					const glyph = cell.querySelector('.symbol-fallback')!.getBoundingClientRect();
+					return (
+						glyph.width === 0 ||
+						glyph.left < box.left ||
+						glyph.right > box.right ||
+						glyph.top < box.top ||
+						glyph.bottom > box.bottom
+					);
+				}).length,
+		);
+		expect(overflowing).toBe(0);
 
 		await Promise.all(held.map((route) => route.continue()));
 		await expect(page.locator('.symbol-art:visible')).toHaveCount(15);
-		await expect(page.locator('.symbol-glyph:not(.sr-only)')).toHaveCount(0);
+		await expect(page.locator('.symbol-cell.art-pending')).toHaveCount(0);
 	});
 
 	test('is responsive on mobile viewport', async ({ page }) => {

@@ -284,6 +284,7 @@
 }
 .slots-cabinet .symbol-cell {
 	position: relative;
+	container-type: inline-size;
 	display: grid;
 	place-items: center;
 	aspect-ratio: 6 / 5;
@@ -294,6 +295,19 @@
 	box-shadow:
 		inset 0 1px #e4c9880c,
 		inset 0 -12px 24px #0005;
+}
+/* Shown only while a reel cell's art is loading or failed: the compact glyph fits phone-width cells. */
+.slots-cabinet .symbol-fallback {
+	display: none;
+	font-size: 36cqw;
+	line-height: 1;
+	color: #e4c988;
+}
+.slots-cabinet .symbol-cell.art-pending .symbol-fallback {
+	display: block;
+}
+.slots-cabinet .symbol-cell.art-pending .symbol-art {
+	display: none;
 }
 .slots-symbol {
 	width: 84%;

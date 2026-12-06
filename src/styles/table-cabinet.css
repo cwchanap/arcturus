@@ -222,6 +222,35 @@
 .tc-die:not([data-value='0']) [data-die-value] {
 	clip-path: inset(50%);
 }
+/* Painted dice faces (shared by Sic Bo's .tc-die and Craps' .die-display) sit over
+   the drawn die once it shows a value. The drawn die stays underneath, so a face
+   that is still loading, or failed to load, still shows the right pips. */
+:is(.tc-die, .die-display):not([data-value='0'])::after {
+	content: '';
+	position: absolute;
+	/* The painted die fills the middle 89.6% of its image; this sizes it just over the drawn die. */
+	inset: -7.5%;
+	background: center / 100% 100% no-repeat;
+	pointer-events: none;
+}
+:is(.tc-die, .die-display)[data-value='1']::after {
+	background-image: url('/images/dice/die-1.webp');
+}
+:is(.tc-die, .die-display)[data-value='2']::after {
+	background-image: url('/images/dice/die-2.webp');
+}
+:is(.tc-die, .die-display)[data-value='3']::after {
+	background-image: url('/images/dice/die-3.webp');
+}
+:is(.tc-die, .die-display)[data-value='4']::after {
+	background-image: url('/images/dice/die-4.webp');
+}
+:is(.tc-die, .die-display)[data-value='5']::after {
+	background-image: url('/images/dice/die-5.webp');
+}
+:is(.tc-die, .die-display)[data-value='6']::after {
+	background-image: url('/images/dice/die-6.webp');
+}
 .tc-diamond {
 	position: relative;
 	width: 142px;

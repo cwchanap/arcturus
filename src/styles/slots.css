@@ -273,7 +273,7 @@
 	display: grid;
 	grid-template-columns: repeat(5, minmax(0, 1fr));
 	gap: 8px;
-	padding: calc(var(--slots-window-pad) - 4px);
+	padding: var(--slots-window-pad);
 	background: #070b09;
 }
 .slots-cabinet .reel {
@@ -768,9 +768,6 @@
 	}
 	.slots-line::before {
 		inset: 2px;
-	}
-	.slots-reel-inset {
-		padding: 2px;
 	}
 	.slots-cabinet #reel-window {
 		gap: 3px;

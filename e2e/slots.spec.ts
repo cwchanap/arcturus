@@ -107,8 +107,14 @@ test.describe('Slots game', () => {
 			held.push(route);
 		});
 		await page.goto('/games/slots', { waitUntil: 'domcontentloaded' });
+		// Fix the spin to a no-win grid with no cherries, so every cell waits on held art.
+		// Reels read top to bottom: seven/bell/bar, melon/grapes/lemon, repeating.
+		await page.evaluate(() => {
+			const rolls = [0.01, 0.05, 0.1, 0.2, 0.4, 0.6];
+			let i = 0;
+			Math.random = () => rolls[i++ % rolls.length];
+		});
 		await page.locator('#btn-spin').click();
-		await expect(page.locator('#btn-spin')).toBeEnabled();
 
 		// A cell may show its picture only once the picture for the result has loaded.
 		const staleCells = () =>
@@ -120,9 +126,10 @@ test.describe('Slots game', () => {
 							getComputedStyle(img).display !== 'none' && !(img.complete && img.naturalWidth),
 					).length,
 			);
-		await expect(page.locator('.symbol-art[src$="cherry.webp"]')).not.toHaveCount(15);
+		await expect(page.locator('#last-result')).toHaveText('No win');
+		await expect(page.locator('.symbol-art[src$="cherry.webp"]')).toHaveCount(0);
 		expect(await staleCells()).toBe(0);
-		await expect(page.locator('.symbol-glyph:not(.sr-only)').first()).toBeVisible();
+		await expect(page.locator('.symbol-glyph:not(.sr-only)')).toHaveCount(15);
 
 		await Promise.all(held.map((route) => route.continue()));
 		await expect(page.locator('.symbol-art:visible')).toHaveCount(15);

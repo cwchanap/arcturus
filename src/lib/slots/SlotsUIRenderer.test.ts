@@ -19,6 +19,9 @@ class FakeElement {
 	private _innerHTML = '';
 	className = '';
 	disabled = false;
+	complete = false;
+	naturalWidth = 0;
+	onload: (() => void) | null = null;
 	dataset: Record<string, string> = {};
 	style = Object.assign({} as Record<string, string>, {
 		setProperty: (name: string, value: string) => {
@@ -344,6 +347,30 @@ describe('SlotsUIRenderer', () => {
 				);
 			}
 		}
+	});
+
+	test('renderGrid shows the text label, not the stale picture, until new art loads', () => {
+		const r = new SlotsUIRenderer();
+		r.renderGrid(gridWhereEachCellIsUnique());
+		const art = fx.cell(0, 0)!.querySelector('.symbol-art')!;
+		expect(art.style.display).toBe('none');
+		expect(fx.glyph(0, 0)!.hasClass('sr-only')).toBe(false);
+
+		art.complete = true;
+		art.naturalWidth = 320;
+		art.onload?.();
+		expect(art.style.display).toBe('');
+		expect(fx.glyph(0, 0)!.hasClass('sr-only')).toBe(true);
+	});
+
+	test('renderGrid shows cached art immediately', () => {
+		for (const art of fx.all.filter((e) => e.hasClass('symbol-art'))) {
+			art.complete = true;
+			art.naturalWidth = 320;
+		}
+		new SlotsUIRenderer().renderGrid(gridWhereEachCellIsUnique());
+		expect(fx.cell(1, 1)!.querySelector('.symbol-art')!.style.display).toBe('');
+		expect(fx.glyph(1, 1)!.hasClass('sr-only')).toBe(true);
 	});
 
 	test('clearHighlight removes the win class from all winning cells', () => {

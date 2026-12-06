@@ -222,33 +222,33 @@
 .tc-die:not([data-value='0']) [data-die-value] {
 	clip-path: inset(50%);
 }
-/* Painted dice faces (shared by Sic Bo's .tc-die and Craps' .die-display)
-   replace the drawn pips once a die shows a value; the blank die stays drawn. */
-:is(.tc-die, .die-display):not([data-value='0']) {
-	border-color: transparent;
+/* Painted dice faces (shared by Sic Bo's .tc-die and Craps' .die-display) sit over
+   the drawn die once it shows a value. The drawn die stays underneath, so a face
+   that is still loading, or failed to load, still shows the right pips. */
+:is(.tc-die, .die-display):not([data-value='0'])::after {
+	content: '';
+	position: absolute;
+	/* The painted die fills the middle 89.6% of its image; this sizes it just over the drawn die. */
+	inset: -7.5%;
 	background: center / 100% 100% no-repeat;
-	box-shadow: none;
-	filter: drop-shadow(0 14px 12px #0008);
+	pointer-events: none;
 }
-.tc-die:not([data-value='0']) .tc-pip {
-	display: none;
-}
-:is(.tc-die, .die-display)[data-value='1'] {
+:is(.tc-die, .die-display)[data-value='1']::after {
 	background-image: url('/images/dice/die-1.webp');
 }
-:is(.tc-die, .die-display)[data-value='2'] {
+:is(.tc-die, .die-display)[data-value='2']::after {
 	background-image: url('/images/dice/die-2.webp');
 }
-:is(.tc-die, .die-display)[data-value='3'] {
+:is(.tc-die, .die-display)[data-value='3']::after {
 	background-image: url('/images/dice/die-3.webp');
 }
-:is(.tc-die, .die-display)[data-value='4'] {
+:is(.tc-die, .die-display)[data-value='4']::after {
 	background-image: url('/images/dice/die-4.webp');
 }
-:is(.tc-die, .die-display)[data-value='5'] {
+:is(.tc-die, .die-display)[data-value='5']::after {
 	background-image: url('/images/dice/die-5.webp');
 }
-:is(.tc-die, .die-display)[data-value='6'] {
+:is(.tc-die, .die-display)[data-value='6']::after {
 	background-image: url('/images/dice/die-6.webp');
 }
 .tc-diamond {

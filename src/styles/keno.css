@@ -71,7 +71,8 @@
 	position: absolute;
 	top: 2px;
 	right: 4px;
-	color: #e4c988;
+	/* Ivory keeps 4.5:1+ on the selected cell's green; gold was 3.5:1 at the top edge. */
+	color: #f7f0dc;
 	text-shadow: none;
 	font: 600 9px var(--font-body);
 }

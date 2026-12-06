@@ -8,6 +8,7 @@ import {
 	NUM_ROWS,
 	NUM_PAYLINES,
 	SYMBOL_ORDER,
+	SYMBOLS,
 	getSpinDurationMs as constantsGetSpinDurationMs,
 } from './constants';
 import type { LineWin, ReelGrid, SlotSettings, SpinResult, SymbolId } from './types';
@@ -195,6 +196,7 @@ function setupSlotsDom(betIncrements: number[] = [1, 5, 10, 25, 50, 100]): DomFi
 			});
 			const glyph = make('span', { classes: ['symbol-glyph'] });
 			cell.appendChild(glyph);
+			cell.appendChild(make('span', { classes: ['symbol-fallback'] }));
 			cell.appendChild(make('img', { classes: ['symbol-art'] }));
 			reel.appendChild(cell);
 		}
@@ -349,18 +351,20 @@ describe('SlotsUIRenderer', () => {
 		}
 	});
 
-	test('renderGrid shows the text label, not the stale picture, until new art loads', () => {
+	test('renderGrid shows the compact glyph, not the stale picture, until new art loads', () => {
 		const r = new SlotsUIRenderer();
-		r.renderGrid(gridWhereEachCellIsUnique());
-		const art = fx.cell(0, 0)!.querySelector('.symbol-art')!;
-		expect(art.style.display).toBe('none');
-		expect(fx.glyph(0, 0)!.hasClass('sr-only')).toBe(false);
+		const grid = gridWhereEachCellIsUnique();
+		r.renderGrid(grid);
+		const cell = fx.cell(0, 0)!;
+		expect(cell.hasClass('art-pending')).toBe(true);
+		expect(cell.querySelector('.symbol-fallback')!.textContent).toBe(SYMBOLS[grid[0][0]].glyph);
+		expect(fx.glyph(0, 0)!.textContent).toBe(getSlotsSymbolLabel('en', grid[0][0]));
 
+		const art = cell.querySelector('.symbol-art')!;
 		art.complete = true;
 		art.naturalWidth = 320;
 		art.onload?.();
-		expect(art.style.display).toBe('');
-		expect(fx.glyph(0, 0)!.hasClass('sr-only')).toBe(true);
+		expect(cell.hasClass('art-pending')).toBe(false);
 	});
 
 	test('renderGrid shows cached art immediately', () => {
@@ -369,8 +373,7 @@ describe('SlotsUIRenderer', () => {
 			art.naturalWidth = 320;
 		}
 		new SlotsUIRenderer().renderGrid(gridWhereEachCellIsUnique());
-		expect(fx.cell(1, 1)!.querySelector('.symbol-art')!.style.display).toBe('');
-		expect(fx.glyph(1, 1)!.hasClass('sr-only')).toBe(true);
+		expect(fx.cell(1, 1)!.hasClass('art-pending')).toBe(false);
 	});
 
 	test('clearHighlight removes the win class from all winning cells', () => {

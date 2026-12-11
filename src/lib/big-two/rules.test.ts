@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import type { Card, Rank, Suit } from '../cards';
 import { beats, evaluateCombo, listCombos, scoreRound } from './rules';
-import type { BigTwoComboEntry, BigTwoPlay } from './types';
+import type { BigTwoComboEntry } from './types';
 
 function card(rank: Rank, suit: Suit): Card {
 	return { rank, suit };
@@ -18,6 +18,17 @@ function categoryCounts(entries: readonly BigTwoComboEntry[]): Record<string, nu
 		counts[entry.combo.category] = (counts[entry.combo.category] ?? 0) + 1;
 	}
 	return counts;
+}
+
+/** Assert every entry's mask and its exact hand-counted canonical card set. */
+function expectExactEntries(
+	entries: readonly BigTwoComboEntry[],
+	expected: readonly (readonly [number, readonly Card[]])[],
+): void {
+	expect(entries.map((entry) => entry.mask)).toEqual(expected.map(([mask]) => mask));
+	for (const [index, [, cards]] of expected.entries()) {
+		expect(entries[index]?.cards).toEqual(cards);
+	}
 }
 
 function snapshot(cards: readonly Card[]): Card[] {
@@ -201,16 +212,12 @@ describe('beats', () => {
 		expect(beats(twosOverKings, kingsOverThrees)).toBe(true);
 
 		// Equal triple ranks with different pairs cannot coexist in one 52-card
-		// deck, so these plays are synthetic: the pair must never influence the
-		// comparison, and equality never beats (§2).
-		const sevensOverKings: BigTwoPlay = {
-			cards: [d(7), h(7), s(7), c(13), h(13)],
-			combo: { category: 'full-house', count: 5, key: [7] },
-		};
-		const sevensOverFives: BigTwoPlay = {
-			cards: [d(7), h(7), c(7), c(5), d(5)],
-			combo: { category: 'full-house', count: 5, key: [7] },
-		};
+		// deck, so these two plays can never meet in a real hand — but each is
+		// individually valid (duplicates are rejected only within a selection).
+		// The pair must never influence the generated key, and equality never
+		// beats (§2).
+		const sevensOverKings = evaluateCombo([d(7), h(7), s(7), c(13), h(13)]);
+		const sevensOverFives = evaluateCombo([d(7), h(7), c(7), c(5), d(5)]);
 		expect(beats(sevensOverKings, sevensOverFives)).toBe(false);
 		expect(beats(sevensOverFives, sevensOverKings)).toBe(false);
 	});
@@ -330,9 +337,22 @@ describe('listCombos', () => {
 			triple: 1,
 			'full-house': 1,
 		});
+		// Canonical order: 8♣(1) 8♠(2) Q♦(4) Q♥(8) Q♠(16). Hand-counted: five
+		// singles, the 8 pair, the three Q pairs, the Q triple, the full house.
+		expectExactEntries(entries, [
+			[1, [c(8)]],
+			[2, [s(8)]],
+			[4, [d(12)]],
+			[8, [h(12)]],
+			[16, [s(12)]],
+			[3, [c(8), s(8)]],
+			[12, [d(12), h(12)]],
+			[20, [d(12), s(12)]],
+			[24, [h(12), s(12)]],
+			[28, [d(12), h(12), s(12)]],
+			[31, [c(8), s(8), d(12), h(12), s(12)]],
+		]);
 		const fullHouse = entries[entries.length - 1]!;
-		expect(fullHouse.mask).toBe(31);
-		expect(fullHouse.cards).toEqual([c(8), s(8), d(12), h(12), s(12)]);
 		expect(fullHouse.combo).toEqual({
 			category: 'full-house',
 			count: 5,
@@ -344,9 +364,17 @@ describe('listCombos', () => {
 		const flush = listCombos([h(3), h(5), h(7), h(9), h(11)]);
 		expect(flush).toHaveLength(6);
 		expect(categoryCounts(flush)).toEqual({ single: 5, flush: 1 });
+		// Canonical order: 3♥(1) 5♥(2) 7♥(4) 9♥(8) J♥(16); only singles and the
+		// flush are legal.
+		expectExactEntries(flush, [
+			[1, [h(3)]],
+			[2, [h(5)]],
+			[4, [h(7)]],
+			[8, [h(9)]],
+			[16, [h(11)]],
+			[31, [h(3), h(5), h(7), h(9), h(11)]],
+		]);
 		const flushPlay = flush[flush.length - 1]!;
-		expect(flushPlay.mask).toBe(31);
-		expect(flushPlay.cards).toEqual([h(3), h(5), h(7), h(9), h(11)]);
 		expect(flushPlay.combo).toEqual({
 			category: 'flush',
 			count: 5,
@@ -355,9 +383,16 @@ describe('listCombos', () => {
 		const straightFlush = listCombos([c(5), c(6), c(7), c(8), c(9)]);
 		expect(straightFlush).toHaveLength(6);
 		expect(categoryCounts(straightFlush)).toEqual({ single: 5, 'straight-flush': 1 });
+		// Canonical order: 5♣(1) 6♣(2) 7♣(4) 8♣(8) 9♣(16).
+		expectExactEntries(straightFlush, [
+			[1, [c(5)]],
+			[2, [c(6)]],
+			[4, [c(7)]],
+			[8, [c(8)]],
+			[16, [c(9)]],
+			[31, [c(5), c(6), c(7), c(8), c(9)]],
+		]);
 		const straightFlushPlay = straightFlush[straightFlush.length - 1]!;
-		expect(straightFlushPlay.mask).toBe(31);
-		expect(straightFlushPlay.cards).toEqual([c(5), c(6), c(7), c(8), c(9)]);
 		expect(straightFlushPlay.combo).toEqual({
 			category: 'straight-flush',
 			count: 5,

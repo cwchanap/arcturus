@@ -1,0 +1,192 @@
+import { createShuffledDeck, type Card } from '../cards';
+import {
+	advanceTrick,
+	checkTrickAction,
+	checkTrickTurn,
+	createTrick,
+	type TrickAction,
+} from '../shedding/trick';
+import { beats, compareCards, evaluateCombo, listCombos, scoreRound } from './rules';
+import type {
+	BigTwoAction,
+	BigTwoApplyResult,
+	BigTwoCheckResult,
+	BigTwoComboEntry,
+	BigTwoHandState,
+	BigTwoPlay,
+	BigTwoRejection,
+	BigTwoResult,
+	BigTwoTurnAnalysis,
+	BigTwoTurnView,
+	SeatIndex,
+} from './types';
+
+/** True when the card set contains the 3♦ that must open every hand. */
+function hasThreeOfDiamonds(cards: readonly Card[]): boolean {
+	return cards.some((card) => card.rank === 3 && card.suit === 'diamonds');
+}
+
+/** The shared one-time opening predicate: the hand's very first play needs the 3♦. */
+function isOpeningLegal(cards: readonly Card[], firstPlay: boolean): boolean {
+	return !firstPlay || hasThreeOfDiamonds(cards);
+}
+
+/**
+ * Deal four consecutive 13-card slices of the shuffled deck, store each hand
+ * in canonical order, and seat the 3♦ holder first.
+ */
+export function createBigTwoHand(random: () => number = Math.random): BigTwoHandState {
+	const deck = createShuffledDeck(random);
+	const hands: BigTwoHandState['hands'] = [
+		deck.slice(0, 13).sort(compareCards),
+		deck.slice(13, 26).sort(compareCards),
+		deck.slice(26, 39).sort(compareCards),
+		deck.slice(39, 52).sort(compareCards),
+	];
+	const opener = hands.findIndex((hand) => hasThreeOfDiamonds(hand)) as SeatIndex;
+	return { hands, trick: createTrick<BigTwoPlay>(4, opener), firstPlay: true, result: null };
+}
+
+/** Public view for one seat: snapshot of own cards, public counts and trick state. */
+export function viewFor(state: BigTwoHandState, seat: SeatIndex): BigTwoTurnView {
+	return {
+		seat,
+		hand: [...state.hands[seat]],
+		remaining: state.hands.map((hand) => hand.length),
+		firstPlay: state.firstPlay,
+		trick: state.trick,
+	};
+}
+
+/**
+ * Value-based selection guard: nonempty, no repeated rank+suit, every card
+ * owned by the acting seat. Runs before classification so duplicates and
+ * forged cards report 'invalid-selection', never 'invalid-combo'.
+ */
+function isOwnedSelection(hand: readonly Card[], selection: readonly Card[]): boolean {
+	if (selection.length === 0) return false;
+	const owned = new Set(hand.map((card) => `${card.rank}:${card.suit}`));
+	const seen = new Set<string>();
+	for (const card of selection) {
+		const identity = `${card.rank}:${card.suit}`;
+		if (seen.has(identity) || !owned.has(identity)) return false;
+		seen.add(identity);
+	}
+	return true;
+}
+
+/** Remove played cards from a hand by value (rank+suit); ownership is pre-validated. */
+function removeCards(hand: readonly Card[], played: readonly Card[]): readonly Card[] {
+	const remaining = [...hand];
+	for (const card of played) {
+		const index = remaining.findIndex(
+			(owned) => owned.rank === card.rank && owned.suit === card.suit,
+		);
+		remaining.splice(index, 1);
+	}
+	return remaining;
+}
+
+type PreparedAction =
+	{ ok: true; action: TrickAction<BigTwoPlay> } | { ok: false; reason: BigTwoRejection };
+
+/**
+ * The one preparation path for pass and play, shared by checkAction and
+ * applyAction. Terminal/turn rejection always precedes payload errors, even
+ * malformed or empty plays; an active turn then validates selection
+ * ownership, classification, the opening predicate, and derives goesOut.
+ */
+function prepareAction(view: BigTwoTurnView, action: BigTwoAction): PreparedAction {
+	const turnRejection = checkTrickTurn(view.trick, view.seat);
+	if (turnRejection) return { ok: false, reason: turnRejection };
+	if (action.type === 'pass') return { ok: true, action: { type: 'pass' } };
+
+	const selection = action.cards;
+	if (!isOwnedSelection(view.hand, selection)) return { ok: false, reason: 'invalid-selection' };
+
+	let play: BigTwoPlay;
+	try {
+		play = evaluateCombo(selection);
+	} catch {
+		return { ok: false, reason: 'invalid-combo' };
+	}
+	if (!isOpeningLegal(play.cards, view.firstPlay)) {
+		return { ok: false, reason: 'opening-card-required' };
+	}
+	return {
+		ok: true,
+		action: { type: 'play', play, goesOut: play.cards.length === view.hand.length },
+	};
+}
+
+/** Validate an action read-only; returns the evaluated combo (null for a pass). */
+export function checkAction(view: BigTwoTurnView, action: BigTwoAction): BigTwoCheckResult {
+	const prepared = prepareAction(view, action);
+	if (!prepared.ok) return prepared;
+	const rejection = checkTrickAction(view.trick, view.seat, prepared.action, beats);
+	if (rejection) return { ok: false, reason: rejection };
+	return { ok: true, combo: prepared.action.type === 'play' ? prepared.action.play.combo : null };
+}
+
+/**
+ * Enumerate the acting seat's combos once and filter the legal subset through
+ * the same opening predicate and trick check as checkAction. Inactive views
+ * (not the turn, or hand over) expose no combos and no pass.
+ */
+export function analyzeTurn(view: BigTwoTurnView): BigTwoTurnAnalysis {
+	if (checkTrickTurn(view.trick, view.seat)) return { combos: [], legal: [], canPass: false };
+	const combos = listCombos(view.hand);
+	const legal = combos.filter((entry: BigTwoComboEntry) => {
+		if (!isOpeningLegal(entry.cards, view.firstPlay)) return false;
+		const action: TrickAction<BigTwoPlay> = {
+			type: 'play',
+			play: { cards: entry.cards, combo: entry.combo },
+			goesOut: false,
+		};
+		return checkTrickAction(view.trick, view.seat, action, beats) === null;
+	});
+	const canPass = checkTrickAction(view.trick, view.seat, { type: 'pass' }, beats) === null;
+	return { combos, legal, canPass };
+}
+
+/**
+ * Apply an action through the same preparation path plus advanceTrick. Only a
+ * successful advance mutates anything — and then purely functionally: played
+ * cards are removed by value, the first-play flag clears on the first play,
+ * and the hand is scored exactly once when a seat goes out. Rejections leave
+ * the input state untouched.
+ */
+export function applyAction(
+	state: BigTwoHandState,
+	seat: SeatIndex,
+	action: BigTwoAction,
+): BigTwoApplyResult {
+	const prepared = prepareAction(viewFor(state, seat), action);
+	if (!prepared.ok) return { ok: false, reason: prepared.reason };
+
+	const advanced = advanceTrick(state.trick, seat, prepared.action, beats);
+	if (!advanced.ok) return { ok: false, reason: advanced.rejection };
+
+	const trick = advanced.state;
+	const played = prepared.action.type === 'play' ? prepared.action.play.cards : null;
+	const updated = played ? removeCards(state.hands[seat], played) : state.hands[seat];
+	const hands: BigTwoHandState['hands'] = [
+		seat === 0 ? updated : [...state.hands[0]],
+		seat === 1 ? updated : [...state.hands[1]],
+		seat === 2 ? updated : [...state.hands[2]],
+		seat === 3 ? updated : [...state.hands[3]],
+	];
+	const firstPlay = state.firstPlay && prepared.action.type !== 'play';
+
+	let result: BigTwoResult | null = null;
+	const winner = trick.outSeat;
+	if (winner !== null) {
+		const remaining = hands.map((hand) => hand.length);
+		result = {
+			winner: winner as SeatIndex,
+			remaining,
+			deltas: scoreRound(remaining, winner as SeatIndex),
+		};
+	}
+	return { ok: true, state: { hands, trick, firstPlay, result } };
+}

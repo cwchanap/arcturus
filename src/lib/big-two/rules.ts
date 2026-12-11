@@ -25,7 +25,7 @@ function cardIdentity(card: Card): string {
 }
 
 /** Canonical hand order: rank 3…A then 2, suit ♦ < ♣ < ♥ < ♠. */
-function compareCards(a: Card, b: Card): number {
+export function compareCards(a: Card, b: Card): number {
 	return (
 		rankStrength(a.rank) - rankStrength(b.rank) || SUIT_STRENGTH[a.suit] - SUIT_STRENGTH[b.suit]
 	);

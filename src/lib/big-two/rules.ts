@@ -230,12 +230,11 @@ function compareCardSequences(a: readonly Card[], b: readonly Card[]): number {
 	return a.length - b.length;
 }
 
-/** Stable entry order: count, then category strength, then key, then cards. */
+/** Stable entry order: count, then strength (shared comparator), then cards. */
 function compareEntries(a: BigTwoComboEntry, b: BigTwoComboEntry): number {
 	return (
 		a.combo.count - b.combo.count ||
-		CATEGORY_STRENGTH[a.combo.category] - CATEGORY_STRENGTH[b.combo.category] ||
-		compareKeys(a.combo.key, b.combo.key) ||
+		compareStrength(a.combo, b.combo) ||
 		compareCardSequences(a.cards, b.cards)
 	);
 }

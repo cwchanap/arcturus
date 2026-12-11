@@ -156,6 +156,53 @@ export function beats(candidate: BigTwoPlay, lead: BigTwoPlay): boolean {
 
 const ENTRY_POPCOUNTS = new Set([1, 2, 3, 5]);
 
+// Write-before-read scratch for the five-card shape gate below — per-call
+// locals would allocate 1,287 times per 13-card enumeration. Not a cache:
+// fully overwritten for every subset.
+const CANDIDATE_RANKS = new Int32Array(5);
+const CANDIDATE_SUITS = new Int32Array(4);
+
+/**
+ * Cheap five-card shape gate over canonically ordered cards. Only these
+ * shapes can be legal Big Two five-card combos, so only they reach the
+ * shared classifier:
+ * (a) all five cards share one suit — flush / straight-flush candidates
+ *     (suited 2-runs included; fiveCardCombo demotes those to flush);
+ * (b) five distinct ranks 3–A spanning exactly four — straight candidates
+ *     (any 2 fails the span, matching the contains-2 straight rejection);
+ * (c) a 4+1 rank pattern — quad plus kicker;
+ * (d) a 3+2 rank pattern — full house.
+ * High-card, pair, two-pair and triple shapes are rejected by fiveCardCombo
+ * anyway and skip the classifier here. The gate never decides validity —
+ * passing subsets are still classified by rankFiveCardHand unchanged.
+ */
+function isFiveCardCandidate(cards: readonly Card[]): boolean {
+	CANDIDATE_SUITS.fill(0);
+	const ranks = CANDIDATE_RANKS;
+	for (let i = 0; i < 5; i += 1) {
+		const card = cards[i]!;
+		ranks[i] = rankStrength(card.rank);
+		CANDIDATE_SUITS[SUIT_STRENGTH[card.suit] - 1] += 1;
+	}
+	if (
+		CANDIDATE_SUITS[0] === 5 ||
+		CANDIDATE_SUITS[1] === 5 ||
+		CANDIDATE_SUITS[2] === 5 ||
+		CANDIDATE_SUITS[3] === 5
+	) {
+		return true;
+	}
+	// ranks ascend (canonical order); count equal-rank runs.
+	let runs = 1;
+	for (let i = 1; i < 5; i += 1) if (ranks[i] !== ranks[i - 1]) runs += 1;
+	if (runs === 5) {
+		// Straight candidates: five distinct ranks 3–A spanning exactly four.
+		return ranks[4] !== 15 && ranks[4] - ranks[0] === 4;
+	}
+	// With a repeated rank, only 4+1 (quad+kicker) and 3+2 (full house) are legal.
+	return runs === 2;
+}
+
 function popcount(mask: number): number {
 	let count = 0;
 	let rest = mask;
@@ -189,23 +236,28 @@ function compareEntries(a: BigTwoComboEntry, b: BigTwoComboEntry): number {
  * Enumerate every legal combo in a hand. The hand is canonically sorted once
  * (rank 3…A then 2, suit ♦ < ♣ < ♥ < ♠) and each mask bit i refers to that
  * canonical order; every mask of popcount 1, 2, 3 or 5 is evaluated exactly
- * once (at most 8,191 masks for 13 cards). Throws on duplicate card identity
- * — including distinct objects with equal rank/suit — before enumerating; no
- * silent deduplication. Entries are ordered stably by count, strength and
- * cards, never by enumeration accidents.
+ * once (at most 8,191 masks for 13 cards), except five-card subsets whose
+ * cheap shape gate cannot produce a legal combo are skipped without the
+ * classifier call. Throws on duplicate card identity — including distinct
+ * objects with equal rank/suit — before enumerating; no silent
+ * deduplication. Entries are ordered stably by count, strength and cards,
+ * never by enumeration accidents.
  */
 export function listCombos(hand: readonly Card[]): BigTwoComboEntry[] {
 	assertDistinct(hand);
 	const canonical = [...hand].sort(compareCards);
 	const entries: BigTwoComboEntry[] = [];
+	// Reused materialization buffer: evaluateCombo copies before retaining.
+	const subset: Card[] = [];
 	for (let mask = 1; mask < 1 << canonical.length; mask += 1) {
 		if (!ENTRY_POPCOUNTS.has(popcount(mask))) continue;
-		const cards: Card[] = [];
+		subset.length = 0;
 		for (let bit = 0; bit < canonical.length; bit += 1) {
-			if (mask & (1 << bit)) cards.push(canonical[bit]!);
+			if (mask & (1 << bit)) subset.push(canonical[bit]!);
 		}
+		if (subset.length === 5 && !isFiveCardCandidate(subset)) continue;
 		try {
-			const play = evaluateCombo(cards);
+			const play = evaluateCombo(subset);
 			entries.push({ mask, cards: play.cards, combo: play.combo });
 		} catch {
 			// Unsupported shape (mixed pair, bare quad, broken straight, …): not a combo.

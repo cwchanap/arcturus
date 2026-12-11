@@ -119,29 +119,36 @@ function highestRank(entry: BigTwoComboEntry): number {
  * canonical masks listCombos produced. cost(0)=0; every nonempty mask tries
  * the combos containing its lowest set bit (singles guarantee coverage), so
  * at most 2^handSize — 8,192 for a full hand — states, computed bottom-up
- * once and reused for every candidate residual cost.
+ * once and reused for every candidate residual cost. Typed-array core: a
+ * Uint8Array cost table and per-low-bit plain arrays of combo masks.
  */
+function costTable(combos: readonly BigTwoComboEntry[], handSize: number): Uint8Array {
+	const byLowBit: number[][] = Array.from({ length: handSize }, () => []);
+	for (const entry of combos) {
+		const low = entry.mask & -entry.mask;
+		byLowBit[31 - Math.clz32(low)].push(entry.mask);
+	}
+	const cost = new Uint8Array(1 << handSize);
+	for (let mask = 1; mask < 1 << handSize; mask += 1) {
+		let best = handSize + 1;
+		for (const entryMask of byLowBit[31 - Math.clz32(mask & -mask)]) {
+			if ((entryMask & mask) !== entryMask) continue;
+			const rest = cost[mask & ~entryMask] + 1;
+			if (rest < best) best = rest;
+		}
+		cost[mask] = best;
+	}
+	return cost;
+}
+
+/** The recurrence as a mask → cost Map over every subset of the hand. */
 export function computeMinPlays(
 	combos: readonly BigTwoComboEntry[],
 	handSize: number,
 ): Map<number, number> {
-	const byLowBit = new Map<number, BigTwoComboEntry[]>();
-	for (const entry of combos) {
-		const low = entry.mask & -entry.mask;
-		const bucket = byLowBit.get(low);
-		if (bucket) bucket.push(entry);
-		else byLowBit.set(low, [entry]);
-	}
-	const cost = new Map<number, number>([[0, 0]]);
-	for (let mask = 1; mask < 1 << handSize; mask += 1) {
-		let best = Number.POSITIVE_INFINITY;
-		for (const entry of byLowBit.get(mask & -mask)!) {
-			if ((entry.mask & mask) !== entry.mask) continue;
-			const rest = cost.get(mask & ~entry.mask)!;
-			if (rest + 1 < best) best = rest + 1;
-		}
-		cost.set(mask, best);
-	}
+	const cost = new Map<number, number>();
+	const table = costTable(combos, handSize);
+	for (let mask = 0; mask < table.length; mask += 1) cost.set(mask, table[mask]);
 	return cost;
 }
 
@@ -168,10 +175,18 @@ export function suggestAction(
 	const tuning = TUNING[profileId];
 	const handSize = view.hand.length;
 	const full = (1 << handSize) - 1;
-	const cost = computeMinPlays(analysis.combos, handSize);
-	const wholeCost = cost.get(full)!;
-	const isPreserving = (entry: BigTwoComboEntry): boolean =>
-		1 + cost.get(full & ~entry.mask)! === wholeCost;
+	// The memo is computed lazily, so only the branches that need it pay for
+	// it: threat-lead residual minimisation and ordinary lead/follow. Finish,
+	// the mandated opener and threat-follows never trigger it.
+	let cost: Uint8Array | null = null;
+	const minPlays = (): Uint8Array => {
+		if (cost === null) cost = costTable(analysis.combos, handSize);
+		return cost;
+	};
+	const isPreserving = (entry: BigTwoComboEntry): boolean => {
+		const table = minPlays();
+		return 1 + table[full & ~entry.mask] === table[full];
+	};
 
 	// 1. Finish: emptying the hand wins immediately, regardless of all filters.
 	const finisher = analysis.legal.find((entry) => entry.cards.length === handSize);
@@ -200,9 +215,10 @@ export function suggestAction(
 		if (leading) {
 			const over = analysis.legal.filter((entry) => entry.combo.count > threat);
 			if (over.length > 0) {
+				const table = minPlays();
 				const choice = pick(
 					over,
-					(a, b) => cost.get(full & ~a.mask)! - cost.get(full & ~b.mask)! || weakerLead(a, b),
+					(a, b) => table[full & ~a.mask] - table[full & ~b.mask] || weakerLead(a, b),
 				);
 				return playAction(choice ?? over[0]);
 			}

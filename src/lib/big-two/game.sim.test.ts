@@ -43,8 +43,9 @@ const ROSTER: readonly BigTwoProfileId[] = [
 /** 52 successful plays with at most 3 passes between plays. */
 const MAX_ACTIONS = 208;
 const HAND_COUNT = 300;
-/** Hands per test block: keeps each block well under Bun's default 5s timeout. */
-const HANDS_PER_TEST = 10;
+/** Hands per test block: keeps each block well under Bun's default 5s timeout
+ * even on a loaded machine (worst observed 10-seed chunk: 2.6s, 5.1s loaded). */
+const HANDS_PER_TEST = 5;
 const REPLAY_SEEDS = [1, 42, 77, 128, 300] as const;
 
 /** Canonical card identity for deck accounting. */
@@ -123,20 +124,27 @@ function runHand(seed: number): HandOutcome {
 			`seed ${seed}: ${message}\ntrace (${trace.length} actions):\n${formatTrace(trace)}`,
 		);
 	}
+	/** Engine calls must never let an unexpected throw escape without the step context. */
+	function guard<T>(label: string, thunk: () => T): T {
+		try {
+			return thunk();
+		} catch (error) {
+			fail(`${label} threw: ${error instanceof Error ? error.message : String(error)}`);
+		}
+	}
 	let actions = 0;
 	while (state.result === null) {
 		actions += 1;
 		if (actions > MAX_ACTIONS) fail(`exceeded ${MAX_ACTIONS} actions — deadlock`);
 		const seat = state.trick.turn as SeatIndex;
 		const profile = profiles[seat]!;
-		const view = viewFor(state, seat);
-		const action = suggestAction(view, profile);
-		if (action === null) fail(`action ${actions}: ${profile}@${seat} got no suggestion`);
-		const applied = applyAction(state, seat, action);
+		const label = `action ${actions}: ${profile}@${seat}`;
+		const view = guard(`${label} viewFor`, () => viewFor(state, seat));
+		const action = guard(`${label} suggestAction`, () => suggestAction(view, profile));
+		if (action === null) fail(`${label} got no suggestion`);
+		const applied = guard(`${label} applyAction`, () => applyAction(state, seat, action));
 		if (!applied.ok) {
-			fail(
-				`action ${actions}: ${profile}@${seat} ${describeAction(action)} rejected: ${applied.reason}`,
-			);
+			fail(`${label} ${describeAction(action)} rejected: ${applied.reason}`);
 		}
 		trace.push({ seat, profile, action });
 		// Track accepted plays externally; never read engine internals for the ledger.
@@ -182,8 +190,25 @@ describe('big-two full-hand simulation', () => {
 		for (const seed of REPLAY_SEEDS) {
 			const first = runHand(seed);
 			const second = runHand(seed);
-			expect(second.trace, `seed ${seed} trace`).toEqual(first.trace);
-			expect(second.result, `seed ${seed} result`).toEqual(first.result);
+			let diffAt = -1;
+			const common = Math.min(first.trace.length, second.trace.length);
+			for (let i = 0; i < common; i += 1) {
+				if (JSON.stringify(first.trace[i]) !== JSON.stringify(second.trace[i])) {
+					diffAt = i;
+					break;
+				}
+			}
+			const divergence =
+				diffAt === -1
+					? `no differing step within the common prefix (${common} actions)`
+					: `first differing step ${diffAt + 1}`;
+			const context =
+				`seed ${seed} replay: ${divergence}\n` +
+				`results: first ${JSON.stringify(first.result)} vs second ${JSON.stringify(second.result)}\n` +
+				`first trace:\n${formatTrace(first.trace)}\n` +
+				`second trace:\n${formatTrace(second.trace)}`;
+			expect(second.trace, `${context}\ntrace mismatch`).toEqual(first.trace);
+			expect(second.result, `${context}\nresult mismatch`).toEqual(first.result);
 		}
 	});
 

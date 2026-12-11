@@ -1,9 +1,11 @@
 /**
- * Big Two domain public surface (rules engine; bots join in a later task).
+ * Big Two domain public surface (rules engine, deterministic bots and Hint).
  */
 
 export { beats, compareCards, evaluateCombo, listCombos, scoreRound } from './rules';
 export { analyzeTurn, applyAction, checkAction, createBigTwoHand, viewFor } from './game';
+export { TUNING, suggestAction } from './bots';
+export type { BigTwoProfileId, BigTwoTuning } from './bots';
 export type {
 	BigTwoAction,
 	BigTwoApplyResult,

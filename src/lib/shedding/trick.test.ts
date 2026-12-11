@@ -93,7 +93,7 @@ describe('three seats', () => {
 });
 
 describe('four seats', () => {
-	test('turn wraps modulo seatCount on lead and pass', () => {
+	test('turn wraps modulo seatCount on lead and advances on pass', () => {
 		let state = createTrick<string>(4, 3);
 		state = expectOk(state, 3, { type: 'play', play: 'a', goesOut: false }, beatsString);
 		expect(state.turn).toBe(0);

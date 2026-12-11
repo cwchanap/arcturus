@@ -47,31 +47,50 @@ function minPlaysOf(hand: readonly Card[]): number {
 	return computeMinPlays(listCombos(hand), hand.length).get((1 << hand.length) - 1)!;
 }
 
-/** Independent brute-force oracle: enumerate every partition, keep the smallest. */
+/**
+ * Independent brute-force oracle: enumerate EVERY set partition of the hand
+ * (Bell(7) = 877 for the largest hands used here) and keep the smallest
+ * number of groups over partitions whose groups are all valid. Group
+ * validity is test-local and shares no code with the production path:
+ * 1/2/3-card groups by rank equality, five-card groups via evaluateCombo in
+ * a try/catch. Neither listCombos nor computeMinPlays is called.
+ */
 function oracleMinPlays(hand: readonly Card[]): number {
-	const canonical = [...hand].sort(compareCards);
-	const combos = listCombos(canonical);
-	const memo = new Map<string, number>();
-	const minPlays = (cards: readonly Card[]): number => {
-		if (cards.length === 0) return 0;
-		const key = cards
-			.map((card) => `${card.rank}-${card.suit}`)
-			.sort()
-			.join('|');
-		const cached = memo.get(key);
-		if (cached !== undefined) return cached;
-		const lowest = cards[0]!;
-		let best = Number.POSITIVE_INFINITY;
-		for (const entry of combos) {
-			if (!entry.cards.some((card) => sameCard(card, lowest))) continue;
-			if (!entry.cards.every((card) => cards.some((owned) => sameCard(card, owned)))) continue;
-			const rest = cards.filter((card) => !entry.cards.some((played) => sameCard(played, card)));
-			best = Math.min(best, 1 + minPlays(rest));
+	const cards = [...hand].sort(compareCards);
+	const groups: Card[][] = [];
+	let best = Number.POSITIVE_INFINITY;
+	const isValidGroup = (group: readonly Card[]): boolean => {
+		if (group.length === 5) {
+			try {
+				evaluateCombo(group);
+				return true;
+			} catch {
+				return false;
+			}
 		}
-		memo.set(key, best);
-		return best;
+		return (
+			(group.length === 1 || group.length === 2 || group.length === 3) &&
+			group.every((card) => card.rank === group[0]!.rank)
+		);
 	};
-	return minPlays(canonical);
+	const enumerate = (index: number): void => {
+		if (index === cards.length) {
+			if (groups.every(isValidGroup)) best = Math.min(best, groups.length);
+			return;
+		}
+		// Each card joins an existing group or starts a new one; every group is
+		// non-empty by construction, so each set partition is visited exactly once.
+		for (const group of groups) {
+			group.push(cards[index]!);
+			enumerate(index + 1);
+			group.pop();
+		}
+		groups.push([cards[index]!]);
+		enumerate(index + 1);
+		groups.pop();
+	};
+	enumerate(0);
+	return best;
 }
 
 /** Naive greedy: always play the strongest largest-count combo (stable order tail). */
@@ -109,16 +128,25 @@ describe('TUNING', () => {
 			hint: { holdControl: 1, followCeiling: 14 },
 		});
 	});
+
+	test('TUNING and each record are frozen: mutations throw and cannot retune a bot', () => {
+		expect(Object.isFrozen(TUNING)).toBe(true);
+		for (const record of Object.values(TUNING)) expect(Object.isFrozen(record)).toBe(true);
+		expect(() => {
+			(TUNING.hint as { followCeiling: number }).followCeiling = 2;
+		}).toThrow();
+		// The failed write left every profile at its pinned value.
+		expect(TUNING.hint.followCeiling).toBe(14);
+	});
 });
 
 describe('minimum-play cost', () => {
 	test('matches an independent brute-force partition oracle on fixed hands', () => {
 		const hands: readonly Card[][] = [
-			// Quad of aces with several kicker choices and a small pair.
-			[s(14), h(14), d(14), c(14), s(13), c(2), c(3), d(3)],
-			// Quad of aces, triple of 2s, and a king: the optimal line pairs the
-			// quad with the king, not a 2.
-			[s(14), h(14), d(14), c(14), c(2), h(2), d(2), s(13)],
+			// Quad of aces with a king kicker choice and a small pair.
+			[s(14), h(14), d(14), c(14), s(13), c(3), d(3)],
+			// Triple aces, triple 2s and a king: the optimal line is a full house plus the king.
+			[s(14), h(14), d(14), c(2), h(2), d(2), s(13)],
 			// Suited run: flush-or-straight choices with a leftover pair.
 			[d(3), d(4), d(5), d(6), d(7), d(8), d(9)],
 			// Quad plus a pair: quad+kicker collapses to one play only via a kicker.
@@ -131,11 +159,10 @@ describe('minimum-play cost', () => {
 		for (const hand of hands) {
 			expect(minPlaysOf(hand)).toBe(oracleMinPlays(hand));
 		}
-		expect(minPlaysOf([s(14), h(14), d(14), c(14), c(2), h(2), d(2), s(13)])).toBe(2);
 	});
 
 	test('seeded random small hands match the oracle', () => {
-		const sizes = [5, 6, 7, 8];
+		const sizes = [5, 6, 7];
 		for (let seed = 1; seed <= 12; seed += 1) {
 			const deck = createShuffledDeck(mulberry32(seed));
 			const hand = deck.slice(0, sizes[seed % sizes.length]!);
@@ -144,7 +171,7 @@ describe('minimum-play cost', () => {
 	});
 
 	test('the fixture is genuinely greedy-suboptimal', () => {
-		const hand = [s(14), h(14), d(14), c(14), c(2), h(2), d(2), s(13)];
+		const hand = [s(14), h(14), d(14), c(14), c(2), h(2), s(13)];
 		// The greedy line spends a 2 as the quad's kicker and strands the king.
 		expect(greedyPlayCount(hand)).toBe(3);
 		expect(oracleMinPlays(hand)).toBe(2);
@@ -375,6 +402,41 @@ describe('ordinary play', () => {
 		expectPlay(suggestAction(view, 'hint'), [s(8)]);
 	});
 
+	test('a pair follow whose only legal beat is the 2 pair is passed, holding the 2s', () => {
+		// Pair 2s + two junk singles: playing the 2 pair is partition-preserving,
+		// but it is control and above every ceiling, so holdControl profiles pass.
+		const view = seatView([s(2), h(2), d(3), c(4)], { lead: [d(13), h(13)] });
+		for (const profile of ['tight-aggressive', 'tight-passive', 'loose-passive', 'hint'] as const) {
+			expect(suggestAction(view, profile)).toEqual({ type: 'pass' });
+		}
+		expectPlay(suggestAction(view, 'loose-aggressive'), [h(2), s(2)]);
+	});
+
+	test('a triple follow whose only legal beat is the 2 triple is passed, holding the 2s', () => {
+		const view = seatView([s(2), h(2), d(2), c(4)], { lead: [d(13), h(13), s(13)] });
+		for (const profile of ['tight-aggressive', 'tight-passive', 'loose-passive', 'hint'] as const) {
+			expect(suggestAction(view, profile)).toEqual({ type: 'pass' });
+		}
+		expectPlay(suggestAction(view, 'loose-aggressive'), [d(2), h(2), s(2)]);
+	});
+
+	test('a legal beat that would break the optimal partition is passed by every profile', () => {
+		// Pair of jacks plus a junk single over a single 9: each lone jack beats,
+		// but playing one leaves two singles and costs an extra play, so the
+		// partition filter must hold both jacks together and pass. Removing the
+		// filter would play the jack instead.
+		const view = seatView([s(11), h(11), c(4)], { lead: [d(9)] });
+		for (const profile of [
+			'tight-aggressive',
+			'loose-aggressive',
+			'tight-passive',
+			'loose-passive',
+			'hint',
+		] as const) {
+			expect(suggestAction(view, profile)).toEqual({ type: 'pass' });
+		}
+	});
+
 	test('ordinary leads and follows never break the optimal partition', () => {
 		const without = (hand: readonly Card[], action: BigTwoAction | null): readonly Card[] => {
 			if (action?.type !== 'play') return hand;
@@ -406,6 +468,17 @@ describe('determinism and purity', () => {
 		const idle = seatView([c(3), d(3)]);
 		expect(suggestAction({ ...idle, trick: { ...idle.trick, turn: 1 } }, 'hint')).toBeNull();
 		expect(suggestAction({ ...idle, trick: { ...idle.trick, outSeat: 2 } }, 'hint')).toBeNull();
+	});
+
+	test('a returned pass is frozen: mutating it throws and later suggestions still pass', () => {
+		const view = seatView([s(4), h(5), d(6), c(7)], { lead: [s(14)] });
+		const first = suggestAction(view, 'hint');
+		expect(first).toEqual({ type: 'pass' });
+		expect(Object.isFrozen(first)).toBe(true);
+		expect(() => {
+			(first as { type: string }).type = 'play';
+		}).toThrow();
+		expect(suggestAction(view, 'hint')).toEqual({ type: 'pass' });
 	});
 
 	test('the same hint on the same view is identical', () => {

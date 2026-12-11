@@ -35,7 +35,8 @@ function seatView(
 		hand,
 		remaining: [hand.length, seat1, seat2, seat3],
 		firstPlay: options.firstPlay ?? false,
-		trick: { seatCount: 4, turn: 0, lead, passes: 0, outSeat: null },
+		// Lead (seat 1) → turn 0 means seats 2–3 passed clockwise: exactly two passes.
+		trick: { seatCount: 4, turn: 0, lead, passes: 2, outSeat: null },
 	};
 }
 

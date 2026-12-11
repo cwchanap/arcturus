@@ -200,6 +200,21 @@ describe('viewFor', () => {
 		expect(state.hands[0]).toHaveLength(13);
 		expect(state.hands[1]).toHaveLength(13);
 	});
+
+	test('mutating nested view cards or trick fields cannot reach the state', () => {
+		const state = stateAfterOpening();
+		const view = viewFor(state, 1);
+		const lead = view.trick.lead;
+		if (!lead) throw new Error('expected a lead after the opening play');
+		const snapshot = JSON.stringify(state);
+		view.hand[0].rank = 99;
+		view.trick.turn = 99;
+		lead.seat = 99;
+		lead.play.cards[0].rank = 99;
+		(lead.play.combo.key as number[])[0] = 99;
+		expect(JSON.stringify(state)).toBe(snapshot);
+		expect(viewFor(state, 1).trick.turn).not.toBe(99);
+	});
 });
 
 describe('opening play legality', () => {
@@ -407,6 +422,29 @@ describe('applyAction state transitions', () => {
 		(state.hands[0] as Card[]).push({ rank: 14, suit: 'spades' });
 		expect(next.hands[0]).toHaveLength(11);
 	});
+
+	test('later mutations of action cards or input state cannot rewrite a new state', () => {
+		const state = makeState(PRIMARY);
+		const cards = hand('3♦ 3♣');
+		const next = nextState(applyAction(state, 0, { type: 'play', cards }));
+		const snapshot = JSON.stringify({ hands: next.hands, lead: next.trick.lead });
+		cards[0].rank = 99;
+		cards[1].suit = 'spades';
+		state.hands[1][0].rank = 99;
+		expect(next.trick.lead?.play.cards).toEqual(hand('3♦ 3♣'));
+		expect(JSON.stringify({ hands: next.hands, lead: next.trick.lead })).toBe(snapshot);
+	});
+
+	test('a pass shares no acting hand array or retained lead with the input state', () => {
+		const state = stateAfterOpening();
+		const next = nextState(applyAction(state, 1, PASS));
+		const snapshot = JSON.stringify({ hands: next.hands, lead: next.trick.lead });
+		(state.hands[1] as Card[]).length = 0;
+		state.hands[2][0].rank = 99;
+		if (state.trick.lead) state.trick.lead.play.cards[0].rank = 99;
+		expect(JSON.stringify({ hands: next.hands, lead: next.trick.lead })).toBe(snapshot);
+		expect(next.hands[1]).toHaveLength(13);
+	});
 });
 
 describe('going out and scoring', () => {
@@ -450,7 +488,11 @@ describe('going out and scoring', () => {
 			}),
 		];
 		let state = makeState(MIXED);
-		for (const [seat, action] of lastSeats) state = nextState(applyAction(state, seat, action));
+		const accepted: string[] = [];
+		for (const [seat, action] of lastSeats) {
+			state = nextState(applyAction(state, seat, action));
+			if (action.type === 'play') accepted.push(...action.cards.map(identityOf));
+		}
 		expect(state.result).toEqual({
 			winner: 1,
 			remaining: [12, 0, 13, 13],
@@ -465,6 +507,12 @@ describe('going out and scoring', () => {
 			play: { cards: hand('2♠'), combo: { category: 'single', count: 1, key: [15, 4] } },
 		});
 		expect(state.hands[1]).toHaveLength(0);
+		// Independent accounting: accepted cards are unique and, with the remaining
+		// hands, partition the 52 unique deck cards exactly.
+		expect(new Set(accepted).size).toBe(accepted.length);
+		const remainingIdentities = state.hands.flat().map(identityOf);
+		expect(accepted.length + remainingIdentities.length).toBe(52);
+		expect(new Set([...accepted, ...remainingIdentities]).size).toBe(52);
 	});
 });
 

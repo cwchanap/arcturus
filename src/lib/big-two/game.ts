@@ -5,6 +5,7 @@ import {
 	checkTrickTurn,
 	createTrick,
 	type TrickAction,
+	type TrickLead,
 } from '../shedding/trick';
 import { beats, compareCards, evaluateCombo, listCombos, scoreRound } from './rules';
 import type {
@@ -20,6 +21,22 @@ import type {
 	BigTwoTurnView,
 	SeatIndex,
 } from './types';
+
+/** Fresh { rank, suit } copy so retained cards never share caller objects. */
+function cloneCard(card: Card): Card {
+	return { rank: card.rank, suit: card.suit };
+}
+
+/** Fresh lead payload: new TrickLead/BigTwoPlay objects, cloned cards and combo key. */
+function cloneLead(lead: TrickLead<BigTwoPlay>): TrickLead<BigTwoPlay> {
+	return {
+		seat: lead.seat,
+		play: {
+			cards: lead.play.cards.map(cloneCard),
+			combo: { ...lead.play.combo, key: [...lead.play.combo.key] },
+		},
+	};
+}
 
 /** True when the card set contains the 3♦ that must open every hand. */
 function hasThreeOfDiamonds(cards: readonly Card[]): boolean {
@@ -51,10 +68,10 @@ export function createBigTwoHand(random: () => number = Math.random): BigTwoHand
 export function viewFor(state: BigTwoHandState, seat: SeatIndex): BigTwoTurnView {
 	return {
 		seat,
-		hand: [...state.hands[seat]],
+		hand: state.hands[seat].map(cloneCard),
 		remaining: state.hands.map((hand) => hand.length),
 		firstPlay: state.firstPlay,
-		trick: state.trick,
+		trick: { ...state.trick, lead: state.trick.lead ? cloneLead(state.trick.lead) : null },
 	};
 }
 
@@ -77,7 +94,7 @@ function isOwnedSelection(hand: readonly Card[], selection: readonly Card[]): bo
 
 /** Remove played cards from a hand by value (rank+suit); ownership is pre-validated. */
 function removeCards(hand: readonly Card[], played: readonly Card[]): readonly Card[] {
-	const remaining = [...hand];
+	const remaining = hand.map(cloneCard);
 	for (const card of played) {
 		const index = remaining.findIndex(
 			(owned) => owned.rank === card.rank && owned.suit === card.suit,
@@ -115,7 +132,11 @@ function prepareAction(view: BigTwoTurnView, action: BigTwoAction): PreparedActi
 	}
 	return {
 		ok: true,
-		action: { type: 'play', play, goesOut: play.cards.length === view.hand.length },
+		action: {
+			type: 'play',
+			play: { cards: play.cards.map(cloneCard), combo: play.combo },
+			goesOut: play.cards.length === view.hand.length,
+		},
 	};
 }
 
@@ -167,14 +188,17 @@ export function applyAction(
 	const advanced = advanceTrick(state.trick, seat, prepared.action, beats);
 	if (!advanced.ok) return { ok: false, reason: advanced.rejection };
 
-	const trick = advanced.state;
-	const played = prepared.action.type === 'play' ? prepared.action.play.cards : null;
-	const updated = played ? removeCards(state.hands[seat], played) : state.hands[seat];
+	// Every retained payload is cloned: hands, the acting play, and any lead the
+	// pass keeps — so later caller mutations cannot rewrite the new state.
+	const trick = advanced.state.lead
+		? { ...advanced.state, lead: cloneLead(advanced.state.lead) }
+		: advanced.state;
+	const played = prepared.action.type === 'play' ? prepared.action.play.cards : [];
 	const hands: BigTwoHandState['hands'] = [
-		seat === 0 ? updated : [...state.hands[0]],
-		seat === 1 ? updated : [...state.hands[1]],
-		seat === 2 ? updated : [...state.hands[2]],
-		seat === 3 ? updated : [...state.hands[3]],
+		removeCards(state.hands[0], seat === 0 ? played : []),
+		removeCards(state.hands[1], seat === 1 ? played : []),
+		removeCards(state.hands[2], seat === 2 ? played : []),
+		removeCards(state.hands[3], seat === 3 ? played : []),
 	];
 	const firstPlay = state.firstPlay && prepared.action.type !== 'play';
 

@@ -15,6 +15,8 @@ export type {
 	BigTwoPlay,
 	BigTwoRejection,
 	BigTwoResult,
+	BigTwoTrickLead,
+	BigTwoTrickView,
 	BigTwoTurnAnalysis,
 	BigTwoTurnView,
 	SeatIndex,

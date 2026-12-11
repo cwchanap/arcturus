@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import type { Card, Rank, Suit } from '../cards';
 import { beats, evaluateCombo, listCombos, scoreRound } from './rules';
-import type { BigTwoComboEntry } from './types';
+import type { BigTwoComboEntry, BigTwoPlay } from './types';
 
 function card(rank: Rank, suit: Suit): Card {
 	return { rank, suit };
@@ -199,6 +199,20 @@ describe('beats', () => {
 		expect(beats(queensOverAces, kingsOverThrees)).toBe(false);
 		const twosOverKings = evaluateCombo([d(2), h(2), s(2), c(13), d(13)]);
 		expect(beats(twosOverKings, kingsOverThrees)).toBe(true);
+
+		// Equal triple ranks with different pairs cannot coexist in one 52-card
+		// deck, so these plays are synthetic: the pair must never influence the
+		// comparison, and equality never beats (§2).
+		const sevensOverKings: BigTwoPlay = {
+			cards: [d(7), h(7), s(7), c(13), h(13)],
+			combo: { category: 'full-house', count: 5, key: [7] },
+		};
+		const sevensOverFives: BigTwoPlay = {
+			cards: [d(7), h(7), c(7), c(5), d(5)],
+			combo: { category: 'full-house', count: 5, key: [7] },
+		};
+		expect(beats(sevensOverKings, sevensOverFives)).toBe(false);
+		expect(beats(sevensOverFives, sevensOverKings)).toBe(false);
 	});
 
 	test('orders the five-card categories straight < flush < full house < quad < straight flush', () => {
@@ -243,6 +257,10 @@ describe('beats', () => {
 		const aceHigh = evaluateCombo([d(10), d(11), d(12), d(13), d(14)]);
 		expect(beats(aceHigh, nineHigh)).toBe(true);
 		expect(beats(nineHigh, aceHigh)).toBe(false);
+		const queenSpades = evaluateCombo([s(8), s(9), s(10), s(11), s(12)]);
+		const queenHearts = evaluateCombo([h(8), h(9), h(10), h(11), h(12)]);
+		expect(beats(queenSpades, queenHearts)).toBe(true);
+		expect(beats(queenHearts, queenSpades)).toBe(false);
 		const wrapFlush = evaluateCombo([h(14), h(2), h(3), h(4), h(5)]);
 		const sixHighTwoFlush = evaluateCombo([h(2), h(3), h(4), h(5), h(6)]);
 		expect(beats(aceHigh, wrapFlush)).toBe(true);
@@ -312,7 +330,10 @@ describe('listCombos', () => {
 			triple: 1,
 			'full-house': 1,
 		});
-		expect(entries[entries.length - 1]?.combo).toEqual({
+		const fullHouse = entries[entries.length - 1]!;
+		expect(fullHouse.mask).toBe(31);
+		expect(fullHouse.cards).toEqual([c(8), s(8), d(12), h(12), s(12)]);
+		expect(fullHouse.combo).toEqual({
 			category: 'full-house',
 			count: 5,
 			key: [12],
@@ -323,7 +344,10 @@ describe('listCombos', () => {
 		const flush = listCombos([h(3), h(5), h(7), h(9), h(11)]);
 		expect(flush).toHaveLength(6);
 		expect(categoryCounts(flush)).toEqual({ single: 5, flush: 1 });
-		expect(flush[flush.length - 1]?.combo).toEqual({
+		const flushPlay = flush[flush.length - 1]!;
+		expect(flushPlay.mask).toBe(31);
+		expect(flushPlay.cards).toEqual([h(3), h(5), h(7), h(9), h(11)]);
+		expect(flushPlay.combo).toEqual({
 			category: 'flush',
 			count: 5,
 			key: [11, 3],
@@ -331,7 +355,10 @@ describe('listCombos', () => {
 		const straightFlush = listCombos([c(5), c(6), c(7), c(8), c(9)]);
 		expect(straightFlush).toHaveLength(6);
 		expect(categoryCounts(straightFlush)).toEqual({ single: 5, 'straight-flush': 1 });
-		expect(straightFlush[straightFlush.length - 1]?.combo).toEqual({
+		const straightFlushPlay = straightFlush[straightFlush.length - 1]!;
+		expect(straightFlushPlay.mask).toBe(31);
+		expect(straightFlushPlay.cards).toEqual([c(5), c(6), c(7), c(8), c(9)]);
+		expect(straightFlushPlay.combo).toEqual({
 			category: 'straight-flush',
 			count: 5,
 			key: [9, 2],
@@ -407,5 +434,12 @@ describe('scoreRound', () => {
 	test('throws when the winner still holds cards or the seat count is wrong', () => {
 		expect(() => scoreRound([1, 2, 3, 4], 0)).toThrow();
 		expect(() => scoreRound([0, 0, 0], 0)).toThrow();
+	});
+
+	test('rejects non-integer or out-of-range remaining counts before scoring', () => {
+		expect(() => scoreRound([0, 14, 1, 1], 0)).toThrow(); // 14 exceeds the 13-card hand
+		expect(() => scoreRound([0, -1, 2, 3], 0)).toThrow(); // negative count
+		expect(() => scoreRound([0, 2.5, 2, 3], 0)).toThrow(); // fractional count
+		expect(() => scoreRound([0, Number.NaN, 2, 3], 0)).toThrow(); // NaN is not an integer
 	});
 });

@@ -9,6 +9,7 @@ import {
 	createTrick,
 	advanceTrick,
 	type TrickAction,
+	type TrickRejection,
 	type TrickState,
 } from './trick';
 
@@ -32,7 +33,7 @@ function expectRejected<Play>(
 	seat: number,
 	action: TrickAction<Play>,
 	beats: (play: Play, incumbent: Play) => boolean,
-	rejection: string,
+	rejection: TrickRejection,
 ): void {
 	const snapshot = structuredClone(state);
 	expect(checkTrickAction(state, seat, action, beats)).toBe(rejection);

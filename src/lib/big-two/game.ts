@@ -75,30 +75,53 @@ export function viewFor(state: BigTwoHandState, seat: SeatIndex): BigTwoTurnView
 	};
 }
 
+/** Runtime payload shape: integer rank 2–14 and one of the four suits. */
+function isWellFormedCard(card: Card): boolean {
+	return (
+		typeof card.rank === 'number' &&
+		Number.isInteger(card.rank) &&
+		card.rank >= 2 &&
+		card.rank <= 14 &&
+		(card.suit === 'hearts' ||
+			card.suit === 'diamonds' ||
+			card.suit === 'clubs' ||
+			card.suit === 'spades')
+	);
+}
+
 /**
- * Value-based selection guard: nonempty, no repeated rank+suit, every card
- * owned by the acting seat. Runs before classification so duplicates and
- * forged cards report 'invalid-selection', never 'invalid-combo'.
+ * Value-based selection guard on the raw submitted payload: every card
+ * well-formed, no repeated rank+suit, every card owned by the acting seat —
+ * all through one strict identity matcher, so a forged card of the right
+ * string shape can never pass. Runs before classification so malformed or
+ * forged payloads report 'invalid-selection', never 'invalid-combo'.
  */
 function isOwnedSelection(hand: readonly Card[], selection: readonly Card[]): boolean {
 	if (selection.length === 0) return false;
-	const owned = new Set(hand.map((card) => `${card.rank}:${card.suit}`));
-	const seen = new Set<string>();
-	for (const card of selection) {
-		const identity = `${card.rank}:${card.suit}`;
-		if (seen.has(identity) || !owned.has(identity)) return false;
-		seen.add(identity);
+	for (let index = 0; index < selection.length; index += 1) {
+		const card = selection[index]!;
+		if (!isWellFormedCard(card)) return false;
+		if (!hand.some((held) => held.rank === card.rank && held.suit === card.suit)) return false;
+		for (let prior = 0; prior < index; prior += 1) {
+			const earlier = selection[prior]!;
+			if (earlier.rank === card.rank && earlier.suit === card.suit) return false;
+		}
 	}
 	return true;
 }
 
-/** Remove played cards from a hand by value (rank+suit); ownership is pre-validated. */
+/**
+ * Remove played cards from a hand by strict card identity. Ownership was
+ * already validated, so a non-match is a programming error and throws
+ * instead of silently discarding a different card.
+ */
 function removeCards(hand: readonly Card[], played: readonly Card[]): readonly Card[] {
 	const remaining = hand.map(cloneCard);
 	for (const card of played) {
 		const index = remaining.findIndex(
 			(owned) => owned.rank === card.rank && owned.suit === card.suit,
 		);
+		if (index < 0) throw new Error(`played card ${card.rank}:${card.suit} is not in the hand`);
 		remaining.splice(index, 1);
 	}
 	return remaining;
@@ -151,12 +174,14 @@ export function checkAction(view: BigTwoTurnView, action: BigTwoAction): BigTwoC
 
 /**
  * Enumerate the acting seat's combos once and filter the legal subset through
- * the same opening predicate and trick check as checkAction. Inactive views
- * (not the turn, or hand over) expose no combos and no pass.
+ * the same opening predicate and trick check as checkAction. `combos` is
+ * always the full listCombos(view.hand) result — decomposition needs every
+ * entry even on inactive views (not the turn, or hand over), where only
+ * `legal` and `canPass` are restricted.
  */
 export function analyzeTurn(view: BigTwoTurnView): BigTwoTurnAnalysis {
-	if (checkTrickTurn(view.trick, view.seat)) return { combos: [], legal: [], canPass: false };
 	const combos = listCombos(view.hand);
+	if (checkTrickTurn(view.trick, view.seat)) return { combos, legal: [], canPass: false };
 	const legal = combos.filter((entry: BigTwoComboEntry) => {
 		if (!isOpeningLegal(entry.cards, view.firstPlay)) return false;
 		const action: TrickAction<BigTwoPlay> = {

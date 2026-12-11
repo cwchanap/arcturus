@@ -281,6 +281,9 @@ describe('selection validation on the active turn', () => {
 			[{ rank: 3 }], // missing suit
 			[{ rank: 3, suit: 'stars' }], // unknown suit
 			[{ rank: 3.5, suit: 'hearts' }], // non-integer rank
+			[null], // non-object entry
+			[undefined], // non-object entry
+			[42], // primitive entry
 		];
 		const snapshot = JSON.stringify(state);
 		for (const cards of cases) {

@@ -28,8 +28,8 @@ export interface BigTwoCombo {
 
 /** A played card set together with its evaluated combo; cards are cloned results. */
 export interface BigTwoPlay {
-	cards: readonly Readonly<Card>[];
-	combo: BigTwoCombo;
+	readonly cards: readonly Readonly<Card>[];
+	readonly combo: BigTwoCombo;
 }
 
 /** One legal subset found by listCombos; mask bit i refers to the canonical hand order. */

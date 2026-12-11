@@ -26,7 +26,9 @@ function seatView(
 		firstPlay?: boolean;
 	} = {},
 ): BigTwoTurnView {
-	const [seat1, seat2, seat3] = options.oppCounts ?? [13, 13, 13];
+	// Default opponent counts: seat 1 already spent its lead cards, seats 2–3
+	// still hold full hands.
+	const [seat1, seat2, seat3] = options.oppCounts ?? [13 - (options.lead?.length ?? 0), 13, 13];
 	const lead = options.lead ? { seat: 1, play: evaluateCombo(options.lead) } : null;
 	return {
 		seat: 0,
@@ -133,7 +135,8 @@ describe('TUNING', () => {
 		expect(Object.isFrozen(TUNING)).toBe(true);
 		for (const record of Object.values(TUNING)) expect(Object.isFrozen(record)).toBe(true);
 		expect(() => {
-			(TUNING.hint as { followCeiling: number }).followCeiling = 2;
+			// @ts-expect-error the readonly TUNING type refuses direct retuning
+			TUNING.hint.followCeiling = 2;
 		}).toThrow();
 		// The failed write left every profile at its pinned value.
 		expect(TUNING.hint.followCeiling).toBe(14);
@@ -145,7 +148,8 @@ describe('minimum-play cost', () => {
 		const hands: readonly Card[][] = [
 			// Quad of aces with a king kicker choice and a small pair.
 			[s(14), h(14), d(14), c(14), s(13), c(3), d(3)],
-			// Triple aces, triple 2s and a king: the optimal line is a full house plus the king.
+			// Triple aces, triple 2s and a king: no five-card combo covers all seven
+			// cards, so the optimum is three plays — e.g. the two triples plus the king.
 			[s(14), h(14), d(14), c(2), h(2), d(2), s(13)],
 			// Suited run: flush-or-straight choices with a leftover pair.
 			[d(3), d(4), d(5), d(6), d(7), d(8), d(9)],
@@ -403,9 +407,10 @@ describe('ordinary play', () => {
 	});
 
 	test('a pair follow whose only legal beat is the 2 pair is passed, holding the 2s', () => {
-		// Pair 2s + two junk singles: playing the 2 pair is partition-preserving,
-		// but it is control and above every ceiling, so holdControl profiles pass.
-		const view = seatView([s(2), h(2), d(3), c(4)], { lead: [d(13), h(13)] });
+		// Pair 2s + two junk singles (no 3♦: the opening already happened): playing
+		// the 2 pair is partition-preserving, but it is control and above every
+		// ceiling, so holdControl profiles pass.
+		const view = seatView([s(2), h(2), d(5), c(4)], { lead: [d(13), h(13)] });
 		for (const profile of ['tight-aggressive', 'tight-passive', 'loose-passive', 'hint'] as const) {
 			expect(suggestAction(view, profile)).toEqual({ type: 'pass' });
 		}

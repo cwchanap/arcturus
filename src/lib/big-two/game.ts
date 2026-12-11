@@ -27,6 +27,11 @@ function cloneCard(card: Card): Card {
 	return { rank: card.rank, suit: card.suit };
 }
 
+/** Strict card identity: value equality on rank+suit, never object identity. */
+function sameCard(a: Card, b: Card): boolean {
+	return a.rank === b.rank && a.suit === b.suit;
+}
+
 /** Fresh lead payload: new TrickLead/BigTwoPlay objects, cloned cards and combo key. */
 function cloneLead(lead: TrickLead<BigTwoPlay>): TrickLead<BigTwoPlay> {
 	return {
@@ -75,8 +80,12 @@ export function viewFor(state: BigTwoHandState, seat: SeatIndex): BigTwoTurnView
 	};
 }
 
-/** Runtime payload shape: integer rank 2–14 and one of the four suits. */
+/**
+ * Runtime payload shape: a plain object entry with integer rank 2–14 and one
+ * of the four suits. null/undefined/primitive entries are malformed too.
+ */
 function isWellFormedCard(card: Card): boolean {
+	if (card === null || typeof card !== 'object') return false;
 	return (
 		typeof card.rank === 'number' &&
 		Number.isInteger(card.rank) &&
@@ -101,10 +110,10 @@ function isOwnedSelection(hand: readonly Card[], selection: readonly Card[]): bo
 	for (let index = 0; index < selection.length; index += 1) {
 		const card = selection[index]!;
 		if (!isWellFormedCard(card)) return false;
-		if (!hand.some((held) => held.rank === card.rank && held.suit === card.suit)) return false;
+		if (!hand.some((held) => sameCard(held, card))) return false;
 		for (let prior = 0; prior < index; prior += 1) {
 			const earlier = selection[prior]!;
-			if (earlier.rank === card.rank && earlier.suit === card.suit) return false;
+			if (sameCard(earlier, card)) return false;
 		}
 	}
 	return true;
@@ -118,9 +127,7 @@ function isOwnedSelection(hand: readonly Card[], selection: readonly Card[]): bo
 function removeCards(hand: readonly Card[], played: readonly Card[]): readonly Card[] {
 	const remaining = hand.map(cloneCard);
 	for (const card of played) {
-		const index = remaining.findIndex(
-			(owned) => owned.rank === card.rank && owned.suit === card.suit,
-		);
+		const index = remaining.findIndex((owned) => sameCard(owned, card));
 		if (index < 0) throw new Error(`played card ${card.rank}:${card.suit} is not in the hand`);
 		remaining.splice(index, 1);
 	}

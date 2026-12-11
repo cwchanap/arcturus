@@ -23,7 +23,7 @@ function deepFreeze<T>(value: T): T {
 }
 
 /** Pinned initial knobs: Shark, Maniac, Rock, Station and the Hint helper. */
-export const TUNING = deepFreeze({
+export const TUNING: Readonly<Record<BigTwoProfileId, BigTwoTuning>> = deepFreeze({
 	'tight-aggressive': { holdControl: 1, followCeiling: 14 },
 	'loose-aggressive': { holdControl: 0, followCeiling: 14 },
 	'tight-passive': { holdControl: 1, followCeiling: 10 },

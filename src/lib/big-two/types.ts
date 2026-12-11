@@ -1,5 +1,5 @@
 import type { Card } from '../cards';
-import type { TrickRejection, TrickState } from '../shedding/trick';
+import type { TrickRejection } from '../shedding/trick';
 
 /** Big Two is played by exactly four seats; the shared trick core stays numeric. */
 export type SeatIndex = 0 | 1 | 2 | 3;
@@ -54,11 +54,38 @@ export interface BigTwoResult {
 	readonly deltas: readonly number[];
 }
 
+/**
+ * Readonly decision-view projection of a trick lead: the evaluated play stays
+ * visible, but its seat and cards are frozen so no view consumer can rewrite
+ * authoritative state through the view.
+ */
+export interface BigTwoTrickLead {
+	readonly seat: number;
+	readonly play: {
+		readonly cards: readonly Readonly<Card>[];
+		readonly combo: BigTwoCombo;
+	};
+}
+
+/**
+ * Readonly projection of the shared TrickState for Big Two outputs. Any
+ * TrickState (mutable fields) is assignable to this, so game code needs no
+ * conversion — while consumers of a BigTwoTrickView cannot mutate any field,
+ * down to the lead's cards.
+ */
+export interface BigTwoTrickView {
+	readonly seatCount: number;
+	readonly turn: number;
+	readonly lead: BigTwoTrickLead | null;
+	readonly passes: number;
+	readonly outSeat: number | null;
+}
+
 /** Complete Big Two hand state; transitions return new states, nothing mutates. */
 export interface BigTwoHandState {
 	/** Remaining cards per seat, each stored in canonical order. */
 	readonly hands: readonly [readonly Card[], readonly Card[], readonly Card[], readonly Card[]];
-	readonly trick: TrickState<BigTwoPlay>;
+	readonly trick: BigTwoTrickView;
 	/** True until the first successful play of the entire hand; never resets afterwards. */
 	readonly firstPlay: boolean;
 	readonly result: BigTwoResult | null;
@@ -67,10 +94,10 @@ export interface BigTwoHandState {
 /** One seat's decision view: own cards plus public counts and trick state only. */
 export interface BigTwoTurnView {
 	readonly seat: SeatIndex;
-	readonly hand: readonly Card[];
+	readonly hand: readonly Readonly<Card>[];
 	readonly remaining: readonly number[];
 	readonly firstPlay: boolean;
-	readonly trick: TrickState<BigTwoPlay>;
+	readonly trick: BigTwoTrickView;
 }
 
 /** Result of validating an action against a view; combo is null for a legal pass. */

@@ -207,11 +207,16 @@ describe('viewFor', () => {
 		const lead = view.trick.lead;
 		if (!lead) throw new Error('expected a lead after the opening play');
 		const snapshot = JSON.stringify(state);
+		// Type-level pin: every direct mutation below must fail to compile.
+		// @ts-expect-error view hand cards are Readonly<Card>
 		view.hand[0].rank = 99;
+		// @ts-expect-error view trick fields are readonly
 		view.trick.turn = 99;
+		// @ts-expect-error view lead seat is readonly
 		lead.seat = 99;
+		// @ts-expect-error view lead cards are Readonly<Card>
 		lead.play.cards[0].rank = 99;
-		(lead.play.combo.key as number[])[0] = 99;
+		(lead.play.combo.key as number[])[0] = 99; // cast-only: the combo key was already readonly
 		expect(JSON.stringify(state)).toBe(snapshot);
 		expect(viewFor(state, 1).trick.turn).not.toBe(99);
 	});
@@ -441,6 +446,7 @@ describe('applyAction state transitions', () => {
 		const snapshot = JSON.stringify({ hands: next.hands, lead: next.trick.lead });
 		(state.hands[1] as Card[]).length = 0;
 		state.hands[2][0].rank = 99;
+		// @ts-expect-error the state's trick projection is readonly too (runtime-only mutation)
 		if (state.trick.lead) state.trick.lead.play.cards[0].rank = 99;
 		expect(JSON.stringify({ hands: next.hands, lead: next.trick.lead })).toBe(snapshot);
 		expect(next.hands[1]).toHaveLength(13);
@@ -491,7 +497,16 @@ describe('going out and scoring', () => {
 		const accepted: string[] = [];
 		for (const [seat, action] of lastSeats) {
 			state = nextState(applyAction(state, seat, action));
-			if (action.type === 'play') accepted.push(...action.cards.map(identityOf));
+			if (action.type === 'play') {
+				accepted.push(...action.cards.map(identityOf));
+				// Independent accounting after every accepted play: accepted so far
+				// and the four remaining hands must still partition the 52 unique
+				// deck cards exactly, with no duplicates anywhere.
+				const remainingIdentities = state.hands.flat().map(identityOf);
+				expect(new Set(accepted).size).toBe(accepted.length);
+				expect(accepted.length + remainingIdentities.length).toBe(52);
+				expect(new Set([...accepted, ...remainingIdentities]).size).toBe(52);
+			}
 		}
 		expect(state.result).toEqual({
 			winner: 1,

@@ -1,13 +1,7 @@
 import type { AIPersonality } from '../poker/types';
 import { analyzeTurn } from './game';
-import { compareCards } from './rules';
-import type {
-	BigTwoAction,
-	BigTwoCombo,
-	BigTwoComboCategory,
-	BigTwoComboEntry,
-	BigTwoTurnView,
-} from './types';
+import { compareCards, compareStrength } from './rules';
+import type { BigTwoAction, BigTwoComboCategory, BigTwoComboEntry, BigTwoTurnView } from './types';
 
 /** Bot profiles reuse the Hold'em personality ids plus the hint pseudo-profile. */
 export type BigTwoProfileId = AIPersonality | 'hint';
@@ -20,26 +14,22 @@ export interface BigTwoTuning {
 	readonly followCeiling: number;
 }
 
+/** Runtime-freeze TUNING (and each profile record) so no consumer can retune a bot. */
+function deepFreeze<T>(value: T): T {
+	for (const nested of Object.values(value as Record<string, unknown>)) {
+		if (nested && typeof nested === 'object') deepFreeze(nested);
+	}
+	return Object.freeze(value);
+}
+
 /** Pinned initial knobs: Shark, Maniac, Rock, Station and the Hint helper. */
-export const TUNING = {
+export const TUNING = deepFreeze({
 	'tight-aggressive': { holdControl: 1, followCeiling: 14 },
 	'loose-aggressive': { holdControl: 0, followCeiling: 14 },
 	'tight-passive': { holdControl: 1, followCeiling: 10 },
 	'loose-passive': { holdControl: 1, followCeiling: 12 },
 	hint: { holdControl: 1, followCeiling: 14 },
-} satisfies Record<BigTwoProfileId, BigTwoTuning>;
-
-/** Category strength within the same card count (types.ts orders these weakest to strongest). */
-const CATEGORY_STRENGTH: Record<BigTwoComboCategory, number> = {
-	single: 1,
-	pair: 2,
-	triple: 3,
-	straight: 4,
-	flush: 5,
-	'full-house': 6,
-	'four-of-kind': 7,
-	'straight-flush': 8,
-};
+} satisfies Record<BigTwoProfileId, BigTwoTuning>);
 
 /** A strong five-card incumbent: full house or stronger — never a 2-containing flush. */
 const STRONG_FIVE_CARDS = new Set<BigTwoComboCategory>([
@@ -47,20 +37,6 @@ const STRONG_FIVE_CARDS = new Set<BigTwoComboCategory>([
 	'four-of-kind',
 	'straight-flush',
 ]);
-
-function compareKeys(a: readonly number[], b: readonly number[]): number {
-	const length = Math.max(a.length, b.length);
-	for (let i = 0; i < length; i += 1) {
-		const diff = (a[i] ?? 0) - (b[i] ?? 0);
-		if (diff !== 0) return diff;
-	}
-	return 0;
-}
-
-/** Same-count strength: category first, then the strict comparison key. */
-function compareStrength(a: BigTwoCombo, b: BigTwoCombo): number {
-	return CATEGORY_STRENGTH[a.category] - CATEGORY_STRENGTH[b.category] || compareKeys(a.key, b.key);
-}
 
 /** Final tie-break: canonical card IDs, i.e. positions in the canonical hand order. */
 function compareCanonical(a: BigTwoComboEntry, b: BigTwoComboEntry): number {
@@ -152,10 +128,10 @@ export function computeMinPlays(
 	return cost;
 }
 
-const PASS: BigTwoAction = { type: 'pass' };
+const PASS: BigTwoAction = Object.freeze({ type: 'pass' });
 
 function playAction(entry: BigTwoComboEntry): BigTwoAction {
-	// Clone the cards: combo entries reuse the input view's card objects.
+	// Fresh cards so the returned action never shares objects with any view.
 	return { type: 'play', cards: entry.cards.map((card) => ({ ...card })) };
 }
 
@@ -171,7 +147,9 @@ export function suggestAction(
 	profileId: BigTwoProfileId,
 ): BigTwoAction | null {
 	const analysis = analyzeTurn(view);
-	if (analysis.combos.length === 0) return null;
+	// Inactive views keep their full combo list for decomposition but expose
+	// no legal plays and no pass — not actionable, so no suggestion.
+	if (analysis.legal.length === 0 && !analysis.canPass) return null;
 	const tuning = TUNING[profileId];
 	const handSize = view.hand.length;
 	const full = (1 << handSize) - 1;

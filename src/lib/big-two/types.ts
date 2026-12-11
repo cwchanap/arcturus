@@ -35,7 +35,7 @@ export interface BigTwoPlay {
 /** One legal subset found by listCombos; mask bit i refers to the canonical hand order. */
 export interface BigTwoComboEntry {
 	readonly mask: number;
-	readonly cards: readonly Card[];
+	readonly cards: readonly Readonly<Card>[];
 	readonly combo: BigTwoCombo;
 }
 
@@ -84,7 +84,12 @@ export interface BigTwoTrickView {
 /** Complete Big Two hand state; transitions return new states, nothing mutates. */
 export interface BigTwoHandState {
 	/** Remaining cards per seat, each stored in canonical order. */
-	readonly hands: readonly [readonly Card[], readonly Card[], readonly Card[], readonly Card[]];
+	readonly hands: readonly [
+		readonly Readonly<Card>[],
+		readonly Readonly<Card>[],
+		readonly Readonly<Card>[],
+		readonly Readonly<Card>[],
+	];
 	readonly trick: BigTwoTrickView;
 	/** True until the first successful play of the entire hand; never resets afterwards. */
 	readonly firstPlay: boolean;

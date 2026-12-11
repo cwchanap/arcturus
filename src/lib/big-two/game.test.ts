@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { createShuffledDeck, type Card, type Rank, type Suit } from '../cards';
+import { createDeck, createShuffledDeck, type Card, type Rank, type Suit } from '../cards';
 import { createTrick } from '../shedding/trick';
 import { analyzeTurn, applyAction, checkAction, createBigTwoHand, viewFor } from './game';
 import { compareCards, evaluateCombo, listCombos, scoreRound } from './rules';
@@ -207,15 +207,16 @@ describe('viewFor', () => {
 		const lead = view.trick.lead;
 		if (!lead) throw new Error('expected a lead after the opening play');
 		const snapshot = JSON.stringify(state);
-		// Type-level pin: every direct mutation below must fail to compile.
+		// Type-level pin: every direct mutation below must fail to compile. Card
+		// mutations assign a valid Rank so the only possible error is readonly.
 		// @ts-expect-error view hand cards are Readonly<Card>
-		view.hand[0].rank = 99;
+		view.hand[0].rank = 5;
 		// @ts-expect-error view trick fields are readonly
 		view.trick.turn = 99;
 		// @ts-expect-error view lead seat is readonly
 		lead.seat = 99;
 		// @ts-expect-error view lead cards are Readonly<Card>
-		lead.play.cards[0].rank = 99;
+		lead.play.cards[0].rank = 5;
 		(lead.play.combo.key as number[])[0] = 99; // cast-only: the combo key was already readonly
 		expect(JSON.stringify(state)).toBe(snapshot);
 		expect(viewFor(state, 1).trick.turn).not.toBe(99);
@@ -433,9 +434,9 @@ describe('applyAction state transitions', () => {
 		const cards = hand('3♦ 3♣');
 		const next = nextState(applyAction(state, 0, { type: 'play', cards }));
 		const snapshot = JSON.stringify({ hands: next.hands, lead: next.trick.lead });
-		cards[0].rank = 99;
+		cards[0].rank = 5;
 		cards[1].suit = 'spades';
-		state.hands[1][0].rank = 99;
+		(state.hands[1][0] as Card).rank = 5;
 		expect(next.trick.lead?.play.cards).toEqual(hand('3♦ 3♣'));
 		expect(JSON.stringify({ hands: next.hands, lead: next.trick.lead })).toBe(snapshot);
 	});
@@ -445,9 +446,10 @@ describe('applyAction state transitions', () => {
 		const next = nextState(applyAction(state, 1, PASS));
 		const snapshot = JSON.stringify({ hands: next.hands, lead: next.trick.lead });
 		(state.hands[1] as Card[]).length = 0;
-		state.hands[2][0].rank = 99;
-		// @ts-expect-error the state's trick projection is readonly too (runtime-only mutation)
-		if (state.trick.lead) state.trick.lead.play.cards[0].rank = 99;
+		(state.hands[2][0] as Card).rank = 5;
+		// @ts-expect-error the state's trick projection is readonly too; a valid
+		// Rank keeps the only error the readonly one (runtime-only mutation)
+		if (state.trick.lead) state.trick.lead.play.cards[0].rank = 5;
 		expect(JSON.stringify({ hands: next.hands, lead: next.trick.lead })).toBe(snapshot);
 		expect(next.hands[1]).toHaveLength(13);
 	});
@@ -495,17 +497,18 @@ describe('going out and scoring', () => {
 		];
 		let state = makeState(MIXED);
 		const accepted: string[] = [];
+		const deckIdentities = new Set(createDeck().map(identityOf));
 		for (const [seat, action] of lastSeats) {
 			state = nextState(applyAction(state, seat, action));
 			if (action.type === 'play') {
 				accepted.push(...action.cards.map(identityOf));
 				// Independent accounting after every accepted play: accepted so far
-				// and the four remaining hands must still partition the 52 unique
-				// deck cards exactly, with no duplicates anywhere.
-				const remainingIdentities = state.hands.flat().map(identityOf);
-				expect(new Set(accepted).size).toBe(accepted.length);
-				expect(accepted.length + remainingIdentities.length).toBe(52);
-				expect(new Set([...accepted, ...remainingIdentities]).size).toBe(52);
+				// and the four remaining hands must still be exactly the 52 real deck
+				// cards — same size, no duplicates, no invented identities.
+				const inPlay = [...accepted, ...state.hands.flat().map(identityOf)];
+				expect(inPlay.length).toBe(52);
+				expect(new Set(inPlay).size).toBe(inPlay.length);
+				expect(inPlay.every((identity) => deckIdentities.has(identity))).toBe(true);
 			}
 		}
 		expect(state.result).toEqual({

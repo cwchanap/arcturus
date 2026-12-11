@@ -224,9 +224,16 @@ function cardsToPoints(count: number): number {
  * Points each loser pays the winner: 1/card for 1–9 cards left, 2/card for
  * 10–12, 3/card for 13. Returns signed deltas for all four seats — zero-sum,
  * the winner gains the losers' sum, and the max single-seat loss is 39.
+ * Throws when the seat count is wrong, any count is not an integer within
+ * 0–13, or the winner still holds cards.
  */
 export function scoreRound(remaining: readonly number[], winnerSeat: SeatIndex): readonly number[] {
 	if (remaining.length !== 4) throw new Error('Big Two has exactly four seats');
+	for (const count of remaining) {
+		if (!Number.isInteger(count) || count < 0 || count > 13) {
+			throw new Error('remaining card counts must be integers 0–13');
+		}
+	}
 	if (remaining[winnerSeat] !== 0) throw new Error('the winner must have no remaining cards');
 	let winnerDelta = 0;
 	const deltas = remaining.map((count, seat) => {

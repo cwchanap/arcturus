@@ -8,9 +8,11 @@ import type {
 	BigTwoApplyResult,
 	BigTwoCheckResult,
 	BigTwoCombo,
+	BigTwoComboCategory,
 	BigTwoHandState,
 	BigTwoPlay,
 	BigTwoResult,
+	BigTwoTrickLead,
 	SeatIndex,
 } from './types';
 
@@ -226,7 +228,7 @@ describe('viewFor', () => {
 describe('opening play legality', () => {
 	test('the 3♦ opens as a single, pair, triple, and five-card straight', () => {
 		const state = makeState(PRIMARY);
-		const cases: readonly (readonly [string, string, readonly number[]])[] = [
+		const cases: readonly (readonly [string, BigTwoComboCategory, readonly number[]])[] = [
 			['3♦', 'single', [3, 1]],
 			['3♦ 3♣', 'pair', [3, 2]],
 			['3♦ 3♣ 3♥', 'triple', [3]],
@@ -462,7 +464,7 @@ describe('going out and scoring', () => {
 		expect(next.trick.outSeat).toBe(0);
 		expect(next.trick.turn).toBe(0);
 		expect(next.trick.passes).toBe(0);
-		const winningLead = {
+		const winningLead: BigTwoTrickLead = {
 			seat: 0,
 			play: { cards: hand('3♦'), combo: { category: 'single', count: 1, key: [3, 1] } },
 		};

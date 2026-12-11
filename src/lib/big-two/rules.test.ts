@@ -447,6 +447,214 @@ describe('listCombos', () => {
 		}
 		expect(listCombos([...thirteen.slice(5), ...thirteen.slice(0, 5)])).toEqual(entries);
 	});
+
+	// Regression for the five-card validity pre-filter in listCombos: only
+	// same-suit sets, distinct-rank 3–A spans, 4+1 and 3+2 shapes may reach
+	// the shared classifier; everything else must be skipped exactly as the
+	// classifier rejects it. Each 13-card hand below is fully hand-counted —
+	// masks, canonical card sets, categories and featured keys are literals.
+	test('awkward 13-card hands keep exact entries (pre-filter equivalence)', () => {
+		// Hand 1 — suited A-2-3-4-5: the wrap is an ordinary flush, and all
+		// thirteen ranks are present so every rank window 3–A yields one mixed
+		// straight. Canonical: 3♥(1) 4♥(2) 5♥(4) 6♦(8) 7♣(16) 8♣(32) 9♦(64)
+		// 10♠(128) J♣(256) Q♠(512) K♦(1024) A♥(2048) 2♥(4096).
+		const suitedWrap = [
+			h(3),
+			h(4),
+			h(5),
+			d(6),
+			c(7),
+			c(8),
+			d(9),
+			s(10),
+			c(11),
+			s(12),
+			d(13),
+			h(14),
+			h(2),
+		];
+		const wrapEntries = listCombos(suitedWrap);
+		expect(wrapEntries).toHaveLength(22);
+		expect(categoryCounts(wrapEntries)).toEqual({ single: 13, straight: 8, flush: 1 });
+		expectExactEntries(wrapEntries, [
+			[1, [h(3)]],
+			[2, [h(4)]],
+			[4, [h(5)]],
+			[8, [d(6)]],
+			[16, [c(7)]],
+			[32, [c(8)]],
+			[64, [d(9)]],
+			[128, [s(10)]],
+			[256, [c(11)]],
+			[512, [s(12)]],
+			[1024, [d(13)]],
+			[2048, [h(14)]],
+			[4096, [h(2)]],
+			[31, [h(3), h(4), h(5), d(6), c(7)]],
+			[62, [h(4), h(5), d(6), c(7), c(8)]],
+			[124, [h(5), d(6), c(7), c(8), d(9)]],
+			[248, [d(6), c(7), c(8), d(9), s(10)]],
+			[496, [c(7), c(8), d(9), s(10), c(11)]],
+			[992, [c(8), d(9), s(10), c(11), s(12)]],
+			[1984, [d(9), s(10), c(11), s(12), d(13)]],
+			[3968, [s(10), c(11), s(12), d(13), h(14)]],
+			[6151, [h(3), h(4), h(5), h(14), h(2)]],
+		]);
+		expect(wrapEntries[13]?.combo).toEqual({ category: 'straight', count: 5, key: [7, 2] });
+		// The suited A-2-3-4-5 flush: straight flush containing a 2 → flush.
+		expect(wrapEntries[21]?.combo).toEqual({ category: 'flush', count: 5, key: [15, 3] });
+
+		// Hand 2 — mixed 2-3-4-5-6 (would-be mask 2077) and mixed Q-K-A-2-3
+		// (would-be masks 3841/…): both 2-runs stay rejected, so the exact
+		// list contains only the clean 3–A windows (the {3–7} window twice:
+		// once per 3, equal keys ordered by card sequence). Canonical:
+		// 3♣(1) 3♠(2) 4♥(4) 5♦(8) 6♣(16) 7♠(32) 8♦(64) 9♠(128) Q♥(256)
+		// K♣(512) A♦(1024) 2♦(2048) 2♥(4096).
+		const mixedRuns = [
+			c(3),
+			s(3),
+			h(4),
+			d(5),
+			c(6),
+			s(7),
+			d(8),
+			s(9),
+			h(12),
+			c(13),
+			d(14),
+			d(2),
+			h(2),
+		];
+		const runEntries = listCombos(mixedRuns);
+		expect(runEntries).toHaveLength(19);
+		expect(categoryCounts(runEntries)).toEqual({ single: 13, pair: 2, straight: 4 });
+		expectExactEntries(runEntries, [
+			[1, [c(3)]],
+			[2, [s(3)]],
+			[4, [h(4)]],
+			[8, [d(5)]],
+			[16, [c(6)]],
+			[32, [s(7)]],
+			[64, [d(8)]],
+			[128, [s(9)]],
+			[256, [h(12)]],
+			[512, [c(13)]],
+			[1024, [d(14)]],
+			[2048, [d(2)]],
+			[4096, [h(2)]],
+			[3, [c(3), s(3)]],
+			[6144, [d(2), h(2)]],
+			[61, [c(3), h(4), d(5), c(6), s(7)]],
+			[62, [s(3), h(4), d(5), c(6), s(7)]],
+			[124, [h(4), d(5), c(6), s(7), d(8)]],
+			[248, [d(5), c(6), s(7), d(8), s(9)]],
+		]);
+		expect(runEntries.map((entry) => entry.mask)).not.toContain(2077); // 2♦ 3♣ 4♥ 5♦ 6♣
+		expect(runEntries.map((entry) => entry.mask)).not.toContain(3841); // Q♥ K♣ A♦ 2♦ 3♣
+
+		// Hand 3 — four 7s plus nine spread kickers: only quad+kicker plays
+		// among five-card entries. Canonical: 3♦(1) 4♣(2) 5♥(4) 7♦(8) 7♣(16)
+		// 7♥(32) 7♠(64) 9♦(128) J♠(256) Q♠(512) K♦(1024) A♣(2048) 2♥(4096).
+		const quadHand = [
+			d(3),
+			c(4),
+			h(5),
+			d(7),
+			c(7),
+			h(7),
+			s(7),
+			d(9),
+			s(11),
+			s(12),
+			d(13),
+			c(14),
+			h(2),
+		];
+		const quadEntries = listCombos(quadHand);
+		expect(quadEntries).toHaveLength(32);
+		expect(categoryCounts(quadEntries)).toEqual({
+			single: 13,
+			pair: 6,
+			triple: 4,
+			'four-of-kind': 9,
+		});
+		expectExactEntries(quadEntries, [
+			[1, [d(3)]],
+			[2, [c(4)]],
+			[4, [h(5)]],
+			[8, [d(7)]],
+			[16, [c(7)]],
+			[32, [h(7)]],
+			[64, [s(7)]],
+			[128, [d(9)]],
+			[256, [s(11)]],
+			[512, [s(12)]],
+			[1024, [d(13)]],
+			[2048, [c(14)]],
+			[4096, [h(2)]],
+			[24, [d(7), c(7)]],
+			[40, [d(7), h(7)]],
+			[48, [c(7), h(7)]],
+			[72, [d(7), s(7)]],
+			[80, [c(7), s(7)]],
+			[96, [h(7), s(7)]],
+			[56, [d(7), c(7), h(7)]],
+			[88, [d(7), c(7), s(7)]],
+			[104, [d(7), h(7), s(7)]],
+			[112, [c(7), h(7), s(7)]],
+			[121, [d(3), d(7), c(7), h(7), s(7)]],
+			[122, [c(4), d(7), c(7), h(7), s(7)]],
+			[124, [h(5), d(7), c(7), h(7), s(7)]],
+			[248, [d(7), c(7), h(7), s(7), d(9)]],
+			[376, [d(7), c(7), h(7), s(7), s(11)]],
+			[632, [d(7), c(7), h(7), s(7), s(12)]],
+			[1144, [d(7), c(7), h(7), s(7), d(13)]],
+			[2168, [d(7), c(7), h(7), s(7), c(14)]],
+			[4216, [d(7), c(7), h(7), s(7), h(2)]],
+		]);
+		expect(quadEntries[31]?.combo).toEqual({ category: 'four-of-kind', count: 5, key: [7] });
+
+		// Hand 4 — a 2-high flush: 4-6-8-10♥ plus 2♥, classified as a plain
+		// flush keyed [15, 3]. Canonical: 3♦(1) 4♥(2) 5♦(4) 5♣(8) 6♥(16)
+		// 8♥(32) 9♣(64) 10♥(128) Q♠(256) K♠(512) A♦(1024) A♠(2048) 2♥(4096).
+		const twoHighFlush = [
+			d(3),
+			h(4),
+			d(5),
+			c(5),
+			h(6),
+			h(8),
+			c(9),
+			h(10),
+			s(12),
+			s(13),
+			d(14),
+			s(14),
+			h(2),
+		];
+		const flushEntries = listCombos(twoHighFlush);
+		expect(flushEntries).toHaveLength(16);
+		expect(categoryCounts(flushEntries)).toEqual({ single: 13, pair: 2, flush: 1 });
+		expectExactEntries(flushEntries, [
+			[1, [d(3)]],
+			[2, [h(4)]],
+			[4, [d(5)]],
+			[8, [c(5)]],
+			[16, [h(6)]],
+			[32, [h(8)]],
+			[64, [c(9)]],
+			[128, [h(10)]],
+			[256, [s(12)]],
+			[512, [s(13)]],
+			[1024, [d(14)]],
+			[2048, [s(14)]],
+			[4096, [h(2)]],
+			[12, [d(5), c(5)]],
+			[3072, [d(14), s(14)]],
+			[4274, [h(4), h(6), h(8), h(10), h(2)]],
+		]);
+		expect(flushEntries[15]?.combo).toEqual({ category: 'flush', count: 5, key: [15, 3] });
+	});
 });
 
 describe('scoreRound', () => {

@@ -271,6 +271,42 @@ describe('selection validation on the active turn', () => {
 		expect(rejectionOf(checkAction(viewFor(state, 0), play('3♦ 14♣')))).toBe('invalid-selection');
 	});
 
+	test('malformed card shapes are invalid-selection on check and apply', () => {
+		const state = makeState(PRIMARY);
+		const forged = (cards: unknown[]): BigTwoAction =>
+			({ type: 'play', cards }) as unknown as BigTwoAction;
+		const cases: readonly unknown[][] = [
+			[{ rank: '10', suit: 'hearts' }], // string rank
+			[{ rank: 15, suit: 'hearts' }], // out-of-range rank
+			[{ rank: 3 }], // missing suit
+			[{ rank: 3, suit: 'stars' }], // unknown suit
+			[{ rank: 3.5, suit: 'hearts' }], // non-integer rank
+		];
+		const snapshot = JSON.stringify(state);
+		for (const cards of cases) {
+			expect(rejectionOf(checkAction(viewFor(state, 0), forged(cards)))).toBe('invalid-selection');
+			expect(rejectionOf(applyAction(state, 0, forged(cards)))).toBe('invalid-selection');
+		}
+		expect(JSON.stringify(state)).toBe(snapshot);
+	});
+
+	test('the forged-10♥ repro: rejected outright, no card vanishes, lead unchanged', () => {
+		// Seat 1 owns 10♥ and 2♥. A string-rank "10♥" once passed the string-key
+		// ownership check, evaluated as a single, and removeCards' splice(-1, 1)
+		// then silently discarded the 2♥ instead.
+		const state = stateAfterOpening();
+		const forged = {
+			type: 'play',
+			cards: [{ rank: '10', suit: 'hearts' }],
+		} as unknown as BigTwoAction;
+		expect(rejectionOf(checkAction(viewFor(state, 1), forged))).toBe('invalid-selection');
+		expect(rejectionOf(applyAction(state, 1, forged))).toBe('invalid-selection');
+		expect(state.hands[1]).toHaveLength(13);
+		expect(state.hands[1].some((c) => c.rank === 10 && c.suit === 'hearts')).toBe(true);
+		expect(state.hands[1].some((c) => c.rank === 2 && c.suit === 'hearts')).toBe(true);
+		expect(state.trick.lead?.play.cards).toEqual(hand('3♦'));
+	});
+
 	test('a duplicated card identity is invalid-selection', () => {
 		const state = makeState(PRIMARY);
 		expect(rejectionOf(checkAction(viewFor(state, 0), play('3♦ 3♦')))).toBe('invalid-selection');
@@ -577,18 +613,20 @@ describe('analyzeTurn', () => {
 		}
 	});
 
-	test('inactive views expose nothing: wrong turn or ended hand', () => {
+	test('inactive views keep the full combo list but expose no legal plays and no pass', () => {
 		const midGame = stateAfterOpening();
 		for (const seat of [0, 2, 3] as SeatIndex[]) {
-			expect(analyzeTurn(viewFor(midGame, seat))).toEqual({
-				combos: [],
-				legal: [],
-				canPass: false,
-			});
+			const analysis = analyzeTurn(viewFor(midGame, seat));
+			expect(analysis.combos).toEqual(listCombos(midGame.hands[seat]));
+			expect(analysis.legal).toEqual([]);
+			expect(analysis.canPass).toBe(false);
 		}
 		const ended = endedMini();
 		for (const seat of [0, 1, 2, 3] as SeatIndex[]) {
-			expect(analyzeTurn(viewFor(ended, seat))).toEqual({ combos: [], legal: [], canPass: false });
+			const analysis = analyzeTurn(viewFor(ended, seat));
+			expect(analysis.combos).toEqual(listCombos(ended.hands[seat]));
+			expect(analysis.legal).toEqual([]);
+			expect(analysis.canPass).toBe(false);
 		}
 	});
 

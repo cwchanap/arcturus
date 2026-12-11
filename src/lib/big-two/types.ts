@@ -26,9 +26,9 @@ export interface BigTwoCombo {
 	readonly key: readonly number[];
 }
 
-/** A played card set together with its evaluated combo. */
+/** A played card set together with its evaluated combo; cards are cloned results. */
 export interface BigTwoPlay {
-	cards: readonly Card[];
+	cards: readonly Readonly<Card>[];
 	combo: BigTwoCombo;
 }
 

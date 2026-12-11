@@ -56,6 +56,15 @@ function compareKeys(a: readonly number[], b: readonly number[]): number {
 	return 0;
 }
 
+/**
+ * The single authority for within-count strength: category first, then the
+ * lexicographic comparison key. beats() and the bots' candidate ordering
+ * both compose this instead of restating the tables.
+ */
+export function compareStrength(a: BigTwoCombo, b: BigTwoCombo): number {
+	return CATEGORY_STRENGTH[a.category] - CATEGORY_STRENGTH[b.category] || compareKeys(a.key, b.key);
+}
+
 function assertDistinct(cards: readonly Card[]): void {
 	const seen = new Set<string>();
 	for (const card of cards) {
@@ -128,7 +137,8 @@ function fiveCardCombo(cards: readonly Card[]): BigTwoCombo {
  * not a legal Big Two combo: duplicate card identity, an unsupported count
  * (anything but 1, 2, 3 and 5) or an unsupported five-card shape (high card,
  * pair, two pair, three of a kind, or any straight containing a 2). The
- * returned cards are a canonically sorted copy; the input is never mutated.
+ * returned cards are a canonically sorted cloned copy — fresh { rank, suit }
+ * objects, never aliasing the caller's — and the input is never mutated.
  */
 export function evaluateCombo(cards: readonly Card[]): BigTwoPlay {
 	assertDistinct(cards);
@@ -137,7 +147,8 @@ export function evaluateCombo(cards: readonly Card[]): BigTwoPlay {
 	}
 	const sorted = [...cards].sort(compareCards);
 	const combo = cards.length === 5 ? fiveCardCombo(sorted) : smallCombo(sorted);
-	return { cards: sorted, combo };
+	// Clone once at the result boundary so returned entries never alias inputs.
+	return { cards: sorted.map((card) => ({ rank: card.rank, suit: card.suit })), combo };
 }
 
 /**
@@ -148,10 +159,7 @@ export function evaluateCombo(cards: readonly Card[]): BigTwoPlay {
  */
 export function beats(candidate: BigTwoPlay, lead: BigTwoPlay): boolean {
 	if (candidate.combo.count !== lead.combo.count) return false;
-	const categoryDiff =
-		CATEGORY_STRENGTH[candidate.combo.category] - CATEGORY_STRENGTH[lead.combo.category];
-	if (categoryDiff !== 0) return categoryDiff > 0;
-	return compareKeys(candidate.combo.key, lead.combo.key) > 0;
+	return compareStrength(candidate.combo, lead.combo) > 0;
 }
 
 const ENTRY_POPCOUNTS = new Set([1, 2, 3, 5]);

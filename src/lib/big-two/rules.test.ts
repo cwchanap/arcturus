@@ -140,6 +140,20 @@ describe('evaluateCombo', () => {
 		expect(hand).toEqual(before);
 	});
 
+	test('mutating an input card after evaluation cannot rewrite the returned cards or key', () => {
+		const input = [s(9), d(9), h(9)];
+		const play = evaluateCombo(input);
+		const cardsSnapshot = JSON.stringify(play.cards);
+		const comboSnapshot = JSON.stringify(play.combo);
+		for (const card of input) {
+			(card as { rank: number }).rank = 3;
+			(card as { suit: Suit }).suit = 'clubs';
+		}
+		expect(JSON.stringify(play.cards)).toBe(cardsSnapshot);
+		expect(JSON.stringify(play.combo)).toBe(comboSnapshot);
+		expect(play.cards).toEqual([d(9), h(9), s(9)]);
+	});
+
 	test('classification is independent of input permutation', () => {
 		const run = [d(3), h(4), c(5), s(6), d(7)];
 		const reference = evaluateCombo(run).combo;
@@ -415,6 +429,18 @@ describe('listCombos', () => {
 		expect(hand).toEqual(before);
 		const canonical = [d(7), c(7), h(7), s(7), d(9), c(11)];
 		expect(listCombos(canonical)).toEqual(fromShuffled);
+	});
+
+	test('entries never alias the hand: mutating input cards cannot rewrite cards, keys or masks', () => {
+		const hand = [c(8), s(8), d(12), h(12), s(12), c(3)];
+		const entries = listCombos(hand);
+		const snapshot = JSON.parse(JSON.stringify(entries)) as BigTwoComboEntry[];
+		// Reshape every input card after evaluation; the cloned entries must not move.
+		for (const card of hand) {
+			(card as { rank: number }).rank = 3;
+			(card as { suit: Suit }).suit = 'clubs';
+		}
+		expect(entries).toEqual(snapshot);
 	});
 
 	test('a 13-card hand stays within the documented mask budget with unique masks', () => {

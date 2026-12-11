@@ -272,7 +272,7 @@ describe('strong five-card incumbents', () => {
 		},
 		{
 			name: 'quad',
-			lead: [s(9), h(9), d(9), c(9), s(13)],
+			lead: [s(9), h(9), d(9), c(9), h(6)],
 			hand: [s(2), h(2), d(2), c(2), s(13), c(3), d(3)],
 			expected: [s(13), d(2), c(2), h(2), s(2)],
 		},
@@ -314,6 +314,16 @@ describe('strong five-card incumbents', () => {
 			}
 			expectPlay(suggestAction(view, 'loose-aggressive'), [d(14), h(14), s(14), h(13), s(13)]);
 		}
+	});
+
+	test('a 2-containing flush is a control lead candidate that holdControl declines', () => {
+		// Two disjoint preserving five-card leads: a plain straight and a flush
+		// that merely contains a 2 — control, but never a strong incumbent.
+		const hand = [c(4), h(5), s(6), c(7), h(8), d(2), d(5), d(7), d(9), d(11)];
+		// holdControl 1 prefers the non-control straight…
+		expectPlay(suggestAction(seatView(hand), 'tight-aggressive'), [c(4), h(5), s(6), c(7), h(8)]);
+		// …while holdControl 0 spends the 2-containing flush as control.
+		expectPlay(suggestAction(seatView(hand), 'loose-aggressive'), [d(2), d(5), d(7), d(9), d(11)]);
 	});
 
 	test('the profiles hold a 2 on an ordinary short follow', () => {
@@ -366,8 +376,10 @@ describe('ordinary play', () => {
 	});
 
 	test('ordinary leads and follows never break the optimal partition', () => {
-		const without = (hand: readonly Card[], action: BigTwoAction | null): Card[] =>
-			hand.filter((card) => !action?.cards.some((played) => sameCard(played, card)));
+		const without = (hand: readonly Card[], action: BigTwoAction | null): readonly Card[] => {
+			if (action?.type !== 'play') return hand;
+			return hand.filter((card) => !action.cards.some((played) => sameCard(played, card)));
+		};
 
 		const leadHand = [d(3), c(4), h(5), s(6), d(7), s(13), h(13), c(2)];
 		const leadAction = suggestAction(seatView(leadHand), 'hint');
@@ -399,6 +411,14 @@ describe('determinism and purity', () => {
 	test('the same hint on the same view is identical', () => {
 		const view = seatView([d(3), c(3), d(4), d(5), d(6), d(7), c(4)], { firstPlay: true });
 		expect(suggestAction(view, 'hint')).toEqual(suggestAction(view, 'hint'));
+	});
+
+	test('a returned action never shares card objects with the view hand', () => {
+		const view = seatView([d(3), c(4)], { firstPlay: true });
+		const action = suggestAction(view, 'hint');
+		if (action?.type !== 'play') throw new Error('expected a play');
+		action.cards[0]!.rank = 14;
+		expect(view.hand[0]).toEqual(d(3));
 	});
 
 	test('bots stay deterministic and offline with type-only poker access', async () => {

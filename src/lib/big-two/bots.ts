@@ -148,7 +148,8 @@ export function computeMinPlays(
 const PASS: BigTwoAction = { type: 'pass' };
 
 function playAction(entry: BigTwoComboEntry): BigTwoAction {
-	return { type: 'play', cards: entry.cards };
+	// Clone the cards: combo entries reuse the input view's card objects.
+	return { type: 'play', cards: entry.cards.map((card) => ({ ...card })) };
 }
 
 /**
@@ -199,16 +200,18 @@ export function suggestAction(
 		if (leading) {
 			const over = analysis.legal.filter((entry) => entry.combo.count > threat);
 			if (over.length > 0) {
-				return playAction(
-					pick(
-						over,
-						(a, b) => cost.get(full & ~a.mask)! - cost.get(full & ~b.mask)! || weakerLead(a, b),
-					),
-				)!;
+				const choice = pick(
+					over,
+					(a, b) => cost.get(full & ~a.mask)! - cost.get(full & ~b.mask)! || weakerLead(a, b),
+				);
+				return playAction(choice ?? over[0]);
 			}
-			return playAction(
-				pick(analysis.legal, (a, b) => b.combo.count - a.combo.count || strongerBeat(a, b)),
-			)!;
+			const choice = pick(
+				analysis.legal,
+				(a, b) => b.combo.count - a.combo.count || strongerBeat(a, b),
+			);
+			// A free lead keeps every combo legal, so the fallback cannot fire.
+			return playAction(choice ?? analysis.legal[0]);
 		}
 		const beat = pick(analysis.legal, strongerBeat);
 		return beat ? playAction(beat) : PASS;
@@ -221,7 +224,9 @@ export function suggestAction(
 		const preferred = preserving.filter((entry) =>
 			tuning.holdControl === 1 ? !isControl(entry) : isControl(entry),
 		);
-		return playAction(pick(preferred.length > 0 ? preferred : preserving, weakerLead))!;
+		const pool = preferred.length > 0 ? preferred : preserving;
+		// pool is non-empty: some optimal-partition combo always survives the filters.
+		return playAction(pick(pool, weakerLead) ?? pool[0]);
 	}
 
 	// 5. Ordinary follow: preserving beats under both knobs, else pass. With

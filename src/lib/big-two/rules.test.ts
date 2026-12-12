@@ -297,6 +297,26 @@ describe('listCombos', () => {
 		expect(() => listCombos([d(7), { rank: 7, suit: 'diamonds' }])).toThrow();
 	});
 
+	test('rejects hands over the 13-card mask budget before enumerating', () => {
+		const fourteen = [
+			c(3),
+			d(3),
+			c(4),
+			h(5),
+			s(6),
+			d(7),
+			c(9),
+			h(11),
+			s(12),
+			d(13),
+			c(14),
+			h(2),
+			s(8),
+			d(10),
+		];
+		expect(() => listCombos(fourteen)).toThrow(RangeError);
+	});
+
 	test('four 7s plus 9♦ and J♣ yield six singles, six pairs, four triples, two quad+kicker plays', () => {
 		const entries = listCombos([d(7), c(7), h(7), s(7), d(9), c(11)]);
 		expect(entries).toHaveLength(18);
@@ -710,5 +730,10 @@ describe('scoreRound', () => {
 		expect(() => scoreRound([0, -1, 2, 3], 0)).toThrow(); // negative count
 		expect(() => scoreRound([0, 2.5, 2, 3], 0)).toThrow(); // fractional count
 		expect(() => scoreRound([0, Number.NaN, 2, 3], 0)).toThrow(); // NaN is not an integer
+	});
+
+	test('rejects a second empty seat because the hand ends when the winner goes out', () => {
+		expect(() => scoreRound([0, 0, 5, 6], 0)).toThrow();
+		expect(() => scoreRound([5, 0, 6, 0], 3)).toThrow();
 	});
 });

@@ -54,6 +54,15 @@ describe('createTrick', () => {
 		});
 		expect(createTrick<string>(4, 2).turn).toBe(2);
 	});
+
+	test('rejects invalid seat counts and opening seats at construction', () => {
+		for (const seatCount of [1, 0, -1, 1.5, Number.NaN]) {
+			expect(() => createTrick<string>(seatCount, 0)).toThrow(RangeError);
+		}
+		for (const openingSeat of [-1, 3, 1.5, Number.NaN]) {
+			expect(() => createTrick<string>(3, openingSeat)).toThrow(RangeError);
+		}
+	});
 });
 
 describe('three seats', () => {

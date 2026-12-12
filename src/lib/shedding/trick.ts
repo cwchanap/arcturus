@@ -38,6 +38,12 @@ export type AdvanceTrickResult<Play> =
 
 /** Start a fresh trick: no lead, no passes, nobody out, given seat to act. */
 export function createTrick<Play>(seatCount: number, openingSeat: number): TrickState<Play> {
+	if (!Number.isInteger(seatCount) || seatCount < 2) {
+		throw new RangeError('seatCount must be an integer of at least 2');
+	}
+	if (!Number.isInteger(openingSeat) || openingSeat < 0 || openingSeat >= seatCount) {
+		throw new RangeError('openingSeat must be an integer within the seat range');
+	}
 	return { seatCount, turn: openingSeat, lead: null, passes: 0, outSeat: null };
 }
 

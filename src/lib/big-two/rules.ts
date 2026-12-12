@@ -245,12 +245,13 @@ function compareEntries(a: BigTwoComboEntry, b: BigTwoComboEntry): number {
  * canonical order; every mask of popcount 1, 2, 3 or 5 is evaluated exactly
  * once (at most 8,191 masks for 13 cards), except five-card subsets whose
  * cheap shape gate cannot produce a legal combo are skipped without the
- * classifier call. Throws on duplicate card identity — including distinct
- * objects with equal rank/suit — before enumerating; no silent
- * deduplication. Entries are ordered stably by count, strength and cards,
+ * classifier call. Throws before enumerating on hands over 13 cards and on
+ * duplicate card identity — including distinct objects with equal rank/suit;
+ * no silent deduplication. Entries are ordered stably by count, strength and cards,
  * never by enumeration accidents.
  */
 export function listCombos(hand: readonly Card[]): BigTwoComboEntry[] {
+	if (hand.length > 13) throw new RangeError('Big Two hands cannot exceed 13 cards');
 	assertDistinct(hand);
 	const canonical = [...hand].sort(compareCards);
 	const entries: BigTwoComboEntry[] = [];
@@ -284,7 +285,7 @@ function cardsToPoints(count: number): number {
  * 10–12, 3/card for 13. Returns signed deltas for all four seats — zero-sum,
  * the winner gains the losers' sum, and the max single-seat loss is 39.
  * Throws when the seat count is wrong, any count is not an integer within
- * 0–13, or the winner still holds cards.
+ * 0–13, the winner still holds cards, or a loser is also empty.
  */
 export function scoreRound(remaining: readonly number[], winnerSeat: SeatIndex): readonly number[] {
 	if (remaining.length !== 4) throw new Error('Big Two has exactly four seats');
@@ -294,6 +295,9 @@ export function scoreRound(remaining: readonly number[], winnerSeat: SeatIndex):
 		}
 	}
 	if (remaining[winnerSeat] !== 0) throw new Error('the winner must have no remaining cards');
+	if (remaining.some((count, seat) => seat !== winnerSeat && count === 0)) {
+		throw new Error('only the winner can have no remaining cards');
+	}
 	let winnerDelta = 0;
 	const deltas = remaining.map((count, seat) => {
 		if (seat === winnerSeat) return 0;

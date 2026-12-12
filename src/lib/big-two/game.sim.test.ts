@@ -186,8 +186,8 @@ describe('big-two full-hand simulation', () => {
 		});
 	}
 
-	test('replaying a seed reproduces the exact trace and result', () => {
-		for (const seed of REPLAY_SEEDS) {
+	for (const seed of REPLAY_SEEDS) {
+		test(`replaying seed ${seed} reproduces the exact trace and result`, () => {
 			const first = runHand(seed);
 			const second = runHand(seed);
 			let diffAt = -1;
@@ -209,8 +209,8 @@ describe('big-two full-hand simulation', () => {
 				`second trace:\n${formatTrace(second.trace)}`;
 			expect(second.trace, `${context}\ntrace mismatch`).toEqual(first.trace);
 			expect(second.result, `${context}\nresult mismatch`).toEqual(first.result);
-		}
-	});
+		});
+	}
 
 	test('suggestAction with hint returns the same action twice for the same view', () => {
 		const recorded = runHand(11);

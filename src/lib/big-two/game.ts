@@ -146,7 +146,14 @@ type PreparedAction =
 function prepareAction(view: BigTwoTurnView, action: BigTwoAction): PreparedAction {
 	const turnRejection = checkTrickTurn(view.trick, view.seat);
 	if (turnRejection) return { ok: false, reason: turnRejection };
+	if (action === null || typeof action !== 'object') {
+		return { ok: false, reason: 'invalid-selection' };
+	}
 	if (action.type === 'pass') return { ok: true, action: { type: 'pass' } };
+	// Untyped payloads: only a real 'play' with a real array reaches the ownership guard.
+	if (action.type !== 'play' || !Array.isArray(action.cards)) {
+		return { ok: false, reason: 'invalid-selection' };
+	}
 
 	const selection = action.cards;
 	if (!isOwnedSelection(view.hand, selection)) return { ok: false, reason: 'invalid-selection' };

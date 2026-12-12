@@ -293,6 +293,25 @@ describe('selection validation on the active turn', () => {
 		expect(JSON.stringify(state)).toBe(snapshot);
 	});
 
+	test('malformed action payloads are invalid-selection, never a throw', () => {
+		const state = makeState(PRIMARY);
+		const cases: readonly unknown[] = [
+			null,
+			'play',
+			{ type: 'play' },
+			{ type: 'play', cards: null },
+			{ type: 'fold', cards: hand('3♦') },
+			{ type: 'play', cards: { length: 1, 0: hand('3♦')[0] } }, // array-like
+		];
+		const snapshot = JSON.stringify(state);
+		for (const action of cases) {
+			const forged = action as BigTwoAction;
+			expect(rejectionOf(checkAction(viewFor(state, 0), forged))).toBe('invalid-selection');
+			expect(rejectionOf(applyAction(state, 0, forged))).toBe('invalid-selection');
+		}
+		expect(JSON.stringify(state)).toBe(snapshot);
+	});
+
 	test('the forged-10♥ repro: rejected outright, no card vanishes, lead unchanged', () => {
 		// Seat 1 owns 10♥ and 2♥. A string-rank "10♥" once passed the string-key
 		// ownership check, evaluated as a single, and removeCards' splice(-1, 1)

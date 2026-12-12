@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { createShuffledDeck, type Card, type Rank, type Suit } from '../cards';
+import { createShuffledDeck, type Card, type Rank } from '../cards';
 import { checkAction } from './game';
 import { listCombos, compareCards, evaluateCombo } from './rules';
 import { computeMinPlays, suggestAction, TUNING } from './bots';
@@ -183,6 +183,10 @@ describe('minimum-play cost', () => {
 		expect(oracleMinPlays(hand)).toBe(2);
 		expect(minPlaysOf(hand)).toBe(2);
 	});
+
+	test('rejects hand sizes over the 13-card mask budget before allocation', () => {
+		expect(() => computeMinPlays([], 14)).toThrow(RangeError);
+	});
 });
 
 describe('canonical ties and permutation independence', () => {
@@ -259,6 +263,18 @@ describe('followCeiling knob', () => {
 		const view = seatView([s(11), s(4), h(4), d(4)], { lead: [d(9)] });
 		expect(suggestAction(view, 'tight-passive')).toEqual({ type: 'pass' });
 		expectPlay(suggestAction(view, 'hint'), [s(11)]);
+	});
+
+	test('Station plays a preserving non-control Q but passes a K at ceiling 12', () => {
+		expectPlay(
+			suggestAction(seatView([s(12), s(4), h(4), d(4)], { lead: [d(9)] }), 'loose-passive'),
+			[s(12)],
+		);
+		expect(
+			suggestAction(seatView([s(13), s(4), h(4), d(4)], { lead: [d(9)] }), 'loose-passive'),
+		).toEqual({
+			type: 'pass',
+		});
 	});
 
 	test('Rock plays a preserving J-high non-control straight despite ceiling 10', () => {
@@ -369,6 +385,22 @@ describe('strong five-card incumbents', () => {
 });
 
 describe('finish and threat priorities', () => {
+	// Six disjoint pairs whose only five-card combo is the diamond flush.
+	const pairsWithDiamondFlushHand = [
+		d(3),
+		c(3),
+		d(5),
+		h(5),
+		d(7),
+		s(7),
+		d(9),
+		c(9),
+		d(11),
+		h(11),
+		h(13),
+		s(13),
+	];
+
 	test('an immediate win overrides both knobs', () => {
 		// A five-card quad+kicker empties the hand even though Rock would hold it.
 		expectPlay(
@@ -399,6 +431,38 @@ describe('finish and threat priorities', () => {
 		]);
 		// Without a threat the same hand spends the junk 4 and holds the control cards.
 		expectPlay(suggestAction(seatView(hand), 'tight-passive'), [c(4)]);
+	});
+
+	test('a 1-card threat free lead with only singles plays the strongest control single', () => {
+		expectPlay(
+			suggestAction(seatView([d(4), c(9), h(13), s(2)], { oppCounts: [1, 13, 13] }), 'hint'),
+			[s(2)],
+		);
+	});
+
+	test('a 2-card threat free lead without larger combos plays the strongest pair', () => {
+		expectPlay(
+			suggestAction(seatView([d(13), h(13), h(2), s(2)], { oppCounts: [2, 13, 13] }), 'hint'),
+			[h(2), s(2)],
+		);
+	});
+
+	test('a threat free lead minimizes residual plays before preferring larger counts', () => {
+		// The five-diamond flush leaves five stranded singles plus the K pair (six
+		// residual plays); any pair leaves the other five pairs intact (five).
+		expectPlay(
+			suggestAction(seatView(pairsWithDiamondFlushHand, { oppCounts: [1, 13, 13] }), 'hint'),
+			[d(3), c(3)],
+		);
+	});
+
+	test('a second threatened opponent can raise the threat count beyond pairs', () => {
+		// At threat 1 a pair wins on cost, but seat 1 at one card and seat 2 at
+		// two cards make only 3+-card plays eligible.
+		expectPlay(
+			suggestAction(seatView(pairsWithDiamondFlushHand, { oppCounts: [1, 2, 13] }), 'hint'),
+			[d(3), d(5), d(7), d(9), d(11)],
+		);
 	});
 });
 

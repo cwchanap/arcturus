@@ -99,6 +99,7 @@ function highestRank(entry: BigTwoComboEntry): number {
  * Uint8Array cost table and per-low-bit plain arrays of combo masks.
  */
 function costTable(combos: readonly BigTwoComboEntry[], handSize: number): Uint8Array {
+	if (handSize > 13) throw new RangeError('Big Two hands cannot exceed 13 cards');
 	const byLowBit: number[][] = Array.from({ length: handSize }, () => []);
 	for (const entry of combos) {
 		const low = entry.mask & -entry.mask;

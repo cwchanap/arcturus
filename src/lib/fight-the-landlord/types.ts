@@ -113,6 +113,8 @@ export interface LandlordAllPassedState {
 	readonly phase: 'all-passed';
 	readonly dealNumber: number;
 	readonly startingSeat: LandlordSeat;
+	/** Terminal: no seat may act. */
+	readonly turn: null;
 	readonly bidHistory: readonly LandlordBidRecord[];
 	readonly hands: LandlordHands;
 	readonly kitty: readonly LandlordCard[];
@@ -125,6 +127,8 @@ export interface LandlordPlayingState {
 	readonly startingSeat: LandlordSeat;
 	readonly landlordSeat: LandlordSeat;
 	readonly winningBid: number;
+	/** The completed auction that produced the landlord. */
+	readonly bidHistory: readonly LandlordBidRecord[];
 	readonly hands: LandlordHands;
 	/** The three kitty cards, publicly revealed at award time. */
 	readonly revealedKitty: readonly LandlordCard[];
@@ -144,6 +148,8 @@ export interface LandlordResultState {
 	readonly startingSeat: LandlordSeat;
 	readonly landlordSeat: LandlordSeat;
 	readonly winningBid: number;
+	/** The completed auction that produced the landlord. */
+	readonly bidHistory: readonly LandlordBidRecord[];
 	readonly hands: LandlordHands;
 	readonly revealedKitty: readonly LandlordCard[];
 	readonly trick: LandlordTrickView;
@@ -238,6 +244,7 @@ export interface LandlordPlayingView {
 	readonly startingSeat: LandlordSeat;
 	readonly landlordSeat: LandlordSeat;
 	readonly winningBid: number;
+	readonly bidHistory: readonly LandlordBidRecord[];
 	readonly revealedKitty: readonly LandlordCard[];
 	readonly trick: LandlordTrickView;
 	readonly bombCount: number;
@@ -257,6 +264,7 @@ export interface LandlordResultView {
 	readonly startingSeat: LandlordSeat;
 	readonly landlordSeat: LandlordSeat;
 	readonly winningBid: number;
+	readonly bidHistory: readonly LandlordBidRecord[];
 	readonly revealedKitty: readonly LandlordCard[];
 	readonly trick: LandlordTrickView;
 	readonly bombCount: number;

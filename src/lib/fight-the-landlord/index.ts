@@ -1,7 +1,7 @@
 /**
- * Fight the Landlord domain public surface (rules engine; deterministic bots
- * and Hint arrive with the next task). Views and states are immutable
- * snapshots; no mutable authoritative internals are exposed.
+ * Fight the Landlord domain public surface (rules engine plus deterministic
+ * bots and Hint). Views and states are immutable snapshots; no mutable
+ * authoritative internals are exposed.
  */
 
 export {
@@ -20,6 +20,8 @@ export {
 	toLandlordCard,
 } from './rules';
 export { analyzeTurn, applyAction, checkAction, createLandlordHand, viewFor } from './game';
+export { TUNING, suggestAction } from './bots';
+export type { LandlordProfileId, LandlordTuning } from './bots';
 export type {
 	LandlordAction,
 	LandlordAllPassedState,

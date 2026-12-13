@@ -16,7 +16,11 @@ export function createDeck(): Card[] {
 export function shuffleDeck<T>(deck: readonly T[], random: () => number = Math.random): T[] {
 	const shuffled = [...deck];
 	for (let i = shuffled.length - 1; i > 0; i--) {
-		const j = Math.floor(random() * (i + 1));
+		const draw = random();
+		if (!Number.isFinite(draw) || draw < 0 || draw >= 1) {
+			throw new RangeError('random must return a number in [0, 1)');
+		}
+		const j = Math.floor(draw * (i + 1));
 		[shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
 	}
 	return shuffled;

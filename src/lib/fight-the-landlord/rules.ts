@@ -79,9 +79,12 @@ export function cardId(input: unknown): string | null {
 	const record = input as Record<string, unknown>;
 	const keys = Reflect.ownKeys(record);
 	if (keys.includes('joker')) {
-		if (keys.length !== 1 || typeof record.joker !== 'string') return null;
+		if (keys.length !== 1) return null;
+		// Read once: a getter could otherwise return a different value per read.
+		const joker = record.joker;
+		if (typeof joker !== 'string') return null;
 		if ('rank' in record || 'suit' in record) return null;
-		return record.joker === 'black' || record.joker === 'red' ? `joker:${record.joker}` : null;
+		return joker === 'black' || joker === 'red' ? `joker:${joker}` : null;
 	}
 	if (keys.length !== 2 || !keys.includes('rank') || !keys.includes('suit') || 'joker' in record) {
 		return null;
@@ -112,7 +115,9 @@ export function normalizeCards(input: unknown): readonly LandlordCard[] | null {
 		const id = cardId(item);
 		if (id === null || seen.has(id)) return null;
 		seen.add(id);
-		cards.push(CARD_BY_ID.get(id) as LandlordCard);
+		const canonical = CARD_BY_ID.get(id);
+		if (!canonical) return null;
+		cards.push(canonical);
 	}
 	return cards;
 }
@@ -354,6 +359,9 @@ const compareEntries = (a: LandlordComboEntry, b: LandlordComboEntry): number =>
  * hand lists nothing.
  */
 export function listCombos(hand: readonly LandlordCard[]): LandlordComboEntry[] {
+	if (!Array.isArray(hand)) {
+		throw new RangeError('listCombos requires an array of unique, valid Landlord cards');
+	}
 	if (hand.length === 0) return [];
 	const cards = normalizeCards(hand);
 	if (!cards) throw new RangeError('listCombos requires an array of unique, valid Landlord cards');

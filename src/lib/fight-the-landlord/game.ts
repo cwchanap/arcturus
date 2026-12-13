@@ -78,8 +78,8 @@ function isSeat(value: unknown): value is LandlordSeat {
  */
 export function createLandlordHand(random: () => number, dealNumber = 1): LandlordBiddingState {
 	if (typeof random !== 'function') throw new TypeError('random must be a function');
-	if (!Number.isInteger(dealNumber) || dealNumber < 1) {
-		throw new RangeError('dealNumber must be a positive integer (>= 1)');
+	if (!Number.isSafeInteger(dealNumber) || dealNumber < 1) {
+		throw new RangeError('dealNumber must be a positive safe integer (>= 1)');
 	}
 	const deck = shuffleLandlordDeck(random);
 	const hands: LandlordHands = Object.freeze([
@@ -88,8 +88,12 @@ export function createLandlordHand(random: () => number, dealNumber = 1): Landlo
 		canonicalSorted(deck.slice(2 * HAND_SIZE, 3 * HAND_SIZE)),
 	]);
 	const kitty = canonicalSorted(deck.slice(3 * HAND_SIZE, 3 * HAND_SIZE + KITTY_SIZE));
-	// random() is documented as [0, 1); the clamp keeps a degenerate 1.0 in range.
-	const startingSeat = Math.min(SEAT_COUNT - 1, Math.floor(random() * SEAT_COUNT)) as LandlordSeat;
+	// Same [0, 1) contract as the shuffle; reject rather than clamp a stray draw.
+	const seatDraw = random();
+	if (!Number.isFinite(seatDraw) || seatDraw < 0 || seatDraw >= 1) {
+		throw new RangeError('random must return a number in [0, 1)');
+	}
+	const startingSeat = Math.floor(seatDraw * SEAT_COUNT) as LandlordSeat;
 	const state: LandlordBiddingState = {
 		phase: 'bidding',
 		dealNumber,

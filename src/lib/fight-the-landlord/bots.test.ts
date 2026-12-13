@@ -7,7 +7,7 @@
 
 import { describe, expect, test } from 'bun:test';
 import { checkAction } from './game';
-import { LANDLORD_DECK, cardStrength, evaluateCombo, listCombos, rankCountsOf } from './rules';
+import { LANDLORD_DECK, cardStrength, evaluateCombo, rankCountsOf } from './rules';
 import { TUNING, minPlays, suggestAction } from './bots';
 import type { LandlordProfileId, LandlordTuning } from './bots';
 import type {
@@ -121,10 +121,11 @@ const expectBid = (action: LandlordAction | null, value: 0 | 1 | 2 | 3): void =>
 };
 
 /**
- * Independent partition oracle (memoized brute force): recompute every legal
- * pattern per state through listCombos, always covering the lowest occupied
- * rank, and take the exact minimum. Shares no code with the bots' solver
- * beyond the shared rules classifier.
+ * Independent partition oracle (memoized brute force): enumerate every
+ * physical subset of the hand covering the lowest occupied rank, classify
+ * each distinct rank-count vector with evaluateCombo, and take the exact
+ * minimum. Candidate generation is independent of listCombos/minPlays; only
+ * the shared classifier is reused.
  */
 function oracleMinPlays(cards: readonly LandlordCard[], memo = new Map<string, number>()): number {
 	if (cards.length === 0) return 0;
@@ -134,15 +135,24 @@ function oracleMinPlays(cards: readonly LandlordCard[], memo = new Map<string, n
 	if (cached !== undefined) return cached;
 	const low = counts.findIndex((count) => count > 0);
 	let best = Number.POSITIVE_INFINITY;
-	for (const entry of listCombos(cards)) {
-		if (entry.counts[low] === 0) continue;
-		const leftover = [...entry.counts];
+	const seenVectors = new Set<string>();
+	for (let mask = 1; mask < 1 << cards.length; mask += 1) {
+		const subset: LandlordCard[] = [];
+		const subsetCounts = new Array<number>(counts.length).fill(0);
 		const residual: LandlordCard[] = [];
-		for (const card of cards) {
-			const index = cardStrength(card) - 3;
-			if (leftover[index] > 0) leftover[index] -= 1;
-			else residual.push(card);
+		for (let i = 0; i < cards.length; i += 1) {
+			if (mask & (1 << i)) {
+				subset.push(cards[i]);
+				subsetCounts[cardStrength(cards[i]) - 3] += 1;
+			} else {
+				residual.push(cards[i]);
+			}
 		}
+		if (subsetCounts[low] === 0) continue;
+		const vectorKey = subsetCounts.join(',');
+		if (seenVectors.has(vectorKey)) continue;
+		seenVectors.add(vectorKey);
+		if (!evaluateCombo(subset)) continue;
 		best = Math.min(best, 1 + oracleMinPlays(residual, memo));
 	}
 	if (!Number.isFinite(best)) throw new Error('oracle found no partition');

@@ -210,6 +210,8 @@ describe('createLandlordHand', () => {
 		expect(() => createLandlordHand(makeRandom(), -3)).toThrow(RangeError);
 		expect(() => createLandlordHand(makeRandom(), 1.5)).toThrow(RangeError);
 		expect(() => createLandlordHand(makeRandom(), Number.NaN)).toThrow(RangeError);
+		// 2**53 is an integer but cannot increment, so redeals would reuse it.
+		expect(() => createLandlordHand(makeRandom(), 2 ** 53)).toThrow(RangeError);
 		expect(createLandlordHand(makeRandom()).dealNumber).toBe(1);
 		expect(createLandlordHand(makeRandom(), 5).dealNumber).toBe(5);
 	});
@@ -264,6 +266,14 @@ describe('createLandlordHand', () => {
 		expect(state.highBid).toBe(0);
 		expect(state.highBidder).toBeNull();
 		expect(state.phase).toBe('bidding');
+	});
+
+	test('rejects out-of-range RNG draws in both the shuffle and the seat draw', () => {
+		expect(() => createLandlordHand(() => 1)).toThrow(RangeError);
+		expect(() => createLandlordHand(() => -0.5)).toThrow(RangeError);
+		expect(() => createLandlordHand(() => Number.NaN)).toThrow(RangeError);
+		let calls = 0;
+		expect(() => createLandlordHand(() => (calls++ < 53 ? 0 : 1))).toThrow(RangeError);
 	});
 
 	test('authoritative containers are frozen; view mutations never leak', () => {
@@ -435,10 +445,10 @@ describe('bidding', () => {
 		});
 		for (const seat of SEATS) {
 			const view = viewFor(playing, seat);
-			expect(view.phase).toBe('playing');
+			if (view.phase !== 'playing') throw new Error(`expected playing view for seat ${seat}`);
 			expect(view.hand).toHaveLength(seat === landlord ? 20 : 17);
-			if ('revealedKitty' in view) expect(view.revealedKitty.map(idOf)).toEqual(kittyIds);
-			if ('landlordSeat' in view) expect(view.landlordSeat).toBe(landlord);
+			expect(view.revealedKitty.map(idOf)).toEqual(kittyIds);
+			expect(view.landlordSeat).toBe(landlord);
 		}
 	});
 });

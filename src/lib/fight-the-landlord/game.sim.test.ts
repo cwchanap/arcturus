@@ -21,7 +21,6 @@ import {
 	type LandlordCard,
 	type LandlordCheckResult,
 	type LandlordHandState,
-	type LandlordHands,
 	type LandlordPlayingState,
 	type LandlordProfileId,
 	type LandlordResult,
@@ -204,20 +203,23 @@ function isStandaloneRocket(cards: readonly LandlordCard[]): boolean {
 function recomputeResult(
 	recordedBids: readonly { readonly seat: LandlordSeat; readonly value: number }[],
 	plays: readonly AcceptedPlay[],
-	hands: LandlordHands,
 ): LandlordResult {
 	const elected = electFromBids(recordedBids);
 	if (!elected) throw new Error('recompute: no positive bid in the recorded bid trace');
 	const { winningBid, landlordSeat } = elected;
+	// Remaining counts derive from the independently checked 20/17/17 award
+	// minus each accepted play, never from the engine's final hands.
+	const remaining = [17, 17, 17];
+	remaining[landlordSeat] = 20;
 	let bombCount = 0;
 	let landlordPlays = 0;
 	let farmerPlays = 0;
 	for (const accepted of plays) {
+		remaining[accepted.seat] -= accepted.cards.length;
 		if (isStandaloneBomb(accepted.cards) || isStandaloneRocket(accepted.cards)) bombCount += 1;
 		if (accepted.seat === landlordSeat) landlordPlays += 1;
 		else farmerPlays += 1;
 	}
-	const remaining = hands.map((hand) => hand.length);
 	const outSeat = remaining.indexOf(0);
 	if (outSeat < 0 || remaining.filter((count) => count === 0).length !== 1) {
 		throw new Error('recompute: expected exactly one empty hand');
@@ -555,7 +557,7 @@ function runSeed(seed: number, options: DriverOptions = {}): SeedOutcome {
 	if (lastActor === null) fail('the final deal recorded no accepted action');
 	// Independent recomputation from the accepted action trace.
 	const expected = guard<LandlordResult>('recomputeResult', () =>
-		recomputeResult(dealBids, dealPlays, finished.hands),
+		recomputeResult(dealBids, dealPlays),
 	);
 	const mismatch = (
 		[
@@ -574,6 +576,15 @@ function runSeed(seed: number, options: DriverOptions = {}): SeedOutcome {
 		fail(
 			`recomputed result mismatches on ${mismatch.join(', ')}: ` +
 				`expected ${JSON.stringify(expected)} vs state ${JSON.stringify(result)}`,
+		);
+	}
+	// Derived remaining must also match the engine's final hands themselves,
+	// so a card moved between losing hands cannot hide in both places.
+	const finalSizes = finished.hands.map((hand) => hand.length);
+	if (JSON.stringify(finalSizes) !== JSON.stringify(expected.remaining)) {
+		fail(
+			`final hand sizes [${finalSizes.join(', ')}] mismatch derived remaining ` +
+				`[${expected.remaining.join(', ')}]`,
 		);
 	}
 	if (result.outSeat !== finished.hands.findIndex((hand) => hand.length === 0)) {
@@ -710,6 +721,8 @@ test('reports worst decision latency and simulation totals', () => {
 			`${totals.landlordWins} landlord wins, ${totals.farmerWins} farmer wins, ` +
 			`${totals.springs} springs, ${totals.antiSprings} anti-springs, ${totals.bombs} bombs/rockets`,
 	);
-	expect(totals.seeds).toBe(SEED_COUNT);
+	// Only assert the aggregate when the seed blocks actually ran (e.g. not
+	// when this single test is selected via --test-name-pattern).
+	if (totals.seeds > 0) expect(totals.seeds).toBe(SEED_COUNT);
 	expect(maxLatency.ms).toBeGreaterThanOrEqual(0);
 });

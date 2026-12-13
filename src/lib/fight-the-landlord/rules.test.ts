@@ -164,6 +164,18 @@ describe('canonical card table', () => {
 		expect(evaluateCombo([hiddenJoker])).toBeNull();
 	});
 
+	test('cardId reads a joker getter once, so a shifting value cannot slip through', () => {
+		const values = ['red', 'black', 'green'];
+		let reads = 0;
+		const shifting = Object.defineProperty({}, 'joker', {
+			enumerable: true,
+			get: () => values[Math.min(reads++, values.length - 1)],
+		});
+		// One read captures 'red' consistently; evaluateCombo must not throw.
+		expect(cardId(shifting)).toBe('joker:red');
+		expect(evaluateCombo([shifting])?.combo.category).toBe('single');
+	});
+
 	test('all 15x15 rank pairs order consistently across strength and beats', () => {
 		// 3 < 4 < 5 < 6 < 7 < 8 < 9 < 10 < J < Q < K < A < 2 < black < red joker
 		const ordered: LandlordCard[] = [
@@ -781,6 +793,7 @@ describe('listCombos (constructive rank-pattern enumeration)', () => {
 
 	test('empty hand lists nothing; malformed or duplicate input throws', () => {
 		expect(listCombos([])).toEqual([]);
+		expect(() => listCombos('' as unknown as LandlordCard[])).toThrow(RangeError);
 		expect(() => listCombos([c(3, 'hearts'), c(3, 'hearts')])).toThrow(RangeError);
 		expect(() => listCombos([{ rank: 15, suit: 'hearts' } as unknown as LandlordCard])).toThrow(
 			RangeError,

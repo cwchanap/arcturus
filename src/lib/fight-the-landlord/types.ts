@@ -156,6 +156,7 @@ export interface LandlordResultState {
 	readonly bombCount: number;
 	readonly landlordPlays: number;
 	readonly farmerPlays: number;
+	/** Pre-spring running play multiplier; result.finalMultiplier adds the terminal spring/anti-spring double. */
 	readonly multiplier: number;
 	readonly result: LandlordResult;
 }
@@ -270,6 +271,7 @@ export interface LandlordResultView {
 	readonly bombCount: number;
 	readonly landlordPlays: number;
 	readonly farmerPlays: number;
+	/** Pre-spring running play multiplier; result.finalMultiplier adds the terminal spring/anti-spring double. */
 	readonly multiplier: number;
 	readonly result: LandlordResult;
 }

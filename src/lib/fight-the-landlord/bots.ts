@@ -122,7 +122,7 @@ function solve(
 	const cached = memo.get(key);
 	if (cached !== undefined) return cached;
 	const low = lowestOccupied(counts);
-	let best = COUNT_SLOTS + 1; // larger than any possible cost (at most 20 plays)
+	let best = COUNT_SLOTS + 1; // larger than any possible cost (at most 15 occupied ranks, <= 15 plays)
 	for (const pattern of byLow[low]) {
 		if (!fitsPattern(pattern.counts, counts)) continue;
 		// Residual keys are exact by linearity: key(counts - p) = key - key(p).
@@ -172,6 +172,13 @@ export function minPlays(counts: readonly number[]): number {
 
 const isOverride = (entry: LandlordComboEntry): boolean =>
 	entry.combo.category === 'bomb' || entry.combo.category === 'rocket';
+
+/**
+ * True when the hand holds exactly both jokers (an intact rocket) and the
+ * play would consume one or both of them.
+ */
+const breaksRocket = (entry: LandlordComboEntry, held: readonly number[]): boolean =>
+	held[13] === 1 && held[14] === 1 && (entry.counts[13] > 0 || entry.counts[14] > 0);
 
 /** Fresh pass container per decision; never shared with any caller. */
 const passAction = (): LandlordAction => ({ type: 'pass' });
@@ -307,9 +314,14 @@ function suggestPlay(
 		}
 		// 3b. Farmer right after the landlord applies pressure with a strong
 		// ordinary beat (ceiling bypassed) — never a bomb for pressure alone.
+		// Pressure beats stay safe: no held bomb is broken and no part of a
+		// held rocket is consumed; a non-control core is preferred, else the
+		// strongest safe core, else pass.
 		if (isFarmer && view.seat === (view.landlordSeat + 1) % 3 && lead.seat === view.landlordSeat) {
-			const strong = pick(ordinary, strongerCore);
-			return strong ? playAction(strong) : passAction();
+			const safe = ordinary.filter((entry) => !breaksBomb(entry) && !breaksRocket(entry, held));
+			const calm = safe.filter((entry) => !isControl(entry));
+			const choice = pick(calm.length > 0 ? calm : safe, strongerCore);
+			return choice ? playAction(choice) : passAction();
 		}
 	} else if (anyThreatened) {
 		// 3c. Free lead against a threatened enemy: unload a combo bigger than

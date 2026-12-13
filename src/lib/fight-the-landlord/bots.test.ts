@@ -56,6 +56,7 @@ interface PlayOptions {
 	leadSeat?: number;
 	leadCards?: readonly LandlordCard[];
 	turn?: number;
+	passes?: number;
 }
 
 /** Playing-phase decision view with an optional incumbent lead. */
@@ -67,6 +68,9 @@ const playView = (options: PlayOptions): LandlordPlayingView => {
 		lead = { seat: options.leadSeat ?? 0, play };
 	}
 	const turn = options.turn ?? options.seat;
+	// Consecutive passes before the acting seat: one fewer than its offset
+	// after the lead, wrapping to 2 for the lead author (trick full circle).
+	const passes = options.passes ?? (lead ? (((options.seat - lead.seat + 3) % 3) - 1 + 3) % 3 : 0);
 	return {
 		phase: 'playing',
 		seat: options.seat,
@@ -79,7 +83,7 @@ const playView = (options: PlayOptions): LandlordPlayingView => {
 		winningBid: 1,
 		bidHistory: [],
 		revealedKitty: [],
-		trick: { seatCount: 3, turn, lead, passes: 0, outSeat: null },
+		trick: { seatCount: 3, turn, lead, passes, outSeat: null },
 		bombCount: 0,
 		landlordPlays: 0,
 		farmerPlays: 0,
@@ -373,7 +377,7 @@ describe('ordered play policy', () => {
 			hand: hand([3, 4], [9]),
 			remaining: [1, 17, 5],
 			leadSeat: 1,
-			leadCards: hand([3]),
+			leadCards: hand([4]),
 		});
 		expectPass(suggestAction(view, 'hint'));
 	});
@@ -460,6 +464,42 @@ describe('ordered play policy', () => {
 		expectPlay(suggestAction(bombOnlyThreat, 'hint'), [3, 3, 3, 3]);
 	});
 
+	test('3: pressure preserves a held rocket and an intact bomb', () => {
+		// Landlord leads a single 3; the next farmer holds both jokers + 5 + 9.
+		// Either joker would consume part of the rocket: play 9 instead.
+		const rocket = playView({
+			seat: 1,
+			hand: hand([16], [17], [5], [9]),
+			remaining: [16, 4, 17],
+			leadSeat: 0,
+			leadCards: hand([3]),
+		});
+		expectPlay(suggestAction(rocket, 'hint'), [9]);
+		// Landlord leads a single 3; the next farmer holds 2222 + 5 + 9. A lone
+		// 2 would shatter the intact bomb: play 9 instead.
+		const bomb = playView({
+			seat: 1,
+			hand: hand([15, 4], [5], [9]),
+			remaining: [16, 6, 17],
+			leadSeat: 0,
+			leadCards: hand([3]),
+		});
+		expectPlay(suggestAction(bomb, 'hint'), [9]);
+	});
+
+	test('3: pressure passes rather than shattering a held rocket', () => {
+		// Landlord leads a single K; the next farmer holds both jokers + pair
+		// 3s. Only a joker beats K and either would break the rocket -> pass.
+		const view = playView({
+			seat: 1,
+			hand: hand([16], [17], [3, 2]),
+			remaining: [16, 4, 17],
+			leadSeat: 0,
+			leadCards: hand([13]),
+		});
+		expectPass(suggestAction(view, 'hint'));
+	});
+
 	test('3: seat further from the landlord follows cheapest under no threat', () => {
 		const view = playView({
 			seat: 2,
@@ -542,8 +582,8 @@ describe('ordered play policy', () => {
 	});
 
 	test('4: quads lead as ordinary four-two combos, never as bare bombs', () => {
-		// Asserts the ordinary lead is never a gratuitous standalone bomb or
-		// rocket and keeps residual cost minimal (the four-two absorbs one
+		// Asserts the ordinary lead is never a gratuitous standalone bomb
+		// and keeps residual cost minimal (the four-two absorbs one
 		// quad at equal partition cost). It does not exercise the step-4
 		// no-preserving-ordinary-lead fallback: under the full combo grammar
 		// every non-finishing hand admits a partition-preserving ordinary
@@ -574,7 +614,7 @@ describe('ordered play policy', () => {
 		// triple-single 333+5 breaks it with a larger count (4 > 1), so the
 		// intact-bomb preference must outweigh the bigger lead. Without
 		// breaksBomb the bot would pick 333+5 here.
-		const view = playView({ seat: 0, hand: hand([3, 4], [5]), remaining: [6, 17, 17] });
+		const view = playView({ seat: 0, hand: hand([3, 4], [5]), remaining: [5, 17, 17] });
 		expectPlay(suggestAction(view, 'hint'), [5]);
 	});
 
@@ -587,7 +627,7 @@ describe('ordered play policy', () => {
 		const view = playView({
 			seat: 2,
 			hand: hand([5, 4], [7]),
-			remaining: [17, 12, 6],
+			remaining: [17, 12, 5],
 			leadSeat: 0,
 			leadCards: hand([4]),
 		});
@@ -621,7 +661,7 @@ describe('ordered play policy', () => {
 		const view = playView({
 			seat: 2,
 			hand: hand([14], [4]),
-			remaining: [10, 17, 6],
+			remaining: [10, 17, 2],
 			leadSeat: 0,
 			leadCards: hand([13]),
 		});
@@ -673,7 +713,7 @@ describe('ordered play policy', () => {
 	test('5: pressure bypasses the ceiling; the second farmer stays quiet or cheapest', () => {
 		const options = { hand: hand([13, 2], [15, 2]), leadSeat: 0, leadCards: hand([11, 2]) };
 		const pressure = playView({ seat: 1, remaining: [4, 4, 17], ...options });
-		expectPlay(suggestAction(pressure, 'tight-passive'), [15, 15]); // ceiling 12 bypassed
+		expectPlay(suggestAction(pressure, 'tight-passive'), [13, 13]); // ceiling 12 bypassed; non-control KK preferred over control 22s
 		const quiet = playView({ seat: 2, remaining: [4, 17, 4], ...options });
 		expectPass(suggestAction(quiet, 'tight-passive')); // both pairs above ceiling 12
 		expectPlay(suggestAction(quiet, 'tight-aggressive'), [13, 13]); // Shark: cheapest preserving

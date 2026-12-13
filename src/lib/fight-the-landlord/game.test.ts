@@ -864,6 +864,9 @@ describe('counters, multiplier and terminal scoring', () => {
 		// The protected sweep spends the quad first, so the terminal winning play is the rocket.
 		expect(driven.state.trick.lead?.play.combo.category).toBe('rocket');
 		// 3 -> 6 (bomb) -> 12 (rocket) -> 24 (spring).
+		// Top-level multiplier is the pre-spring running play multiplier;
+		// result.finalMultiplier adds the terminal spring double.
+		expect(driven.state.multiplier).toBe(12);
 		expect(result.finalMultiplier).toBe(24);
 		expect([...result.deltas]).toEqual(expectedDeltas(landlordSeat, 24, true));
 		expect(driven.state.farmerPlays).toBe(0);

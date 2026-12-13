@@ -193,7 +193,7 @@ export function viewFor(state: LandlordHandState, seat: LandlordSeat): LandlordT
 				dealNumber,
 				hand,
 				remaining,
-				turn: state.trick.turn,
+				turn: state.trick.turn as LandlordSeat,
 				startingSeat,
 				landlordSeat: state.landlordSeat,
 				winningBid: state.winningBid,

@@ -245,7 +245,7 @@ function recomputeResult(
 	}
 	return {
 		landlordSeat: landlordSeat as LandlordSeat,
-		outSeat,
+		outSeat: outSeat as LandlordSeat,
 		winningSide,
 		remaining,
 		winningBid,
@@ -721,8 +721,13 @@ test('reports worst decision latency and simulation totals', () => {
 			`${totals.landlordWins} landlord wins, ${totals.farmerWins} farmer wins, ` +
 			`${totals.springs} springs, ${totals.antiSprings} anti-springs, ${totals.bombs} bombs/rockets`,
 	);
-	// Only assert the aggregate when the seed blocks actually ran (e.g. not
-	// when this single test is selected via --test-name-pattern).
-	if (totals.seeds > 0) expect(totals.seeds).toBe(SEED_COUNT);
+	// Seed blocks run in whole SEEDS_PER_TEST blocks, so a focused run may
+	// execute only some of them; assert block accounting for however many ran,
+	// and the full SEED_COUNT total only when every block ran.
+	const blocksRun = totals.seeds / SEEDS_PER_TEST;
+	expect(Number.isInteger(blocksRun)).toBe(true);
+	expect(totals.landlordWins + totals.farmerWins).toBe(totals.seeds);
+	expect(totals.deals).toBeGreaterThanOrEqual(totals.seeds);
+	if (blocksRun === SEED_COUNT / SEEDS_PER_TEST) expect(totals.seeds).toBe(SEED_COUNT);
 	expect(maxLatency.ms).toBeGreaterThanOrEqual(0);
 });

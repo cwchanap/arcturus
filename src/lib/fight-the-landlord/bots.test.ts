@@ -77,7 +77,7 @@ const playView = (options: PlayOptions): LandlordPlayingView => {
 		dealNumber: 1,
 		hand: [...options.hand],
 		remaining: [...(options.remaining ?? [17, 17, 17])],
-		turn,
+		turn: turn as LandlordSeat,
 		startingSeat: 0,
 		landlordSeat: options.landlordSeat ?? 0,
 		winningBid: 1,
@@ -582,6 +582,17 @@ describe('ordered play policy', () => {
 		expectPlay(suggestAction(view, 'hint'), [9, 9]);
 	});
 
+	test('3: threat lead keeps an intact bomb on an equal-cost tie', () => {
+		// 333 444 5555 6 7 vs a 2-card enemy: 444 555 6 7 and 333 444 6 7 both
+		// leave a residual costing 1, but only the latter keeps 5555 intact.
+		const view = playView({
+			seat: 0,
+			hand: hand([3, 3], [4, 3], [5, 4], [6], [7]),
+			remaining: [12, 2, 17],
+		});
+		expectPlay(suggestAction(view, 'hint'), [3, 3, 3, 4, 4, 4, 6, 7]);
+	});
+
 	test('4: free lead prefers the exact partition-preserving straight (greedy counterexample)', () => {
 		const view = playView({
 			seat: 0,
@@ -591,32 +602,46 @@ describe('ordered play policy', () => {
 		expectPlay(suggestAction(view, 'hint'), [3, 4, 5, 6, 7, 8]);
 	});
 
-	test('4: quads lead as ordinary four-two combos, never as bare bombs', () => {
-		// Asserts the ordinary lead is never a gratuitous standalone bomb
-		// and keeps residual cost minimal (the four-two absorbs one
-		// quad at equal partition cost). It does not exercise the step-4
-		// no-preserving-ordinary-lead fallback: under the full combo grammar
-		// every non-finishing hand admits a partition-preserving ordinary
-		// lead, so that branch is unreachable.
+	test('4: quad-only hand leads the pair leaving the other bomb intact, never a bare bomb', () => {
+		// 3333 + 4444 (minPlays 2): the four-two 3333+44 touches both bombs.
+		// Pair 33 still partitions in two plays (4444+33 next) while leaving
+		// 4444 intact, so fewest bombs spent must outweigh the bigger lead.
+		// Residual cost stays minimal and no gratuitous standalone bomb is led.
 		const view = playView({ seat: 0, hand: hand([3, 4], [4, 4]), remaining: [8, 17, 17] });
-		expectPlay(suggestAction(view, 'hint'), [3, 3, 3, 3, 4, 4]);
+		expectPlay(suggestAction(view, 'hint'), [3, 3]);
 	});
 
-	test('4: a rocket hand leads the four-two combo, never the rocket itself', () => {
+	test('4: rocket hand breaks only one bomb, never the rocket itself', () => {
+		// 3333 4444 BJ RJ (minPlays 2): 3333+4+BJ breaks both bombs, while
+		// 3333+BJ+RJ breaks one bomb but spends both jokers. Triple-single
+		// 333+BJ breaks only the 3s bomb (4444 stays intact; residual
+		// 4444+3+RJ) with a single joker, so bombs-then-control must win.
 		const view = playView({
 			seat: 0,
 			hand: hand([3, 4], [4, 4], [16], [17]),
 			remaining: [10, 17, 17],
 		});
-		expectPlay(suggestAction(view, 'hint'), [3, 3, 3, 3, 4, 16]);
+		expectPlay(suggestAction(view, 'hint'), [3, 3, 3, 16]);
 	});
 
-	test('4: a fully absorbed quad leads as four-two wings (no competing victim)', () => {
-		// The only quad here is consumed whole by the four-two, so this pins
-		// the wing shape itself — not the intact-bomb preference, which the
-		// two discriminating tests below cover.
+	test('4: a fully absorbed quad is not spent as four-two wings', () => {
+		// 3333+4+5 consumes the quad whole, which spends the bomb just as
+		// surely as shattering it. Single 4 keeps the partition at two
+		// plays (3333+5+6) with 3333 intact.
 		const view = playView({ seat: 0, hand: hand([3, 4], [4], [5], [6]), remaining: [7, 17, 17] });
-		expectPlay(suggestAction(view, 'hint'), [3, 3, 3, 3, 4, 5]);
+		expectPlay(suggestAction(view, 'hint'), [4]);
+	});
+
+	test('4: whole-quad four-two does not outrank a safe preserving lead', () => {
+		// 3333 6 8 10 Q AA: leading 3333+6+8 spends the bomb whole on the
+		// first lead. The AA pair preserves the partition (residual cost 3)
+		// with 3333 intact, so it must win over the larger four-two.
+		const view = playView({
+			seat: 0,
+			hand: hand([3, 4], [6], [8], [10], [12], [14, 2]),
+			remaining: [10, 17, 17],
+		});
+		expectPlay(suggestAction(view, 'hint'), [14, 14]);
 	});
 
 	test('4: free lead preserves an intact bomb over a larger breaking lead', () => {
@@ -834,6 +859,15 @@ describe('determinism, safety and legality', () => {
 			},
 		};
 		expect(suggestAction(result, 'hint')).toBeNull();
+	});
+
+	test('rejects unknown or prototype-key profileId even on inactive views', () => {
+		const active = bidView(hand([15]));
+		const inactive: LandlordTurnView = { ...active, turn: 1 };
+		for (const bad of ['unknown', 'constructor', 'toString', '__proto__', '']) {
+			expect(() => suggestAction(active, bad as LandlordProfileId)).toThrow(RangeError);
+			expect(() => suggestAction(inactive, bad as LandlordProfileId)).toThrow(RangeError);
+		}
 	});
 
 	test('every profile produces a legal action on scripted views', () => {

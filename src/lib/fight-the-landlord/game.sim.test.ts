@@ -378,8 +378,27 @@ function runSeed(seed: number, options: DriverOptions = {}): SeedOutcome {
 			const view = guard<LandlordTurnView>(`viewFor(${seat})`, () => viewFor(state, seat));
 			let action: LandlordAction;
 			if (state.dealNumber <= forceAllPassThrough) {
-				// Scripted zero bid for forced all-pass deals; every other
-				// invariant below still runs through the shared code path.
+				// Forced all-pass deals still observe the bot's real suggestion
+				// (timed, checked, dry-run applied), then discard it and play the
+				// scripted zero bid so a missing/invalid suggestion cannot hide.
+				const suggested = timedSuggestion(view);
+				if (suggested.type !== 'bid') {
+					fail(`bidding suggestion was a ${suggested.type}, not a bid`);
+				}
+				const dryCheck = guard<LandlordCheckResult>('checkAction', () =>
+					checkAction(view, suggested),
+				);
+				if (!dryCheck.ok) {
+					fail(`suggested bid ${suggested.value} rejected by checkAction: ${dryCheck.reason}`);
+				}
+				// Dry-run only: the resulting state is discarded so the forced
+				// zero bid below plays against the unchanged state.
+				const dryApply = guard<LandlordApplyResult>('applyAction', () =>
+					applyAction(state, seat, suggested),
+				);
+				if (!dryApply.ok) {
+					fail(`suggested bid ${suggested.value} rejected by applyAction: ${dryApply.reason}`);
+				}
 				action = { type: 'bid', value: 0 };
 			} else {
 				action = timedSuggestion(view);

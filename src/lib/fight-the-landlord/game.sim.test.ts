@@ -14,13 +14,10 @@ import {
 	applyAction,
 	checkAction,
 	createLandlordHand,
-	evaluateCombo,
 	suggestAction,
 	viewFor,
 	type LandlordAction,
-	type LandlordAllPassedState,
 	type LandlordApplyResult,
-	type LandlordBidRecord,
 	type LandlordCard,
 	type LandlordCheckResult,
 	type LandlordHandState,
@@ -157,35 +154,66 @@ interface AcceptedPlay {
 	readonly cards: readonly LandlordCard[];
 }
 
+/** Winning bid and landlord seat, elected from recorded bid actions alone. */
+function electFromBids(
+	bids: readonly { readonly seat: LandlordSeat; readonly value: number }[],
+): { readonly winningBid: number; readonly landlordSeat: LandlordSeat } | null {
+	let winningBid = 0;
+	let landlordSeat: LandlordSeat | null = null;
+	for (const bid of bids) {
+		if (bid.value > winningBid) {
+			winningBid = bid.value;
+			landlordSeat = bid.seat;
+		}
+	}
+	return landlordSeat === null ? null : { winningBid, landlordSeat };
+}
+
+/** Standalone bomb classified from the played cards only: four standard
+ * cards of one rank in four distinct suits; four-two-* shapes never count. */
+function isStandaloneBomb(cards: readonly LandlordCard[]): boolean {
+	if (cards.length !== 4) return false;
+	const first = cards[0]!;
+	if ('joker' in first) return false;
+	const suits = new Set<string>();
+	for (const card of cards) {
+		if ('joker' in card || card.rank !== first.rank) return false;
+		suits.add(card.suit);
+	}
+	return suits.size === 4;
+}
+
+/** Standalone rocket classified from the played cards only: one black and
+ * one red joker; joker wings never count. */
+function isStandaloneRocket(cards: readonly LandlordCard[]): boolean {
+	return (
+		cards.length === 2 &&
+		cards.some((card) => 'joker' in card && card.joker === 'black') &&
+		cards.some((card) => 'joker' in card && card.joker === 'red')
+	);
+}
+
 /**
  * Independent terminal score rebuilt from the accepted trace with local
- * arithmetic: winning bid and landlord from the bid history, raw standalone
- * bomb/rocket count (four-two-* and joker wings never double), per-side
+ * arithmetic: winning bid and landlord from the driver's recorded bid
+ * actions, raw standalone bomb/rocket count classified from the played
+ * cards themselves (four-two-* and joker wings never double), per-side
  * non-pass play counts including the final play, spring conditions, the 32
  * multiplier cap and signed zero-sum deltas (+2m/-m/-m or -2m/+m/+m).
  */
 function recomputeResult(
-	bidHistory: readonly LandlordBidRecord[],
+	recordedBids: readonly { readonly seat: LandlordSeat; readonly value: number }[],
 	plays: readonly AcceptedPlay[],
 	hands: LandlordHands,
 ): LandlordResult {
-	let winningBid = 0;
-	let landlordSeat = -1;
-	for (const record of bidHistory) {
-		if (record.value > winningBid) {
-			winningBid = record.value;
-			landlordSeat = record.seat;
-		}
-	}
-	if (landlordSeat < 0) throw new Error('recompute: no positive bid in the awarded auction');
+	const elected = electFromBids(recordedBids);
+	if (!elected) throw new Error('recompute: no positive bid in the recorded bid trace');
+	const { winningBid, landlordSeat } = elected;
 	let bombCount = 0;
 	let landlordPlays = 0;
 	let farmerPlays = 0;
 	for (const accepted of plays) {
-		const evaluated = evaluateCombo(accepted.cards);
-		if (!evaluated) throw new Error('recompute: an accepted play no longer evaluates');
-		const category = evaluated.combo.category;
-		if (category === 'bomb' || category === 'rocket') bombCount += 1;
+		if (isStandaloneBomb(accepted.cards) || isStandaloneRocket(accepted.cards)) bombCount += 1;
 		if (accepted.seat === landlordSeat) landlordPlays += 1;
 		else farmerPlays += 1;
 	}
@@ -241,10 +269,20 @@ interface SeedOutcome {
  * invariant — rejected suggestion, unconserved 54-card ledger, stuck phase,
  * missing/wrong result — throws with the seed, phase, actor and full trace.
  */
-function runSeed(seed: number, trace: TraceEntry[] = []): SeedOutcome {
+/** Driver options for scripted paths the seeded distribution may not hit. */
+interface DriverOptions {
+	/** Deals numbered up to and including this are forced to three zero bids
+	 * (all-passed) so the explicit redeal path runs under every invariant the
+	 * main driver checks, through the exact same code path. */
+	readonly forceAllPassDeals?: number;
+}
+
+function runSeed(seed: number, options: DriverOptions = {}): SeedOutcome {
+	const forceAllPassThrough = options.forceAllPassDeals ?? 0;
 	const started = performance.now();
 	const random = mulberry32(seed);
 	const profileOf = (seat: LandlordSeat) => profileForSeed(seed, seat);
+	const trace: TraceEntry[] = [];
 	let state: LandlordHandState = createLandlordHand(random, 1);
 	trace.push({ kind: 'deal', dealNumber: state.dealNumber });
 	let redeals = 0;
@@ -253,6 +291,10 @@ function runSeed(seed: number, trace: TraceEntry[] = []): SeedOutcome {
 	let trickActions = 0;
 	const played: LandlordCard[] = [];
 	const dealPlays: AcceptedPlay[] = [];
+	/** Per-deal bid actions recorded by this driver; the score oracle's input. */
+	let dealBids: { readonly seat: LandlordSeat; readonly value: number }[] = [];
+	/** The final accepted actor of the current deal, from this driver alone. */
+	let lastActor: LandlordSeat | null = null;
 	let actor = 'startup';
 	const phase = () => state.phase;
 
@@ -315,14 +357,10 @@ function runSeed(seed: number, trace: TraceEntry[] = []): SeedOutcome {
 				}
 				continue;
 			}
-			const isTurn = view.turn === seat;
-			if (isTurn) {
-				active += 1;
-				const action = guard<LandlordAction | null>(`suggestAction(${seat})`, () =>
-					suggestAction(view, profileOf(seat)),
-				);
-				if (action === null) fail(`active seat ${seat} received no suggestion`);
-			} else if (suggestAction(view, profileOf(seat)) !== null) {
+			// Inactive and terminal seats only: the active seat's single timed
+			// suggestion happens in the decision loops, never here.
+			if (view.turn === seat) active += 1;
+			else if (suggestAction(view, profileOf(seat)) !== null) {
 				fail(`inactive seat ${seat} received a suggestion`);
 			}
 		}
@@ -338,8 +376,15 @@ function runSeed(seed: number, trace: TraceEntry[] = []): SeedOutcome {
 			const seat: LandlordSeat = state.turn;
 			assertSeatStructure();
 			const view = guard<LandlordTurnView>(`viewFor(${seat})`, () => viewFor(state, seat));
-			const action = timedSuggestion(view);
-			if (action.type !== 'bid') fail(`bidding suggestion was a ${action.type}, not a bid`);
+			let action: LandlordAction;
+			if (state.dealNumber <= forceAllPassThrough) {
+				// Scripted zero bid for forced all-pass deals; every other
+				// invariant below still runs through the shared code path.
+				action = { type: 'bid', value: 0 };
+			} else {
+				action = timedSuggestion(view);
+				if (action.type !== 'bid') fail(`bidding suggestion was a ${action.type}, not a bid`);
+			}
 			const check = guard<LandlordCheckResult>('checkAction', () => checkAction(view, action));
 			if (!check.ok) fail(`bid ${action.value} rejected by checkAction: ${check.reason}`);
 			const applied: LandlordApplyResult = guard<LandlordApplyResult>('applyAction', () =>
@@ -347,6 +392,8 @@ function runSeed(seed: number, trace: TraceEntry[] = []): SeedOutcome {
 			);
 			if (!applied.ok) fail(`bid ${action.value} rejected by applyAction: ${applied.reason}`);
 			state = applied.state;
+			dealBids.push({ seat, value: action.value });
+			lastActor = seat;
 			trace.push({
 				kind: 'action',
 				dealNumber: state.dealNumber,
@@ -356,7 +403,8 @@ function runSeed(seed: number, trace: TraceEntry[] = []): SeedOutcome {
 				action,
 			});
 			if (played.length > 0 || dealPlays.length > 0) fail('a card was played during bidding');
-			checkLedger('bidding');
+			// The external ledger runs after every accepted action, bids included.
+			checkLedger(`bidding ${describeAction(action)}`);
 		}
 		if (state.phase === 'all-passed') {
 			trace.push({ kind: 'all-passed', dealNumber: state.dealNumber });
@@ -386,11 +434,14 @@ function runSeed(seed: number, trace: TraceEntry[] = []): SeedOutcome {
 				fail('redeal did not start a fresh bidding deal');
 			if (state.dealNumber !== dealNumber + 1) fail('redeal changed the deal number unexpectedly');
 			if (state.bidHistory.length !== 0) fail('redeal retained the previous bid history');
-			// Fresh deal: action counters and the card ledger reset.
+			// Fresh deal: action counters, recorded bids, last actor and the
+			// card ledger reset.
 			bidActions = 0;
 			trickActions = 0;
 			played.length = 0;
 			dealPlays.length = 0;
+			dealBids = [];
+			lastActor = null;
 			checkLedger('redeal');
 			continue;
 		}
@@ -415,6 +466,23 @@ function runSeed(seed: number, trace: TraceEntry[] = []): SeedOutcome {
 			fail(`award revealed ${awarded.revealedKitty.length} kitty cards`);
 		if (awarded.multiplier !== awarded.winningBid)
 			fail(`multiplier ${awarded.multiplier} does not start at the winning bid`);
+	}
+	// The recorded bid trace alone must elect the awarded landlord, and the
+	// landlord holds the opening lead immediately after the kitty award.
+	const elected = electFromBids(dealBids);
+	if (!elected) fail('the awarded deal recorded no positive bid');
+	if (awarded.landlordSeat !== elected.landlordSeat) {
+		fail(
+			`landlord seat ${awarded.landlordSeat} but recorded bids elect seat ${elected.landlordSeat}`,
+		);
+	}
+	if (awarded.winningBid !== elected.winningBid) {
+		fail(`winning bid ${awarded.winningBid} but recorded bids elect bid ${elected.winningBid}`);
+	}
+	if (awarded.trick.turn !== elected.landlordSeat) {
+		fail(
+			`opening lead is seat ${awarded.trick.turn}, expected landlord seat ${elected.landlordSeat}`,
+		);
 	}
 
 	while (state.phase === 'playing') {
@@ -445,9 +513,12 @@ function runSeed(seed: number, trace: TraceEntry[] = []): SeedOutcome {
 		if (action.type === 'play') {
 			played.push(...action.cards);
 			dealPlays.push({ seat, cards: action.cards });
-			// The revealed kitty lives inside the landlord's hand now; never add it twice.
-			checkLedger('trick play');
 		}
+		lastActor = seat;
+		// The revealed kitty lives inside the landlord's hand now; never add it
+		// twice. The external ledger runs after every accepted action, passes
+		// included.
+		checkLedger(`playing ${describeAction(action)}`);
 	}
 
 	if (state.phase !== 'result') fail(`play ended in phase ${state.phase} instead of result`);
@@ -455,9 +526,17 @@ function runSeed(seed: number, trace: TraceEntry[] = []): SeedOutcome {
 	assertSeatStructure();
 	const result = finished.result;
 
+	// The engine's own bid history must match the driver's recorded bid trace.
+	if (JSON.stringify(finished.bidHistory) !== JSON.stringify(dealBids)) {
+		fail(
+			`engine bid history ${JSON.stringify(finished.bidHistory)} does not match ` +
+				`the recorded bid trace ${JSON.stringify(dealBids)}`,
+		);
+	}
+	if (lastActor === null) fail('the final deal recorded no accepted action');
 	// Independent recomputation from the accepted action trace.
 	const expected = guard<LandlordResult>('recomputeResult', () =>
-		recomputeResult(finished.bidHistory, dealPlays, finished.hands),
+		recomputeResult(dealBids, dealPlays, finished.hands),
 	);
 	const mismatch = (
 		[
@@ -480,6 +559,17 @@ function runSeed(seed: number, trace: TraceEntry[] = []): SeedOutcome {
 	}
 	if (result.outSeat !== finished.hands.findIndex((hand) => hand.length === 0)) {
 		fail('result out seat is not the sole empty hand');
+	}
+	// The final accepted actor must be the out seat and the sole empty hand.
+	if (lastActor !== result.outSeat) {
+		fail(`final accepted actor seat ${lastActor} is not the out seat ${result.outSeat}`);
+	}
+	const emptySeats = ([0, 1, 2] as LandlordSeat[]).filter((s) => finished.hands[s].length === 0);
+	if (emptySeats.length !== 1 || emptySeats[0] !== lastActor) {
+		fail(
+			`expected final actor seat ${lastActor} to hold the sole empty hand, ` +
+				`empty seats: [${emptySeats.join(', ')}]`,
+		);
 	}
 	const landlordDelta = Math.abs(result.deltas[result.landlordSeat]);
 	if (landlordDelta > MAX_LANDLORD_DELTA)
@@ -528,162 +618,64 @@ describe('fight-the-landlord full-hand simulation', () => {
 		);
 	}
 
+	/** Deep-compare two full runs: complete trace and terminal result. */
+	function assertIdenticalRun(first: SeedOutcome, second: SeedOutcome, label: string): void {
+		let diffAt = -1;
+		const common = Math.min(first.trace.length, second.trace.length);
+		for (let i = 0; i < common; i += 1) {
+			if (JSON.stringify(first.trace[i]) !== JSON.stringify(second.trace[i])) {
+				diffAt = i;
+				break;
+			}
+		}
+		const divergence =
+			diffAt === -1
+				? `no differing entry within the common prefix (${common} entries)`
+				: `first differing entry ${diffAt + 1}`;
+		const context =
+			`${label} replay: ${divergence}\n` +
+			`results: first ${JSON.stringify(first.result)} vs second ${JSON.stringify(second.result)}\n` +
+			`first trace:\n${formatTrace(first.trace)}\n` +
+			`second trace:\n${formatTrace(second.trace)}`;
+		expect(second.trace, `${context}\ntrace mismatch (deals, all-passed markers, actions)`).toEqual(
+			first.trace,
+		);
+		expect(second.result, `${context}\nresult mismatch`).toEqual(first.result);
+	}
+
+	/** Deal numbers that ended all-passed, read from the driver's own trace. */
+	const passedDeals = (trace: readonly TraceEntry[]): number[] =>
+		trace.filter((entry) => entry.kind === 'all-passed').map((entry) => entry.dealNumber);
+
 	for (const seed of REPLAY_SEEDS) {
 		test(`replaying seed ${seed} with fresh streams reproduces the exact trace and result`, () => {
-			const first = runSeed(seed);
-			const second = runSeed(seed);
-			let diffAt = -1;
-			const common = Math.min(first.trace.length, second.trace.length);
-			for (let i = 0; i < common; i += 1) {
-				if (JSON.stringify(first.trace[i]) !== JSON.stringify(second.trace[i])) {
-					diffAt = i;
-					break;
-				}
-			}
-			const divergence =
-				diffAt === -1
-					? `no differing entry within the common prefix (${common} entries)`
-					: `first differing entry ${diffAt + 1}`;
-			const context =
-				`seed ${seed} replay: ${divergence}\n` +
-				`results: first ${JSON.stringify(first.result)} vs second ${JSON.stringify(second.result)}\n` +
-				`first trace:\n${formatTrace(first.trace)}\n` +
-				`second trace:\n${formatTrace(second.trace)}`;
-			expect(
-				second.trace,
-				`${context}\ntrace mismatch (deals, all-passed markers, actions)`,
-			).toEqual(first.trace);
-			expect(second.result, `${context}\nresult mismatch`).toEqual(first.result);
+			assertIdenticalRun(runSeed(seed), runSeed(seed), `seed ${seed}`);
 		});
 	}
 
-	test('scripted all three passes reach all-passed; an explicit same-stream redeal completes', () => {
-		const seed = 7;
-		const random = mulberry32(seed);
-		const trace: TraceEntry[] = [];
-		let state: LandlordHandState = createLandlordHand(random, 1);
-		trace.push({ kind: 'deal', dealNumber: state.dealNumber });
-		const firstDeal = state.dealNumber;
-		// Force three zero bids through the full validation path.
-		for (let step = 0; step < 3; step += 1) {
-			if (state.phase !== 'bidding')
-				throw new Error(`step ${step}: phase ${state.phase}, expected bidding`);
-			const seat: LandlordSeat = state.turn;
-			const view = viewFor(state, seat);
-			const action: LandlordAction = { type: 'bid', value: 0 };
-			const check = checkAction(view, action);
-			if (!check.ok)
-				throw new Error(`scripted pass ${step + 1} rejected by checkAction: ${check.reason}`);
-			const applied = applyAction(state, seat, action);
-			if (!applied.ok)
-				throw new Error(`scripted pass ${step + 1} rejected by applyAction: ${applied.reason}`);
-			state = applied.state;
-			trace.push({
-				kind: 'action',
-				dealNumber: firstDeal,
-				phase: 'bidding',
-				seat,
-				profile: 'hint',
-				action,
-			});
-		}
-		expect(state.phase).toBe('all-passed');
-		const passed = state as LandlordAllPassedState;
-		expect(passed.bidHistory.map((record) => record.value)).toEqual([0, 0, 0]);
-		expect(passed.turn).toBeNull();
-		expect('result' in passed).toBe(false);
-		for (const seat of [0, 1, 2] as LandlordSeat[]) {
-			const view = viewFor(passed, seat);
-			expect('kitty' in view || 'revealedKitty' in view).toBe(false);
-			expect(view.turn).toBeNull();
-			expect(suggestAction(view, 'hint')).toBeNull();
-		}
-		// driveToResult inside runSeed is unavailable mid-stream; drive the
-		// redeal through the public API with fresh bots instead.
-		const redealTrace: TraceEntry[] = [{ kind: 'deal', dealNumber: firstDeal + 1 }];
-		let redeal: LandlordHandState = createLandlordHand(random, state.dealNumber + 1);
-		expect(redeal.phase).toBe('bidding');
-		expect(redeal.dealNumber).toBe(firstDeal + 1);
-		expect('result' in redeal).toBe(false);
-		expect(redeal.bidHistory.length).toBe(0);
-		while (redeal.phase === 'bidding') {
-			const seat = redeal.turn;
-			const view = viewFor(redeal, seat);
-			const action = suggestAction(view, profileForSeed(seed, seat));
-			if (action === null || action.type !== 'bid') throw new Error('redeal auction stalled');
-			const applied = applyAction(redeal, seat, action);
-			if (!applied.ok) throw new Error(`redeal bid rejected: ${applied.reason}`);
-			redeal = applied.state;
-			redealTrace.push({
-				kind: 'action',
-				dealNumber: redeal.dealNumber,
-				phase: 'bidding',
-				seat,
-				profile: profileForSeed(seed, seat),
-				action,
-			});
-		}
-		while (redeal.phase === 'playing') {
-			const seat = redeal.trick.turn as LandlordSeat;
-			const view = viewFor(redeal, seat);
-			const action = suggestAction(view, profileForSeed(seed, seat));
-			if (action === null || action.type === 'bid') throw new Error('redeal play stalled');
-			const applied = applyAction(redeal, seat, action);
-			if (!applied.ok) throw new Error(`redeal move rejected: ${applied.reason}`);
-			redeal = applied.state;
-			redealTrace.push({
-				kind: 'action',
-				dealNumber: redeal.dealNumber,
-				phase: 'playing',
-				seat,
-				profile: profileForSeed(seed, seat),
-				action,
-			});
-		}
-		expect(redeal.phase).toBe('result');
-		const redealResult = redeal as LandlordResultState;
-		expect(redealTrace.length).toBeGreaterThan(1);
-		expect(redealResult.result.winningSide === 'landlord').toBe(
-			redealResult.result.outSeat === redealResult.result.landlordSeat,
-		);
+	test('scripted all-pass deals redeal through the same invariant-checking driver', () => {
+		// Deal 1 is forced to three zero bids; the explicit redeal (deal 2) is
+		// awarded and played to completion with every shared invariant active:
+		// the 54-card ledger after each accepted action, action limits,
+		// checkAction+applyAction, one timed suggestion per non-scripted
+		// decision, award checks and the independent score recomputation.
+		const single = runSeed(7, { forceAllPassDeals: 1 });
+		expect(passedDeals(single.trace)).toEqual([1]);
+		expect(single.redeals).toBe(1);
+		expect(single.result.winningBid).toBeGreaterThanOrEqual(1);
+
+		// Two forced all-pass deals, then deal 3 is awarded and completed.
+		const double = runSeed(3, { forceAllPassDeals: 2 });
+		expect(passedDeals(double.trace)).toEqual([1, 2]);
+		expect(double.redeals).toBe(2);
+		expect(double.result.winningBid).toBeGreaterThanOrEqual(1);
 	});
 
-	test('scripted forced bid of three awards seat 0 and bots finish with a consistent result', () => {
-		const seed = 3;
-		const random = mulberry32(seed);
-		let state: LandlordHandState = createLandlordHand(random, 1);
-		const seat = state.turn;
-		const view = viewFor(state, seat);
-		const action: LandlordAction = { type: 'bid', value: 3 };
-		const check = checkAction(view, action);
-		if (!check.ok) throw new Error(`scripted bid 3 rejected by checkAction: ${check.reason}`);
-		const applied = applyAction(state, seat, action);
-		if (!applied.ok) throw new Error(`scripted bid 3 rejected by applyAction: ${applied.reason}`);
-		state = applied.state;
-		expect(state.phase).toBe('playing');
-		const awarded = state as LandlordPlayingState;
-		expect(awarded.landlordSeat).toBe(seat);
-		expect(awarded.winningBid).toBe(3);
-		const sizes = awarded.hands.map((hand) => hand.length);
-		const expected = [17, 17, 17];
-		expected[seat] = 20;
-		expect(sizes).toEqual(expected);
-		expect(awarded.revealedKitty.length).toBe(3);
-		while (state.phase === 'playing') {
-			const actor = state.trick.turn as LandlordSeat;
-			const actorView = viewFor(state, actor);
-			const move = suggestAction(actorView, profileForSeed(seed, actor));
-			if (move === null) throw new Error('play stalled after forced bid of three');
-			const next = applyAction(state, actor, move);
-			if (!next.ok) throw new Error(`move rejected: ${next.reason}`);
-			state = next.state;
-		}
-		expect(state.phase).toBe('result');
-		const finished = state as LandlordResultState;
-		const emptyHands = finished.hands.filter((hand) => hand.length === 0).length;
-		expect(emptyHands).toBe(1);
-		expect(finished.result.winningSide === 'landlord').toBe(
-			finished.result.outSeat === finished.result.landlordSeat,
+	test('the scripted forced-redeal scenario replays deterministically', () => {
+		assertIdenticalRun(
+			runSeed(7, { forceAllPassDeals: 2 }),
+			runSeed(7, { forceAllPassDeals: 2 }),
+			'seed 7 with two forced all-pass deals',
 		);
 	});
 });

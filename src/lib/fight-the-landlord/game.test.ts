@@ -1333,9 +1333,12 @@ describe('public surface', () => {
 			'beats',
 			'listCombos',
 			'scoreRound',
+			'suggestAction',
 		]) {
 			expect(typeof api[name]).toBe('function');
 		}
+		expect(api.TUNING).toBeTypeOf('object');
+		expect(api.TUNING).not.toBeNull();
 	});
 
 	test('types round-trip through the public API', () => {

@@ -71,7 +71,7 @@ export type LandlordSpringKind = 'none' | 'spring' | 'anti-spring';
 /** Terminal result: roles, outcome, counters and signed zero-sum seat deltas. */
 export interface LandlordResult {
 	readonly landlordSeat: LandlordSeat;
-	readonly outSeat: number;
+	readonly outSeat: LandlordSeat;
 	readonly winningSide: LandlordWinningSide;
 	readonly remaining: readonly number[];
 	readonly winningBid: number;
@@ -241,7 +241,7 @@ export interface LandlordPlayingView {
 	readonly dealNumber: number;
 	readonly hand: readonly LandlordCard[];
 	readonly remaining: readonly number[];
-	readonly turn: number;
+	readonly turn: LandlordSeat;
 	readonly startingSeat: LandlordSeat;
 	readonly landlordSeat: LandlordSeat;
 	readonly winningBid: number;

@@ -276,11 +276,26 @@ function suggestPlay(
 	const isPreserving = (entry: LandlordComboEntry): boolean =>
 		1 + residualCost(entry) === solveOf()(held);
 
-	// Control cards: 2s, jokers, and any partial consumption of a held quad.
-	const breaksBomb = (entry: LandlordComboEntry): boolean =>
-		entry.counts.some((count, index) => count > 0 && count < 4 && held[index] === 4);
+	// Control cards: 2s, jokers, and any consumption of a held quad outside a
+	// bomb play: partial use shatters the bomb, whole use (four-two, airplane
+	// wings) spends it just the same.
+	const bombsSpent = (entry: LandlordComboEntry): number =>
+		entry.combo.category === 'bomb'
+			? 0
+			: entry.counts.filter((count, index) => count > 0 && held[index] === 4).length;
+	const breaksBomb = (entry: LandlordComboEntry): boolean => bombsSpent(entry) > 0;
+	const controlCards = (entry: LandlordComboEntry): number =>
+		entry.counts[12] + entry.counts[13] + entry.counts[14];
 	const isControl = (entry: LandlordComboEntry): boolean =>
-		entry.counts[12] > 0 || entry.counts[13] > 0 || entry.counts[14] > 0 || breaksBomb(entry);
+		controlCards(entry) > 0 || breaksBomb(entry);
+	const preservesBombRocket = (entry: LandlordComboEntry): boolean =>
+		!breaksBomb(entry) && !breaksRocket(entry, held);
+	// Fallback when no control-free play exists: fewest bombs spent, then
+	// fewest 2/joker cards, then the step's own preference.
+	const leastControl =
+		(tie: (a: LandlordComboEntry, b: LandlordComboEntry) => number) =>
+		(a: LandlordComboEntry, b: LandlordComboEntry): number =>
+			bombsSpent(a) - bombsSpent(b) || controlCards(a) - controlCards(b) || tie(a, b);
 
 	if (legal.length === 0) return passAction(); // following with nothing legal
 
@@ -320,7 +335,7 @@ function suggestPlay(
 		if (isFarmer && view.seat === (view.landlordSeat + 1) % 3 && lead.seat === view.landlordSeat) {
 			const safe = ordinary.filter((entry) => !breaksBomb(entry) && !breaksRocket(entry, held));
 			const calm = safe.filter((entry) => !isControl(entry));
-			const choice = pick(calm.length > 0 ? calm : safe, strongerCore);
+			const choice = pick(calm.length > 0 ? calm : safe, leastControl(strongerCore));
 			return choice ? playAction(choice) : passAction();
 		}
 	} else if (anyThreatened) {
@@ -334,6 +349,7 @@ function suggestPlay(
 				over,
 				(a, b) =>
 					residualCost(a) - residualCost(b) ||
+					Number(!preservesBombRocket(a)) - Number(!preservesBombRocket(b)) ||
 					b.combo.count - a.combo.count ||
 					b.combo.coreRank - a.combo.coreRank,
 			);
@@ -343,7 +359,7 @@ function suggestPlay(
 			ordinary,
 			(a, b) => b.combo.coreRank - a.combo.coreRank || b.combo.count - a.combo.count,
 		);
-		return strong ? playAction(strong) : passAction();
+		return playAction(strong ?? legal[0]);
 	}
 
 	if (lead === null) {
@@ -362,7 +378,7 @@ function suggestPlay(
 			pool = ordinary.filter((entry) => residualCost(entry) === bestCost);
 		}
 		const safe = pool.filter((entry) => !isControl(entry));
-		const choice = pick(safe.length > 0 ? safe : pool, weakerLead);
+		const choice = pick(safe.length > 0 ? safe : pool, leastControl(weakerLead));
 		return playAction(choice ?? pool[0]);
 	}
 
@@ -373,7 +389,7 @@ function suggestPlay(
 		(entry) => entry.combo.coreRank <= tuning.followCeiling && isPreserving(entry),
 	);
 	const safe = qualified.filter((entry) => !isControl(entry));
-	const choice = pick(safe.length > 0 ? safe : qualified, weakerBeat);
+	const choice = pick(safe.length > 0 ? safe : qualified, leastControl(weakerBeat));
 	return choice ? playAction(choice) : passAction();
 }
 
@@ -387,6 +403,9 @@ export function suggestAction(
 	view: LandlordTurnView,
 	profileId: LandlordProfileId,
 ): LandlordAction | null {
+	if (!Object.hasOwn(TUNING, profileId)) {
+		throw new RangeError(`unknown profileId: ${String(profileId)}`);
+	}
 	const analysis = analyzeTurn(view);
 	if (analysis.phase === 'inactive') return null;
 	const tuning = TUNING[profileId];

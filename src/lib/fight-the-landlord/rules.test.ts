@@ -7,6 +7,7 @@ import {
 	cardId,
 	cardStrength,
 	evaluateCombo,
+	listCombos,
 	normalizeOwnedSelection,
 	rankCountKey,
 	rankCountsOf,
@@ -15,7 +16,13 @@ import {
 	shuffleLandlordDeck,
 	toLandlordCard,
 } from './rules';
-import type { LandlordCard, LandlordJoker, LandlordPlay, LandlordWinningSide } from './types';
+import type {
+	LandlordCard,
+	LandlordComboEntry,
+	LandlordJoker,
+	LandlordPlay,
+	LandlordWinningSide,
+} from './types';
 
 const SUITS = ['hearts', 'diamonds', 'clubs', 'spades'];
 
@@ -631,4 +638,336 @@ describe('scoreRound', () => {
 		expect(() => scoreRound(0, 'landlord', -1)).toThrow(RangeError);
 		expect(() => scoreRound(0, 'landlord', NaN)).toThrow(RangeError);
 	});
+});
+
+/** The first `count` canonical cards of one rank (hearts, diamonds, clubs, spades). */
+const rankCards = (rank: Rank, count: number): LandlordCard[] =>
+	[c(rank, 'hearts'), c(rank, 'diamonds'), c(rank, 'clubs'), c(rank, 'spades')].slice(0, count);
+
+/**
+ * Test-only independent oracle: enumerates every non-empty rank-count
+ * sub-multiset (0..held at each of the 15 ranks), reconstructs one canonical
+ * physical selection and applies the classifier directly. Deliberately
+ * shares nothing with the constructive generator or its wing allocator.
+ */
+function oracleKeys(hand: readonly LandlordCard[]): Set<string> {
+	const held = rankCountsOf(hand);
+	const buckets: LandlordCard[][] = Array.from({ length: 15 }, () => []);
+	for (const card of hand) buckets[cardStrength(card) - 3].push(card);
+	const keys = new Set<string>();
+	const counts = new Array<number>(15).fill(0);
+	const walk = (index: number): void => {
+		if (index === 15) {
+			if (counts.some((n) => n > 0)) {
+				const cards: LandlordCard[] = [];
+				for (let rank = 0; rank < 15; rank += 1) {
+					for (let t = 0; t < counts[rank]; t += 1) cards.push(buckets[rank][t]);
+				}
+				if (evaluateCombo(cards)) keys.add(rankCountKey(counts));
+			}
+			return;
+		}
+		for (let n = 0; n <= held[index]; n += 1) {
+			counts[index] = n;
+			walk(index + 1);
+		}
+		counts[index] = 0;
+	};
+	walk(0);
+	return keys;
+}
+
+/** Structural invariants: unique keys, owned canonical cards, valid combos. */
+function assertEntriesWellFormed(
+	hand: readonly LandlordCard[],
+	entries: readonly LandlordComboEntry[],
+): void {
+	const handIds = new Set(hand.map(idOf));
+	const keys = new Set<string>();
+	for (const entry of entries) {
+		expect(keys.has(entry.key)).toBe(false);
+		keys.add(entry.key);
+		expect(rankCountKey(entry.counts)).toBe(entry.key);
+		expect(rankCountKey(rankCountsOf(entry.cards))).toBe(entry.key);
+		for (const card of entry.cards) expect(handIds.has(idOf(card))).toBe(true);
+		const play = evaluateCombo(entry.cards);
+		if (!play) throw new Error(`entry must classify: ${entry.key}`);
+		expect(play.combo).toEqual(entry.combo);
+	}
+}
+
+/** Exact accepted key-set equality plus runtime logging (console.warn only). */
+function expectOracleAgreement(hand: readonly LandlordCard[], label: string): LandlordComboEntry[] {
+	const started = performance.now();
+	const entries = listCombos(hand);
+	const constructiveMs = performance.now() - started;
+	const oracleStarted = performance.now();
+	const oracle = oracleKeys(hand);
+	const oracleMs = performance.now() - oracleStarted;
+	assertEntriesWellFormed(hand, entries);
+	const produced = entries.map((entry) => entry.key);
+	expect([...oracle].sort()).toEqual([...produced].sort());
+	// Canonicalization is invariant under hand permutation.
+	const reshuffled = [...hand];
+	const random = makeRandom(99);
+	for (let i = reshuffled.length - 1; i > 0; i -= 1) {
+		const swap = Math.floor(random() * (i + 1));
+		[reshuffled[i], reshuffled[swap]] = [reshuffled[swap], reshuffled[i]];
+	}
+	expect(listCombos(reshuffled)).toEqual(entries);
+	console.warn(
+		`listCombos ${label}: ${entries.length} constructive patterns in ${constructiveMs.toFixed(1)}ms; ` +
+			`oracle ${oracle.size} patterns in ${oracleMs.toFixed(1)}ms`,
+	);
+	return entries;
+}
+
+describe('listCombos (constructive rank-pattern enumeration)', () => {
+	/** Rank-count key from sparse index/count pairs. */
+	const keyWith = (entries: Array<[number, number]>): string => {
+		const vector = new Array<number>(15).fill(0);
+		for (const [index, count] of entries) vector[index] = count;
+		return vector.join(',');
+	};
+
+	test('empty hand lists nothing; malformed or duplicate input throws', () => {
+		expect(listCombos([])).toEqual([]);
+		expect(() => listCombos([c(3, 'hearts'), c(3, 'hearts')])).toThrow(RangeError);
+		expect(() => listCombos([{ rank: 15, suit: 'hearts' } as unknown as LandlordCard])).toThrow(
+			RangeError,
+		);
+		expect(() => listCombos([{ joker: 'green' } as unknown as LandlordCard])).toThrow(RangeError);
+	});
+
+	test('one canonical representative per rank pattern from a small hand', () => {
+		const entries = listCombos([c(3, 'clubs'), c(3, 'hearts'), c(4, 'spades')]);
+		expect(entries.map((entry) => entry.combo.category)).toEqual(['pair', 'single', 'single']);
+		expect(entries.map((entry) => entry.key)).toEqual([
+			keyWith([[0, 2]]),
+			keyWith([[0, 1]]),
+			keyWith([[1, 1]]),
+		]);
+		// Representatives take the first bucket cards in fixed suit order.
+		expect(entries[0].cards).toEqual([c(3, 'hearts'), c(3, 'clubs')]);
+		expect(entries[1].cards).toEqual([c(3, 'hearts')]);
+		expect(entries[2].cards).toEqual([c(4, 'spades')]);
+	});
+
+	test('held quads supply singles, pairs, triples, bombs, run cards and wings', () => {
+		const hand = [
+			...rankCards(9, 4),
+			c(3, 'hearts'),
+			c(4, 'hearts'),
+			c(5, 'hearts'),
+			c(6, 'hearts'),
+			c(7, 'hearts'),
+			c(7, 'diamonds'),
+			c(8, 'hearts'),
+			c(8, 'diamonds'),
+		];
+		const keys = new Set(listCombos(hand).map((entry) => entry.key));
+		expect(keys.has(keyWith([[6, 1]]))).toBe(true); // single 9
+		expect(keys.has(keyWith([[6, 2]]))).toBe(true); // pair 9
+		expect(keys.has(keyWith([[6, 3]]))).toBe(true); // triple 9
+		expect(keys.has(keyWith([[6, 4]]))).toBe(true); // bomb 9
+		expect(
+			keys.has(
+				keyWith([
+					[0, 1],
+					[1, 1],
+					[2, 1],
+					[3, 1],
+					[4, 1],
+					[5, 1],
+				]),
+			),
+		).toBe(true);
+		expect(
+			keys.has(
+				keyWith([
+					[0, 1],
+					[1, 1],
+					[2, 1],
+					[3, 1],
+					[4, 1],
+					[5, 1],
+					[6, 1],
+				]),
+			),
+		).toBe(true);
+		expect(
+			keys.has(
+				keyWith([
+					[4, 2],
+					[5, 2],
+					[6, 2],
+				]),
+			),
+		).toBe(true); // pair-run through 9
+		expect(
+			keys.has(
+				keyWith([
+					[6, 4],
+					[5, 2],
+				]),
+			),
+		).toBe(true); // pair as two single wings
+		expect(
+			keys.has(
+				keyWith([
+					[6, 4],
+					[5, 1],
+					[4, 1],
+				]),
+			),
+		).toBe(true); // two single wings
+	});
+
+	test('core-wing exclusion holds and overlapping generation dedupes to one entry', () => {
+		const entries = listCombos([...rankCards(3, 4), ...rankCards(4, 2)]);
+		expect(entries.map((entry) => entry.key)).toEqual([
+			keyWith([[0, 4]]), // bomb
+			keyWith([
+				[0, 4],
+				[1, 2],
+			]), // four-two-singles
+			keyWith([[0, 2]]),
+			keyWith([[1, 2]]),
+			keyWith([[0, 1]]),
+			keyWith([[1, 1]]),
+			keyWith([[0, 3]]),
+			keyWith([
+				[0, 3],
+				[1, 2],
+			]), // triple-pair
+			keyWith([
+				[0, 3],
+				[1, 1],
+			]), // triple-single
+		]);
+		expect(entries[0].combo).toEqual({ category: 'bomb', count: 4, coreRank: 3, runLength: 0 });
+		expect(entries[1].combo).toEqual({
+			category: 'four-two-singles',
+			count: 6,
+			coreRank: 3,
+			runLength: 0,
+		});
+
+		// 333444555666: one vector classified once — bare airplane wins over the
+		// airplane-singles reading (k=3 core 444..666 with 333 as wings).
+		const airplane = listCombos([
+			...rankCards(3, 3),
+			...rankCards(4, 3),
+			...rankCards(5, 3),
+			...rankCards(6, 3),
+		]);
+		const vector = airplane.filter(
+			(entry) =>
+				entry.key ===
+				keyWith([
+					[0, 3],
+					[1, 3],
+					[2, 3],
+					[3, 3],
+				]),
+		);
+		expect(vector).toHaveLength(1);
+		expect(vector[0].combo).toEqual({ category: 'airplane', count: 12, coreRank: 6, runLength: 4 });
+	});
+
+	test('oracle: 333444555666777 + 8 9 10 + both jokers (k=5 single wings)', () => {
+		expectOracleAgreement(
+			[
+				...rankCards(3, 3),
+				...rankCards(4, 3),
+				...rankCards(5, 3),
+				...rankCards(6, 3),
+				...rankCards(7, 3),
+				c(8, 'hearts'),
+				c(9, 'hearts'),
+				c(10, 'hearts'),
+				j('black'),
+				j('red'),
+			],
+			'wing-heavy triples+jokers',
+		);
+	}, 120_000);
+
+	test('oracle: 333444555666 + 77 88 99 TT (k=3/4 pair wings)', () => {
+		expectOracleAgreement(
+			[
+				...rankCards(3, 3),
+				...rankCards(4, 3),
+				...rankCards(5, 3),
+				...rankCards(6, 3),
+				...rankCards(7, 2),
+				...rankCards(8, 2),
+				...rankCards(9, 2),
+				...rankCards(10, 2),
+			],
+			'pair-wing airplanes',
+		);
+	}, 120_000);
+
+	test('oracle: 5 doubled ranks + 10 single ranks including both jokers', () => {
+		expectOracleAgreement(
+			[
+				...rankCards(3, 2),
+				c(4, 'hearts'),
+				...rankCards(5, 2),
+				c(6, 'hearts'),
+				...rankCards(7, 2),
+				c(8, 'hearts'),
+				...rankCards(9, 2),
+				c(10, 'hearts'),
+				...rankCards(11, 2),
+				c(12, 'hearts'),
+				c(13, 'hearts'),
+				c(14, 'hearts'),
+				c(2, 'hearts'),
+				j('black'),
+				j('red'),
+			],
+			'high-submultiset',
+		);
+	}, 300_000);
+
+	test('oracle: k=4 single wings with a held quad', () => {
+		expectOracleAgreement(
+			[
+				...rankCards(3, 3),
+				...rankCards(4, 3),
+				...rankCards(5, 3),
+				...rankCards(6, 3),
+				c(7, 'hearts'),
+				c(8, 'hearts'),
+				c(9, 'hearts'),
+				c(10, 'hearts'),
+				...rankCards(2, 4),
+			],
+			'k=4 single wings',
+		);
+	}, 120_000);
+
+	test('oracle: four-with-two forms across four held quads', () => {
+		expectOracleAgreement(
+			[
+				...rankCards(3, 4),
+				...rankCards(4, 4),
+				...rankCards(5, 4),
+				...rankCards(6, 4),
+				...rankCards(7, 2),
+				...rankCards(8, 2),
+			],
+			'four-with-two',
+		);
+	}, 120_000);
+
+	test('oracle: 20 seeded 20-card deals', () => {
+		const random = makeRandom(2026);
+		for (let deal = 1; deal <= 20; deal += 1) {
+			const hand = shuffleLandlordDeck(random).slice(0, 20);
+			expectOracleAgreement(hand, `seeded deal ${deal}`);
+		}
+	}, 300_000);
 });

@@ -17,7 +17,6 @@ export {
 	rankCountsOf,
 	removeCardsByIds,
 	scoreRound,
-	shuffleLandlordDeck,
 	toLandlordCard,
 } from './rules';
 export { analyzeTurn, applyAction, checkAction, createLandlordHand, viewFor } from './game';

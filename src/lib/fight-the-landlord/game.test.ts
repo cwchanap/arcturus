@@ -443,6 +443,59 @@ describe('bidding', () => {
 	});
 });
 
+describe('bid history after award', () => {
+	test('immediate bid of 3 is retained in playing and result states and views', () => {
+		const state = createLandlordHand(makeRandom(9));
+		const landlord = state.startingSeat;
+		const playing = toPlaying(state, landlord, 3);
+		const expected: LandlordBidRecord[] = [{ seat: landlord, value: 3 }];
+		expect(playing.bidHistory).toEqual(expected);
+		const driven = driveToResult(playing, landlord, sweepChoose(new Set()));
+		expect(driven.state.bidHistory).toEqual(expected);
+		for (const seat of SEATS) {
+			expect((viewFor(playing, seat) as LandlordPlayingView).bidHistory).toEqual(expected);
+			expect((viewFor(driven.state, seat) as LandlordResultView).bidHistory).toEqual(expected);
+		}
+	});
+
+	test('a three-action auction retains all three records through playing and result', () => {
+		const state = createLandlordHand(makeRandom(6));
+		const start = state.startingSeat;
+		const playing = toPlaying(state, start, 1);
+		const expected: LandlordBidRecord[] = [
+			{ seat: start, value: 1 },
+			{ seat: ((start + 1) % 3) as LandlordSeat, value: 0 },
+			{ seat: ((start + 2) % 3) as LandlordSeat, value: 0 },
+		];
+		expect(playing.bidHistory).toEqual(expected);
+		const driven = driveToResult(playing, start, sweepChoose(new Set()));
+		expect(driven.state.bidHistory).toEqual(expected);
+		for (const seat of SEATS) {
+			expect((viewFor(playing, seat) as LandlordPlayingView).bidHistory).toEqual(expected);
+			expect((viewFor(driven.state, seat) as LandlordResultView).bidHistory).toEqual(expected);
+		}
+	});
+
+	test('view bidHistory is an independent snapshot in playing and result', () => {
+		const state = createLandlordHand(makeRandom(6));
+		const start = state.startingSeat;
+		const playing = toPlaying(state, start, 1);
+		const playingView = viewFor(playing, start) as LandlordPlayingView;
+		(playingView.bidHistory as LandlordBidRecord[]).push({ seat: start, value: 3 });
+		(playingView.bidHistory[0] as { value: number }).value = 3;
+		expect(playing.bidHistory).toHaveLength(3);
+		expect(playing.bidHistory[0]).toEqual({ seat: start, value: 1 });
+		const fresh = viewFor(playing, start) as LandlordPlayingView;
+		expect(fresh.bidHistory).toEqual(playing.bidHistory);
+		const driven = driveToResult(playing, start, sweepChoose(new Set()));
+		const resultView = viewFor(driven.state, start) as LandlordResultView;
+		expect(resultView.bidHistory).toHaveLength(3);
+		(resultView.bidHistory as LandlordBidRecord[]).length = 0;
+		expect(driven.state.bidHistory).toHaveLength(3);
+		expect((viewFor(driven.state, start) as LandlordResultView).bidHistory).toHaveLength(3);
+	});
+});
+
 describe('all-passed deals and redeals', () => {
 	function allPass(state: LandlordBiddingState): LandlordHandState {
 		let current: LandlordHandState = state;
@@ -458,6 +511,7 @@ describe('all-passed deals and redeals', () => {
 		const passed = allPass(state);
 		expect(passed.phase).toBe('all-passed');
 		expect(passed.dealNumber).toBe(state.dealNumber);
+		expect((passed as Extract<LandlordHandState, { phase: 'all-passed' }>).turn).toBeNull();
 		expect((passed as Extract<LandlordHandState, { phase: 'all-passed' }>).bidHistory).toEqual([
 			{ seat: state.startingSeat, value: 0 },
 			{ seat: ((state.startingSeat + 1) % 3) as LandlordSeat, value: 0 },
@@ -807,6 +861,8 @@ describe('counters, multiplier and terminal scoring', () => {
 		expect(result.winningBid).toBe(3);
 		expect(result.springKind).toBe('spring');
 		expect(result.bombCount).toBe(2);
+		// The protected sweep spends the quad first, so the terminal winning play is the rocket.
+		expect(driven.state.trick.lead?.play.combo.category).toBe('rocket');
 		// 3 -> 6 (bomb) -> 12 (rocket) -> 24 (spring).
 		expect(result.finalMultiplier).toBe(24);
 		expect([...result.deltas]).toEqual(expectedDeltas(landlordSeat, 24, true));
@@ -839,6 +895,7 @@ describe('counters, multiplier and terminal scoring', () => {
 				// Every protected quad plus the rocket doubles; nothing else can.
 				if (driven.state.result.bombCount !== quads + 1) return null;
 				if (driven.state.result.springKind !== 'spring') return null;
+				if (driven.state.trick.lead?.play.combo.category !== 'rocket') return null;
 				return driven;
 			},
 			20000,
@@ -846,6 +903,9 @@ describe('counters, multiplier and terminal scoring', () => {
 		const result = found.value.state.result;
 		// 3 -> 6 -> 12 -> 24 (three doublings) -> 48 -> cap 32 (spring).
 		expect(result.finalMultiplier).toBe(32);
+		// The terminal winning play is the rocket: its doubling is included before the spring
+		// double, and the ×32 cap still holds (3 * 2^4 * 2 = 96 would exceed it).
+		expect(found.value.state.trick.lead?.play.combo.category).toBe('rocket');
 		expect([...result.deltas]).toEqual(expectedDeltas(result.landlordSeat, 32, true));
 		expect(Math.max(...result.deltas.map(Math.abs))).toBe(64);
 	});
@@ -966,6 +1026,101 @@ describe('counters, multiplier and terminal scoring', () => {
 		expect([...result.deltas]).toEqual(expectedDeltas(0, m, false));
 	});
 
+	test('anti-spring: farmer seat 2 wins after exactly one landlord play', () => {
+		const found = scenarioSearch('anti-spring farmer 2 win', (seedValue) => {
+			const playing = toPlaying(createLandlordHand(makeRandom(seedValue)), 0, 1);
+			const lead = landlordLeadEntry(playing, 'lowest');
+			let current = applyOk(playing, 0, { type: 'play', cards: lead.cards });
+			current = applyOk(current, 1, { type: 'pass' });
+			const followAnalysis = analyzeTurn(viewFor(current, 2));
+			if (followAnalysis.phase !== 'playing') return null;
+			const overtake = followAnalysis.legal.find(
+				(entry) => entry.combo.category === 'single' && entry.combo.coreRank > lead.combo.coreRank,
+			);
+			if (!overtake) return null;
+			current = applyOk(current, 2, { type: 'play', cards: overtake.cards });
+			const driven = driveToResult(current as LandlordPlayingState, 2, sweepChoose(new Set()));
+			if (driven.state.result.winningSide !== 'farmers') return null;
+			if (driven.state.result.springKind !== 'anti-spring') return null;
+			if (driven.state.landlordPlays !== 1) return null;
+			return driven;
+		});
+		const { state } = found.value;
+		const result = state.result;
+		expect(result.landlordSeat).toBe(0);
+		expect(result.outSeat).toBe(2);
+		expect(result.winningSide).toBe('farmers');
+		expect(result.springKind).toBe('anti-spring');
+		let m = 1;
+		for (let i = 0; i < found.value.bombPlays; i += 1) m = Math.min(32, m * 2);
+		m = Math.min(32, m * 2);
+		expect(result.finalMultiplier).toBe(m);
+		expect([...result.deltas]).toEqual(expectedDeltas(0, m, false));
+		expect(result.deltas[0] + result.deltas[1] + result.deltas[2]).toBe(0);
+	});
+
+	test('farmer seat 2 wins without anti-spring when landlord played twice', () => {
+		const found = scenarioSearch(
+			'farmer 2 win no anti-spring',
+			(seedValue) => {
+				const playing = toPlaying(createLandlordHand(makeRandom(seedValue)), 0, 2);
+				const analysis = analyzeTurn(viewFor(playing, 0));
+				if (analysis.phase !== 'playing') return null;
+				const singles = analysis.legal
+					.filter((entry) => entry.combo.category === 'single')
+					.sort((a, b) => a.combo.coreRank - b.combo.coreRank);
+				if (singles.length < 2) return null;
+				let current = applyOk(playing, 0, { type: 'play', cards: singles[0].cards });
+				current = applyOk(current, 1, { type: 'pass' });
+				const firstFollow = analyzeTurn(viewFor(current, 2));
+				if (firstFollow.phase !== 'playing') return null;
+				const overtake = firstFollow.legal.find(
+					(entry) =>
+						entry.combo.category === 'single' && entry.combo.coreRank > singles[0].combo.coreRank,
+				);
+				if (!overtake) return null;
+				current = applyOk(current, 2, { type: 'play', cards: overtake.cards });
+				const retake = analyzeTurn(viewFor(current, 0));
+				if (retake.phase !== 'playing') return null;
+				const higher = retake.legal.find(
+					(entry) =>
+						entry.combo.category === 'single' && entry.combo.coreRank > overtake.combo.coreRank,
+				);
+				if (!higher) return null;
+				current = applyOk(current, 0, { type: 'play', cards: higher.cards });
+				current = applyOk(current, 1, { type: 'pass' });
+				const secondFollow = analyzeTurn(viewFor(current, 2));
+				if (secondFollow.phase !== 'playing') return null;
+				const overtake2 = secondFollow.legal.find(
+					(entry) =>
+						entry.combo.category === 'single' && entry.combo.coreRank > higher.combo.coreRank,
+				);
+				if (!overtake2) return null;
+				current = applyOk(current, 2, { type: 'play', cards: overtake2.cards });
+				current = applyOk(current, 0, { type: 'pass' });
+				current = applyOk(current, 1, { type: 'pass' });
+				const driven = driveToResult(current as LandlordPlayingState, 2, sweepChoose(new Set()));
+				if (driven.state.result.winningSide !== 'farmers') return null;
+				if (driven.state.result.springKind !== 'none') return null;
+				if (driven.state.landlordPlays !== 2) return null;
+				return driven;
+			},
+			20000,
+		);
+		const { state } = found.value;
+		const result = state.result;
+		expect(result.landlordSeat).toBe(0);
+		expect(result.outSeat).toBe(2);
+		expect(result.winningSide).toBe('farmers');
+		expect(result.springKind).toBe('none');
+		expect(state.landlordPlays).toBe(2);
+		let m = 2;
+		for (let i = 0; i < found.value.bombPlays; i += 1) m = Math.min(32, m * 2);
+		expect(result.finalMultiplier).toBe(m);
+		expect([...result.deltas]).toEqual(expectedDeltas(0, m, false));
+		expect(result.deltas[0] + result.deltas[1] + result.deltas[2]).toBe(0);
+	});
+
 	test('four-two combos contain a quad but never double', () => {
 		scenarioSearch('four-two no doubling', (seedValue) => {
 			const playing = toPlaying(createLandlordHand(makeRandom(seedValue)), 0, 1);
@@ -1016,6 +1171,29 @@ describe('counters, multiplier and terminal scoring', () => {
 });
 
 describe('terminal views and post-result rejection', () => {
+	test('terminal states reject invalid seats before the seat guard', () => {
+		const { driven } = springFixture();
+		const deal = createLandlordHand(makeRandom(10));
+		let passed: LandlordHandState = deal;
+		for (let offset = 0; offset < 3; offset += 1) {
+			passed = applyOk(passed, ((deal.startingSeat + offset) % 3) as LandlordSeat, {
+				type: 'bid',
+				value: 0,
+			});
+		}
+		expect(passed.phase).toBe('all-passed');
+		for (const badSeat of [-1, 3, 1.5]) {
+			expect(applyAction(driven.state, badSeat as LandlordSeat, { type: 'pass' })).toEqual({
+				ok: false,
+				reason: 'hand-over',
+			});
+			expect(applyAction(passed, badSeat as LandlordSeat, { type: 'bid', value: 1 })).toEqual({
+				ok: false,
+				reason: 'deal-over',
+			});
+		}
+	});
+
 	test('result views have null turn, no legal actions, and hand-over for any action', () => {
 		const { landlordSeat, driven } = springFixture();
 		const state = driven.state;

@@ -193,6 +193,7 @@ export function viewFor(state: LandlordHandState, seat: LandlordSeat): LandlordT
 				startingSeat,
 				landlordSeat: state.landlordSeat,
 				winningBid: state.winningBid,
+				bidHistory: state.bidHistory.map((record) => ({ ...record })),
 				revealedKitty: [...state.revealedKitty],
 				trick: copyTrick(state.trick),
 				bombCount: state.bombCount,
@@ -213,6 +214,7 @@ export function viewFor(state: LandlordHandState, seat: LandlordSeat): LandlordT
 				startingSeat,
 				landlordSeat: state.landlordSeat,
 				winningBid: state.winningBid,
+				bidHistory: state.bidHistory.map((record) => ({ ...record })),
 				revealedKitty: [...state.revealedKitty],
 				trick: copyTrick(state.trick),
 				bombCount: state.bombCount,
@@ -336,6 +338,9 @@ export function applyAction(
 	seat: LandlordSeat,
 	action: LandlordAction,
 ): LandlordApplyResult {
+	// Terminal phases end the deal before any seat or payload is examined.
+	if (state.phase === 'result') return { ok: false, reason: 'hand-over' };
+	if (state.phase === 'all-passed') return { ok: false, reason: 'deal-over' };
 	if (!isSeat(seat)) return { ok: false, reason: 'not-your-turn' };
 	const prepared = prepareAction(viewFor(state, seat), seat, action);
 	if (!prepared.ok) return { ok: false, reason: prepared.reason };
@@ -362,17 +367,18 @@ function applyBid(
 	const highBidder = value > state.highBid ? seat : state.highBidder;
 
 	// Bid 3 ends bidding immediately.
-	if (value === MAX_BID) return awardLandlord(state, seat, MAX_BID);
+	if (value === MAX_BID) return awardLandlord(state, seat, MAX_BID, bidHistory);
 
 	if (bidHistory.length === SEAT_COUNT) {
 		// All three seats acted: award the high bidder, or end the deal all-passed.
 		if (highBid > 0) {
-			return awardLandlord(state, highBidder as LandlordSeat, highBid);
+			return awardLandlord(state, highBidder as LandlordSeat, highBid, bidHistory);
 		}
 		const passed: LandlordAllPassedState = {
 			phase: 'all-passed',
 			dealNumber: state.dealNumber,
 			startingSeat: state.startingSeat,
+			turn: null,
 			bidHistory,
 			hands: state.hands,
 			kitty: state.kitty,
@@ -395,6 +401,7 @@ function awardLandlord(
 	state: LandlordBiddingState,
 	landlordSeat: LandlordSeat,
 	winningBid: number,
+	bidHistory: readonly LandlordBidRecord[],
 ): LandlordPlayingState {
 	const merged = canonicalSorted([...state.hands[landlordSeat], ...state.kitty]);
 	const hands: LandlordHands = Object.freeze(
@@ -410,6 +417,7 @@ function awardLandlord(
 		startingSeat: state.startingSeat,
 		landlordSeat,
 		winningBid,
+		bidHistory,
 		hands,
 		revealedKitty: state.kitty,
 		trick: freezeTrick(createTrick<LandlordPlay>(SEAT_COUNT, landlordSeat)),

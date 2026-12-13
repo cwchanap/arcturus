@@ -157,7 +157,7 @@ describe('canonical card table', () => {
 		expect(evaluateCombo([hiddenJoker])).toBeNull();
 	});
 
-	test('every consecutive rank pair across all 15 ranks orders strictly', () => {
+	test('all 15x15 rank pairs order consistently across strength and beats', () => {
 		// 3 < 4 < 5 < 6 < 7 < 8 < 9 < 10 < J < Q < K < A < 2 < black < red joker
 		const ordered: LandlordCard[] = [
 			{ rank: 3, suit: 'hearts' },
@@ -177,12 +177,15 @@ describe('canonical card table', () => {
 			{ joker: 'red' },
 		];
 		expect(ordered).toHaveLength(15);
-		for (let i = 0; i < ordered.length - 1; i += 1) {
-			const lower = playOf([ordered[i]]);
-			const higher = playOf([ordered[i + 1]]);
-			expect(cardStrength(ordered[i + 1])).toBeGreaterThan(cardStrength(ordered[i]));
-			expect(beats(higher, lower)).toBe(true);
-			expect(beats(lower, higher)).toBe(false);
+		for (let i = 0; i < ordered.length; i += 1) {
+			for (let j = 0; j < ordered.length; j += 1) {
+				const a = ordered[i];
+				const b = ordered[j];
+				if (i < j) expect(cardStrength(a)).toBeLessThan(cardStrength(b));
+				else if (i === j) expect(cardStrength(a)).toBe(cardStrength(b));
+				else expect(cardStrength(a)).toBeGreaterThan(cardStrength(b));
+				expect(beats(playOf([b]), playOf([a]))).toBe(j > i);
+			}
 		}
 	});
 

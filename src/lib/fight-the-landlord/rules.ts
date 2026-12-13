@@ -324,13 +324,22 @@ export function evaluateCombo(input: unknown): LandlordPlay | null {
 	return { cards: [...cards].sort(byCanonicalOrder), combo };
 }
 
-/** Stable listing order: category, count, core rank, then rank-count key. */
+/**
+ * Stable listing order: category, count, core rank, then canonical card
+ * identities element by element. The rank-count key alone can order ties
+ * against physical card order (e.g. 3334 vs 3335 singles wings), so the
+ * representative cards themselves decide.
+ */
 const compareEntries = (a: LandlordComboEntry, b: LandlordComboEntry): number => {
 	if (a.combo.category !== b.combo.category) return a.combo.category < b.combo.category ? -1 : 1;
 	if (a.combo.count !== b.combo.count) return a.combo.count - b.combo.count;
 	if (a.combo.coreRank !== b.combo.coreRank) return a.combo.coreRank - b.combo.coreRank;
-	// The rank-count key fully determines the canonical representative cards.
-	return a.key < b.key ? -1 : a.key > b.key ? 1 : 0;
+	const shared = Math.min(a.cards.length, b.cards.length);
+	for (let i = 0; i < shared; i += 1) {
+		const order = byCanonicalOrder(a.cards[i], b.cards[i]);
+		if (order !== 0) return order;
+	}
+	return a.cards.length - b.cards.length;
 };
 
 /**

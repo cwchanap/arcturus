@@ -1,5 +1,5 @@
 import type { Card } from '../cards';
-import type { TrickRejection, TrickState } from '../shedding/trick';
+import type { TrickRejection } from '../shedding/trick';
 
 /** Fight the Landlord is played by exactly three seats. */
 export type LandlordSeat = 0 | 1 | 2;
@@ -128,7 +128,7 @@ export interface LandlordPlayingState {
 	readonly hands: LandlordHands;
 	/** The three kitty cards, publicly revealed at award time. */
 	readonly revealedKitty: readonly LandlordCard[];
-	readonly trick: TrickState<LandlordPlay>;
+	readonly trick: LandlordTrickView;
 	/** Standalone bombs and rockets only. */
 	readonly bombCount: number;
 	/** Accepted non-pass plays per side; landlord vs combined farmers. */
@@ -146,7 +146,7 @@ export interface LandlordResultState {
 	readonly winningBid: number;
 	readonly hands: LandlordHands;
 	readonly revealedKitty: readonly LandlordCard[];
-	readonly trick: TrickState<LandlordPlay>;
+	readonly trick: LandlordTrickView;
 	readonly bombCount: number;
 	readonly landlordPlays: number;
 	readonly farmerPlays: number;
@@ -177,13 +177,22 @@ export type LandlordRejection =
 	| 'invalid-selection'
 	| 'invalid-combo';
 
-/** Readonly projection of a trick lead for views. */
+/**
+ * Readonly decision-view projection of a trick lead: the evaluated play stays
+ * visible, but its seat and cards are frozen so no state or view consumer
+ * can rewrite authoritative state through the trick.
+ */
 export interface LandlordTrickLead {
 	readonly seat: number;
 	readonly play: LandlordPlay;
 }
 
-/** Readonly projection of the shared TrickState for view consumers. */
+/**
+ * Readonly projection of the shared TrickState used both by hand states and
+ * views. Any TrickState (mutable fields) is assignable to this, so game code
+ * needs no conversion — while consumers of a LandlordTrickView cannot mutate
+ * any field, down to the lead's cards.
+ */
 export interface LandlordTrickView {
 	readonly seatCount: number;
 	readonly turn: number;

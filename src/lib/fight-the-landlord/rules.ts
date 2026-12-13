@@ -67,19 +67,24 @@ const CARD_INDEX: ReadonlyMap<string, number> = new Map(
 
 /**
  * Strict card identity: `14:spades` / `joker:red`. Checks the actual object
- * shape (exact key set, no arrays or primitives), integer rank 2..14 and a
- * valid suit or joker color; mixed standard/joker payloads are rejected
- * rather than coerced. Returns null for anything invalid.
+ * shape (exact own key set via Reflect.ownKeys, so non-enumerable extras and
+ * symbols are seen; no arrays or primitives), integer rank 2..14 and a valid
+ * suit or joker color; mixed standard/joker payloads — including inherited
+ * properties, which own-key checks alone would miss — are rejected rather
+ * than coerced. Returns null for anything invalid.
  */
 export function cardId(input: unknown): string | null {
 	if (typeof input !== 'object' || input === null || Array.isArray(input)) return null;
 	const record = input as Record<string, unknown>;
-	const keys = Object.keys(record);
+	const keys = Reflect.ownKeys(record);
 	if (keys.includes('joker')) {
 		if (keys.length !== 1 || typeof record.joker !== 'string') return null;
+		if ('rank' in record || 'suit' in record) return null;
 		return record.joker === 'black' || record.joker === 'red' ? `joker:${record.joker}` : null;
 	}
-	if (keys.length !== 2 || !keys.includes('rank') || !keys.includes('suit')) return null;
+	if (keys.length !== 2 || !keys.includes('rank') || !keys.includes('suit') || 'joker' in record) {
+		return null;
+	}
 	const { rank, suit } = record;
 	if (typeof rank !== 'number' || !Number.isInteger(rank) || rank < 2 || rank > 14) return null;
 	if (typeof suit !== 'string' || !SUITS.includes(suit as Suit)) return null;
@@ -109,6 +114,34 @@ export function normalizeCards(input: unknown): readonly LandlordCard[] | null {
 		cards.push(CARD_BY_ID.get(id) as LandlordCard);
 	}
 	return cards;
+}
+
+/**
+ * Normalize a seat's selection against its own hand: null unless every
+ * element is a well-formed unique identity the hand actually owns (checked
+ * against the hand's ID set, so caller payload shapes never matter).
+ * Returns frozen canonical instances; caller objects are never retained.
+ */
+export function normalizeOwnedSelection(
+	hand: readonly LandlordCard[],
+	selection: unknown,
+): readonly LandlordCard[] | null {
+	const cards = normalizeCards(selection);
+	if (!cards) return null;
+	const owned = new Set(hand.map((card) => cardId(card) as string));
+	return cards.every((card) => owned.has(cardId(card) as string)) ? cards : null;
+}
+
+/**
+ * Remove played cards from a hand by identity filter. Pure: returns a new
+ * array and never mutates the input hand.
+ */
+export function removeCardsByIds(
+	hand: readonly LandlordCard[],
+	played: readonly LandlordCard[],
+): readonly LandlordCard[] {
+	const playedIds = new Set(played.map((card) => cardId(card) as string));
+	return hand.filter((card) => !playedIds.has(cardId(card) as string));
 }
 
 /** Rank strength: 3..14 as-is, 2 = 15, black joker = 16, red joker = 17. */

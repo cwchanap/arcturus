@@ -1,32 +1,35 @@
 import { describe, expect, test } from 'bun:test';
 import { createDeck } from '../cards';
+import type { Rank, Suit } from '../cards';
 import {
 	LANDLORD_DECK,
 	beats,
 	cardId,
 	cardStrength,
 	evaluateCombo,
+	normalizeOwnedSelection,
 	rankCountKey,
 	rankCountsOf,
+	removeCardsByIds,
 	scoreRound,
 	shuffleLandlordDeck,
 	toLandlordCard,
 } from './rules';
-import type { LandlordPlay } from './types';
+import type { LandlordCard, LandlordJoker, LandlordPlay, LandlordWinningSide } from './types';
 
 const SUITS = ['hearts', 'diamonds', 'clubs', 'spades'];
 
 /** Caller-owned plain card payload (deliberately not a canonical instance). */
-const c = (rank: number, suit: string) => ({ rank, suit });
-const j = (joker: string) => ({ joker });
+const c = (rank: Rank, suit: Suit): LandlordCard => ({ rank, suit });
+const j = (joker: LandlordJoker): LandlordCard => ({ joker });
 
-const pairOf = (rank: number): unknown[] => [c(rank, 'hearts'), c(rank, 'spades')];
-const tripleOf = (rank: number): unknown[] => [
+const pairOf = (rank: Rank): LandlordCard[] => [c(rank, 'hearts'), c(rank, 'spades')];
+const tripleOf = (rank: Rank): LandlordCard[] => [
 	c(rank, 'hearts'),
 	c(rank, 'diamonds'),
 	c(rank, 'clubs'),
 ];
-const quadOf = (rank: number): unknown[] => [
+const quadOf = (rank: Rank): LandlordCard[] => [
 	c(rank, 'hearts'),
 	c(rank, 'diamonds'),
 	c(rank, 'clubs'),
@@ -130,6 +133,59 @@ describe('canonical card table', () => {
 		for (const payload of invalid) expect(cardId(payload)).toBeNull();
 	});
 
+	test('cardId rejects non-enumerable, inherited and symbol-keyed mixed payloads', () => {
+		const hiddenJoker = Object.defineProperty({ rank: 5, suit: 'hearts' }, 'joker', {
+			value: 'red',
+			enumerable: false,
+		});
+		const hiddenRank = Object.defineProperty({ joker: 'red' }, 'rank', {
+			value: 5,
+			enumerable: false,
+		});
+		const inheritedJoker = Object.assign(Object.create({ joker: 'red' }), {
+			rank: 5,
+			suit: 'hearts',
+		});
+		const inheritedRank = Object.assign(Object.create({ rank: 5 }), { joker: 'red' });
+		const symbolExtra = { rank: 5, suit: 'hearts', [Symbol('x')]: 1 };
+		expect(cardId(hiddenJoker)).toBeNull();
+		expect(cardId(hiddenRank)).toBeNull();
+		expect(cardId(inheritedJoker)).toBeNull();
+		expect(cardId(inheritedRank)).toBeNull();
+		expect(cardId(symbolExtra)).toBeNull();
+		expect(toLandlordCard(hiddenJoker)).toBeNull();
+		expect(evaluateCombo([hiddenJoker])).toBeNull();
+	});
+
+	test('every consecutive rank pair across all 15 ranks orders strictly', () => {
+		// 3 < 4 < 5 < 6 < 7 < 8 < 9 < 10 < J < Q < K < A < 2 < black < red joker
+		const ordered: LandlordCard[] = [
+			{ rank: 3, suit: 'hearts' },
+			{ rank: 4, suit: 'diamonds' },
+			{ rank: 5, suit: 'clubs' },
+			{ rank: 6, suit: 'spades' },
+			{ rank: 7, suit: 'hearts' },
+			{ rank: 8, suit: 'diamonds' },
+			{ rank: 9, suit: 'clubs' },
+			{ rank: 10, suit: 'spades' },
+			{ rank: 11, suit: 'hearts' },
+			{ rank: 12, suit: 'diamonds' },
+			{ rank: 13, suit: 'clubs' },
+			{ rank: 14, suit: 'spades' },
+			{ rank: 2, suit: 'hearts' },
+			{ joker: 'black' },
+			{ joker: 'red' },
+		];
+		expect(ordered).toHaveLength(15);
+		for (let i = 0; i < ordered.length - 1; i += 1) {
+			const lower = playOf([ordered[i]]);
+			const higher = playOf([ordered[i + 1]]);
+			expect(cardStrength(ordered[i + 1])).toBeGreaterThan(cardStrength(ordered[i]));
+			expect(beats(higher, lower)).toBe(true);
+			expect(beats(lower, higher)).toBe(false);
+		}
+	});
+
 	test('card strengths: 3..14 as-is, 2 = 15, jokers 16/17', () => {
 		expect(cardStrength({ rank: 3, suit: 'hearts' })).toBe(3);
 		expect(cardStrength({ rank: 14, suit: 'clubs' })).toBe(14);
@@ -155,6 +211,50 @@ describe('canonical card table', () => {
 		expect([...a].map(idOf).sort()).toEqual([...LANDLORD_DECK].map(idOf).sort());
 		expect(a.map(idOf)).not.toEqual(LANDLORD_DECK.map(idOf));
 		for (const card of a) expect(Object.isFrozen(card)).toBe(true);
+	});
+});
+
+describe('selection ownership helpers', () => {
+	const hand: readonly LandlordCard[] = [
+		{ rank: 3, suit: 'hearts' },
+		{ rank: 3, suit: 'spades' },
+		{ rank: 9, suit: 'diamonds' },
+		{ joker: 'red' },
+	];
+
+	test('normalizeOwnedSelection accepts owned unique selections as canonical cards', () => {
+		const owned = normalizeOwnedSelection(hand, [
+			{ rank: 9, suit: 'diamonds' },
+			{ rank: 3, suit: 'hearts' },
+		]);
+		expect(owned?.map(idOf)).toEqual(['9:diamonds', '3:hearts']);
+		expect(owned?.[0]).toBe(toLandlordCard({ rank: 9, suit: 'diamonds' })!);
+		expect(owned?.[1]).toBe(toLandlordCard({ rank: 3, suit: 'hearts' })!);
+		for (const card of owned ?? []) expect(Object.isFrozen(card)).toBe(true);
+	});
+
+	test('normalizeOwnedSelection rejects duplicates, unowned and malformed selections', () => {
+		expect(
+			normalizeOwnedSelection(hand, [
+				{ rank: 3, suit: 'hearts' },
+				{ rank: 3, suit: 'hearts' },
+			]),
+		).toBeNull();
+		expect(normalizeOwnedSelection(hand, [{ rank: 5, suit: 'clubs' }])).toBeNull();
+		expect(normalizeOwnedSelection(hand, [{ joker: 'black' }])).toBeNull();
+		expect(normalizeOwnedSelection(hand, [{ joker: 'green' }])).toBeNull();
+		expect(normalizeOwnedSelection(hand, [{ rank: 5, suit: 'hearts', extra: 1 }])).toBeNull();
+		expect(normalizeOwnedSelection(hand, [])).toBeNull();
+		expect(normalizeOwnedSelection(hand, 'x')).toBeNull();
+	});
+
+	test('removeCardsByIds filters by identity and never mutates the hand', () => {
+		const played: readonly LandlordCard[] = [{ rank: 3, suit: 'spades' }, { joker: 'red' }];
+		const remaining = removeCardsByIds(hand, played);
+		expect(remaining.map(idOf)).toEqual(['3:hearts', '9:diamonds']);
+		expect(hand.map(idOf)).toEqual(['3:hearts', '3:spades', '9:diamonds', 'joker:red']);
+		expect(removeCardsByIds(hand, []).map(idOf)).toEqual(hand.map(idOf));
+		expect(removeCardsByIds(hand, [{ rank: 7, suit: 'clubs' }]).map(idOf)).toEqual(hand.map(idOf));
 	});
 });
 
@@ -355,10 +455,10 @@ describe('combo classification', () => {
 			{ rank: 9, suit: 'hearts' },
 			{ rank: 3, suit: 'spades' },
 		]);
-		expect(play.cards[0]).toBe(toLandlordCard({ rank: 3, suit: 'spades' }));
-		expect(play.cards[1]).toBe(toLandlordCard({ rank: 9, suit: 'hearts' }));
-		expect(play.cards[2]).toBe(toLandlordCard({ rank: 9, suit: 'diamonds' }));
-		expect(play.cards[3]).toBe(toLandlordCard({ rank: 9, suit: 'clubs' }));
+		expect(play.cards[0]).toBe(toLandlordCard({ rank: 3, suit: 'spades' })!);
+		expect(play.cards[1]).toBe(toLandlordCard({ rank: 9, suit: 'hearts' })!);
+		expect(play.cards[2]).toBe(toLandlordCard({ rank: 9, suit: 'diamonds' })!);
+		expect(play.cards[3]).toBe(toLandlordCard({ rank: 9, suit: 'clubs' })!);
 		expect(play.cards[3]).not.toBe(caller);
 		for (const card of play.cards) expect(Object.isFrozen(card)).toBe(true);
 		expect(evaluateCombo([LANDLORD_DECK[52], LANDLORD_DECK[53]])?.combo.category).toBe('rocket');
@@ -521,7 +621,7 @@ describe('scoreRound', () => {
 		expect(() => scoreRound(-1, 'landlord', 1)).toThrow(RangeError);
 		expect(() => scoreRound(1.5, 'landlord', 1)).toThrow(RangeError);
 		expect(() => scoreRound(NaN, 'farmers', 1)).toThrow(RangeError);
-		expect(() => scoreRound(0, 'players', 1)).toThrow(RangeError);
+		expect(() => scoreRound(0, 'players' as unknown as LandlordWinningSide, 1)).toThrow(RangeError);
 		expect(() => scoreRound(0, 'landlord', 0)).toThrow(RangeError);
 		expect(() => scoreRound(0, 'landlord', 33)).toThrow(RangeError);
 		expect(() => scoreRound(0, 'landlord', 2.5)).toThrow(RangeError);

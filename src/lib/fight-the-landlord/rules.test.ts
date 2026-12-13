@@ -652,8 +652,18 @@ const rankCards = (rank: Rank, count: number): LandlordCard[] =>
  */
 function oracleKeys(hand: readonly LandlordCard[]): Set<string> {
 	const held = rankCountsOf(hand);
+	// Fixed canonical order (strength, then suit order) so every bucket takes
+	// its cards in canonical order regardless of hand input order.
+	const byCanonical = (a: LandlordCard, b: LandlordCard): number => {
+		const strengthOrder = cardStrength(a) - cardStrength(b);
+		if (strengthOrder !== 0) return strengthOrder;
+		const suitIndex = (card: LandlordCard) =>
+			'suit' in card ? SUITS.indexOf(card.suit as Suit) : 0;
+		return suitIndex(a) - suitIndex(b);
+	};
+	const canonical = [...hand].sort(byCanonical);
 	const buckets: LandlordCard[][] = Array.from({ length: 15 }, () => []);
-	for (const card of hand) buckets[cardStrength(card) - 3].push(card);
+	for (const card of canonical) buckets[cardStrength(card) - 3].push(card);
 	const keys = new Set<string>();
 	const counts = new Array<number>(15).fill(0);
 	const walk = (index: number): void => {
@@ -662,6 +672,11 @@ function oracleKeys(hand: readonly LandlordCard[]): Set<string> {
 				const cards: LandlordCard[] = [];
 				for (let rank = 0; rank < 15; rank += 1) {
 					for (let t = 0; t < counts[rank]; t += 1) cards.push(buckets[rank][t]);
+				}
+				for (let i = 1; i < cards.length; i += 1) {
+					if (byCanonical(cards[i - 1], cards[i]) > 0) {
+						throw new Error('oracle selection left canonical card order');
+					}
 				}
 				if (evaluateCombo(cards)) keys.add(rankCountKey(counts));
 			}
@@ -737,6 +752,30 @@ describe('listCombos (constructive rank-pattern enumeration)', () => {
 			RangeError,
 		);
 		expect(() => listCombos([{ joker: 'green' } as unknown as LandlordCard])).toThrow(RangeError);
+	});
+
+	test('tie order follows canonical card identities, not rank-count keys', () => {
+		const entries = listCombos([
+			c(3, 'hearts'),
+			c(3, 'diamonds'),
+			c(3, 'clubs'),
+			c(4, 'hearts'),
+			c(5, 'hearts'),
+		]);
+		const tripleSingles = entries.filter((entry) => entry.combo.category === 'triple-single');
+		expect(tripleSingles).toHaveLength(2);
+		expect(tripleSingles[0].cards).toEqual([
+			c(3, 'hearts'),
+			c(3, 'diamonds'),
+			c(3, 'clubs'),
+			c(4, 'hearts'),
+		]);
+		expect(tripleSingles[1].cards).toEqual([
+			c(3, 'hearts'),
+			c(3, 'diamonds'),
+			c(3, 'clubs'),
+			c(5, 'hearts'),
+		]);
 	});
 
 	test('one canonical representative per rank pattern from a small hand', () => {

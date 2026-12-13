@@ -516,6 +516,38 @@ describe('comparison', () => {
 		expect(beats(pairRunFour, pairRunThree)).toBe(false);
 	});
 
+	test('same-count different-category combos cannot follow', () => {
+		const straightSix = playOf([
+			c(3, 'hearts'),
+			c(4, 'diamonds'),
+			c(5, 'clubs'),
+			c(6, 'spades'),
+			c(7, 'hearts'),
+			c(8, 'clubs'),
+		]);
+		const pairRunThree = playOf([...pairOf(3), ...pairOf(4), ...pairOf(5)]);
+		expect(beats(pairRunThree, straightSix)).toBe(false);
+		expect(beats(straightSix, pairRunThree)).toBe(false);
+		const bareAirplaneTwelve = playOf([
+			...tripleOf(3),
+			...tripleOf(4),
+			...tripleOf(5),
+			...tripleOf(6),
+		]);
+		const airplaneSinglesTwelve = playOf([
+			...tripleOf(4),
+			...tripleOf(5),
+			...tripleOf(6),
+			c(8, 'hearts'),
+			c(10, 'diamonds'),
+			c(12, 'clubs'),
+		]);
+		expect(bareAirplaneTwelve.combo.category).toBe('airplane');
+		expect(airplaneSinglesTwelve.combo.category).toBe('airplane-singles');
+		expect(beats(bareAirplaneTwelve, airplaneSinglesTwelve)).toBe(false);
+		expect(beats(airplaneSinglesTwelve, bareAirplaneTwelve)).toBe(false);
+	});
+
 	test('same shape follows by core strength', () => {
 		const low = playOf([
 			c(3, 'hearts'),
@@ -548,10 +580,11 @@ describe('comparison', () => {
 			...tripleOf(3),
 			...tripleOf(4),
 			...tripleOf(5),
-			c(6, 'hearts'),
-			c(6, 'diamonds'),
-			c(6, 'clubs'),
+			c(8, 'hearts'),
+			c(10, 'diamonds'),
+			c(12, 'clubs'),
 		]);
+		expect(airplaneTwelve.combo.category).toBe('airplane-singles');
 		expect(beats(airplaneTwelve, airplaneLow)).toBe(false);
 	});
 
@@ -569,10 +602,11 @@ describe('comparison', () => {
 			...tripleOf(10),
 			...tripleOf(11),
 			...tripleOf(12),
-			c(13, 'hearts'),
-			c(13, 'diamonds'),
-			c(13, 'clubs'),
+			c(6, 'hearts'),
+			c(8, 'diamonds'),
+			c(9, 'clubs'),
 		]);
+		expect(airplaneSingles.combo.category).toBe('airplane-singles');
 		expect(beats(bombThree, straight)).toBe(true);
 		expect(beats(bombThree, airplaneSingles)).toBe(true);
 		expect(beats(straight, bombThree)).toBe(false);

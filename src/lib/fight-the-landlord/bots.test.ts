@@ -542,9 +542,12 @@ describe('ordered play policy', () => {
 	});
 
 	test('4: quads lead as ordinary four-two combos, never as bare bombs', () => {
-		// From two bare quads the four-two keeps the partition at two plays
-		// (equal cost) while avoiding a standalone bomb: partition-preserving
-		// ordinary leads exist whenever the grammar can absorb the quad.
+		// Asserts the ordinary lead is never a gratuitous standalone bomb or
+		// rocket and keeps residual cost minimal (the four-two absorbs one
+		// quad at equal partition cost). It does not exercise the step-4
+		// no-preserving-ordinary-lead fallback: under the full combo grammar
+		// every non-finishing hand admits a partition-preserving ordinary
+		// lead, so that branch is unreachable.
 		const view = playView({ seat: 0, hand: hand([3, 4], [4, 4]), remaining: [8, 17, 17] });
 		expectPlay(suggestAction(view, 'hint'), [3, 3, 3, 3, 4, 4]);
 	});
@@ -558,9 +561,37 @@ describe('ordered play policy', () => {
 		expectPlay(suggestAction(view, 'hint'), [3, 3, 3, 3, 4, 16]);
 	});
 
-	test('4: intact bombs are preserved as four-two wings', () => {
+	test('4: a fully absorbed quad leads as four-two wings (no competing victim)', () => {
+		// The only quad here is consumed whole by the four-two, so this pins
+		// the wing shape itself — not the intact-bomb preference, which the
+		// two discriminating tests below cover.
 		const view = playView({ seat: 0, hand: hand([3, 4], [4], [5], [6]), remaining: [7, 17, 17] });
 		expectPlay(suggestAction(view, 'hint'), [3, 3, 3, 3, 4, 5]);
+	});
+
+	test('4: free lead preserves an intact bomb over a larger breaking lead', () => {
+		// 3333 + 5 (minPlays 2): single 5 leaves the bomb intact while
+		// triple-single 333+5 breaks it with a larger count (4 > 1), so the
+		// intact-bomb preference must outweigh the bigger lead. Without
+		// breaksBomb the bot would pick 333+5 here.
+		const view = playView({ seat: 0, hand: hand([3, 4], [5]), remaining: [6, 17, 17] });
+		expectPlay(suggestAction(view, 'hint'), [5]);
+	});
+
+	test('5: follow preserves an intact bomb over a cheaper breaking beat', () => {
+		// 5555 + 7 following a single 4 (tight-aggressive ceiling 15): both
+		// singles keep the partition at two plays, but single 5 breaks the
+		// held bomb while single 7 leaves 5555 intact, so conservation must
+		// outweigh the cheaper core. Without breaksBomb the bot would pick
+		// the 5 here.
+		const view = playView({
+			seat: 2,
+			hand: hand([5, 4], [7]),
+			remaining: [17, 12, 6],
+			leadSeat: 0,
+			leadCards: hand([4]),
+		});
+		expectPlay(suggestAction(view, 'tight-aggressive'), [7]);
 	});
 
 	test('4: 2s and jokers are conserved when a control-free lead exists', () => {

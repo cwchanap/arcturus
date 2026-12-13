@@ -4,6 +4,7 @@ import type {
 	LandlordCard,
 	LandlordCombo,
 	LandlordComboCategory,
+	LandlordComboEntry,
 	LandlordPlay,
 	LandlordWinningSide,
 } from './types';
@@ -321,6 +322,185 @@ export function evaluateCombo(input: unknown): LandlordPlay | null {
 	const combo = classifyCounts(rankCountsOf(cards));
 	if (!combo) return null;
 	return { cards: [...cards].sort(byCanonicalOrder), combo };
+}
+
+/** Stable listing order: category, count, core rank, then rank-count key. */
+const compareEntries = (a: LandlordComboEntry, b: LandlordComboEntry): number => {
+	if (a.combo.category !== b.combo.category) return a.combo.category < b.combo.category ? -1 : 1;
+	if (a.combo.count !== b.combo.count) return a.combo.count - b.combo.count;
+	if (a.combo.coreRank !== b.combo.coreRank) return a.combo.coreRank - b.combo.coreRank;
+	// The rank-count key fully determines the canonical representative cards.
+	return a.key < b.key ? -1 : a.key > b.key ? 1 : 0;
+};
+
+/**
+ * Every legal rank pattern of a hand as one deterministic canonical
+ * representative. Rank buckets are enumerated constructively — direct groups,
+ * consecutive run intervals and feasible residual wing allocations over
+ * rank-count vectors, never all physical subsets — deduplicated by full
+ * rank-count key, then classified through the single `evaluateCombo`
+ * classifier. Held quads may supply any smaller group of their rank; wings
+ * never touch a core rank. Entries are sorted by category, count, core rank
+ * and canonical identities. Throws on malformed or duplicate input; an empty
+ * hand lists nothing.
+ */
+export function listCombos(hand: readonly LandlordCard[]): LandlordComboEntry[] {
+	if (hand.length === 0) return [];
+	const cards = normalizeCards(hand);
+	if (!cards) throw new RangeError('listCombos requires an array of unique, valid Landlord cards');
+	if (cards.length > 20) throw new RangeError('Fight the Landlord hands cannot exceed 20 cards');
+	const canonical = [...cards].sort(byCanonicalOrder);
+	const held = rankCountsOf(canonical);
+	const buckets: LandlordCard[][] = Array.from({ length: COUNT_SLOTS }, () => []);
+	for (const card of canonical) buckets[cardStrength(card) - 3].push(card);
+
+	// Candidate rank-count vectors, deduplicated by full key (generation
+	// paths overlap, e.g. a bare airplane vector is also a k-triple window
+	// whose wings are all triples of the remaining core ranks).
+	const seen = new Set<string>();
+	const vectors: number[][] = [];
+	const addVector = (counts: number[]): void => {
+		const key = rankCountKey(counts);
+		if (!seen.has(key)) {
+			seen.add(key);
+			vectors.push(counts);
+		}
+	};
+	const zeros = (): number[] => new Array<number>(COUNT_SLOTS).fill(0);
+
+	// Singles, pairs, triples and bombs; a held quad also supplies every
+	// smaller group of its rank.
+	for (let i = 0; i < COUNT_SLOTS; i += 1) {
+		for (let size = 1; size <= held[i]; size += 1) {
+			const counts = zeros();
+			counts[i] = size;
+			addVector(counts);
+		}
+	}
+	if (held[13] > 0 && held[14] > 0) {
+		const counts = zeros();
+		counts[13] = 1;
+		counts[14] = 1;
+		addVector(counts);
+	}
+
+	// Consecutive run cores over 3..A: straights, pair-runs, bare airplanes.
+	const addRunCores = (per: number, minLen: number, maxLen: number): void => {
+		for (let a = 0; a + minLen - 1 <= RUN_TOP_INDEX; a += 1) {
+			for (let len = minLen; len <= maxLen && a + len - 1 <= RUN_TOP_INDEX; len += 1) {
+				let full = true;
+				for (let t = a; t < a + len && full; t += 1) full = held[t] >= per;
+				// Extending cannot recover an exhausted bucket.
+				if (!full) break;
+				const counts = zeros();
+				for (let t = a; t < a + len; t += 1) counts[t] = per;
+				addVector(counts);
+			}
+		}
+	};
+	addRunCores(1, 5, 12);
+	addRunCores(2, 3, 10);
+	addRunCores(3, 2, 6);
+
+	// Residual rank indices outside the inclusive core window.
+	const residualRanks = (from: number, to: number): number[] => {
+		const ranks: number[] = [];
+		for (let i = 0; i < COUNT_SLOTS; i += 1) {
+			if (i < from || i > to) ranks.push(i);
+		}
+		return ranks;
+	};
+
+	// Feasible allocations of `need` single cards (counted as cards, so a pair
+	// may supply two) over residual ranks within held caps.
+	const addSingleWings = (
+		base: number[],
+		ranks: readonly number[],
+		at: number,
+		need: number,
+	): void => {
+		if (need === 0) {
+			addVector([...base]);
+			return;
+		}
+		if (at === ranks.length) return;
+		const rank = ranks[at];
+		for (let w = 0; w <= Math.min(held[rank], need); w += 1) {
+			base[rank] = w;
+			addSingleWings(base, ranks, at + 1, need - w);
+		}
+		base[rank] = 0;
+	};
+
+	// Feasible choices of `need` distinct-rank pairs over residual ranks.
+	const addPairWings = (
+		base: number[],
+		ranks: readonly number[],
+		at: number,
+		need: number,
+	): void => {
+		if (need === 0) {
+			addVector([...base]);
+			return;
+		}
+		for (let idx = at; idx < ranks.length; idx += 1) {
+			const rank = ranks[idx];
+			if (held[rank] < 2) continue;
+			base[rank] = 2;
+			addPairWings(base, ranks, idx + 1, need - 1);
+			base[rank] = 0;
+		}
+	};
+
+	const addAttached = (
+		from: number,
+		to: number,
+		per: number,
+		singles: number,
+		pairs: number,
+	): void => {
+		const base = zeros();
+		for (let i = from; i <= to; i += 1) base[i] = per;
+		const ranks = residualRanks(from, to);
+		if (singles > 0) addSingleWings(base, ranks, 0, singles);
+		if (pairs > 0) addPairWings(base, ranks, 0, pairs);
+	};
+
+	// Triple attachments: triple-single and triple-pair (k = 1).
+	for (let i = 0; i < COUNT_SLOTS; i += 1) {
+		if (held[i] >= 3) addAttached(i, i, 3, 1, 1);
+	}
+
+	// Airplane attachments: k consecutive triples (k = 2..5) plus k single
+	// cards, or k distinct-rank pairs for k = 2..4.
+	for (let k = 2; k <= 5; k += 1) {
+		for (let to = RUN_TOP_INDEX; to - k + 1 >= 0; to -= 1) {
+			const from = to - k + 1;
+			let full = true;
+			for (let i = from; i <= to && full; i += 1) full = held[i] >= 3;
+			if (full) addAttached(from, to, 3, k, k <= 4 ? k : 0);
+		}
+	}
+
+	// Four-two attachments: a held quad plus two single cards or two
+	// distinct-rank pairs, never a core-rank wing.
+	for (let i = 0; i < COUNT_SLOTS; i += 1) {
+		if (held[i] === 4) addAttached(i, i, 4, 2, 2);
+	}
+
+	// One canonical representative per unique vector: the first cards of each
+	// rank bucket in fixed canonical order, classified by the single classifier.
+	const entries: LandlordComboEntry[] = [];
+	for (const counts of vectors) {
+		const selection: LandlordCard[] = [];
+		for (let i = 0; i < COUNT_SLOTS; i += 1) {
+			for (let t = 0; t < counts[i]; t += 1) selection.push(buckets[i][t]);
+		}
+		const play = evaluateCombo(selection);
+		if (!play) continue;
+		entries.push({ cards: play.cards, combo: play.combo, counts, key: rankCountKey(counts) });
+	}
+	return entries.sort(compareEntries);
 }
 
 /**

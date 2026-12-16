@@ -1,18 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 
-const CANONICAL_GAME_TYPES = [
-	'blackjack',
-	'baccarat',
-	'craps',
-	'poker',
-	'slots',
-	'roulette',
-	'keno',
-	'video-poker',
-	'sic-bo',
-	'three-card-showdown',
-	'pai-gow-poker',
-] as const;
+import { GAME_TYPES as CANONICAL_GAME_TYPES } from '../src/lib/game-stats/constants';
 
 type CanonicalGameType = (typeof CANONICAL_GAME_TYPES)[number];
 

@@ -13,6 +13,9 @@ interface Props {
 	showPlaceholders?: boolean;
 	placeholderText?: string;
 	detailed?: boolean;
+	/** 'span' renders every slot element as a <span> so the slot is valid
+	 *  phrasing content inside a <button> (e.g. Big Two hand buttons). */
+	as?: 'div' | 'span';
 }
 
 const {
@@ -21,7 +24,10 @@ const {
 	showPlaceholders = true,
 	placeholderText = '?',
 	detailed = false,
+	as = 'div',
 } = Astro.props;
+
+const Tag = as;
 
 const sizeClasses = {
 	small: {
@@ -45,53 +51,52 @@ const sizeClasses = {
 };
 
 const sizes = sizeClasses[size];
+
+// Dynamic tags serialize bare attrs as attr="true" and emit class:list last,
+// so classes are precomputed and boolean data hooks pass "" to keep the div
+// mode byte-identical to the original static markup.
+const placeholderClass = `card-placeholder ${sizes.container} bg-slate-800/40 rounded-lg border-2 border-dashed border-slate-600/60 flex items-center justify-center text-slate-500 text-lg${showPlaceholders ? '' : ' hidden'}`;
+const faceClass = `playing-card hidden ${sizes.container}`;
+const backClass = `playing-card hidden ${sizes.container}${sizes.back ? ` ${sizes.back}` : ''}`;
 ---
 
-<div
+<Tag
 	class="card-slot"
 	data-slot-index={index}
 	data-slot-state={showPlaceholders ? 'placeholder' : 'hidden'}
 	data-detailed={String(detailed)}
 >
 	{/* Placeholder */}
-	<div
-		class:list={[
-			'card-placeholder',
-			sizes.container,
-			'bg-slate-800/40 rounded-lg border-2 border-dashed border-slate-600/60 flex items-center justify-center text-slate-500 text-lg',
-			{ hidden: !showPlaceholders },
-		]}
-		data-placeholder
-	>
+	<Tag class={placeholderClass} data-placeholder="">
 		{placeholderText}
-	</div>
+	</Tag>
 
 	{/* Face-up card */}
-	<div class:list={['playing-card hidden', sizes.container]} data-card-face>
-		<div class="playing-card-inner">
-			<div class="card-corner card-corner-top">
+	<Tag class={faceClass} data-card-face="">
+		<Tag class="playing-card-inner">
+			<Tag class="card-corner card-corner-top">
 				<span class:list={['card-rank', sizes.rank]} data-rank />
 				<span class="card-suit-small" data-suit-small />
-			</div>
+			</Tag>
 			<span class:list={['card-suit-center', sizes.suit]} data-suit-center />
 			{detailed && (
 				<>
-					<div data-card-detail aria-hidden="true" />
-					<div data-face-detail class="hidden" aria-hidden="true">
+					<Tag data-card-detail="" aria-hidden="true" />
+					<Tag data-face-detail="" class="hidden" aria-hidden="true">
 						<span data-rank />
 						<span data-suit-small />
-					</div>
+					</Tag>
 				</>
 			)}
-			<div class="card-corner card-corner-bottom">
+			<Tag class="card-corner card-corner-bottom">
 				<span class:list={['card-rank', sizes.rank]} data-rank />
 				<span class="card-suit-small" data-suit-small />
-			</div>
-		</div>
-	</div>
+			</Tag>
+		</Tag>
+	</Tag>
 
 	{/* Face-down card */}
-	<div class:list={['playing-card hidden', sizes.container, sizes.back]} data-card-back>
-		<div class="card-back-deco w-full h-full rounded" />
-	</div>
-</div>
+	<Tag class={backClass} data-card-back="">
+		<Tag class="card-back-deco w-full h-full rounded" />
+	</Tag>
+</Tag>

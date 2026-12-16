@@ -17,6 +17,7 @@ export const GAME_TYPES = [
 	'sic-bo',
 	'three-card-showdown',
 	'pai-gow-poker',
+	'big-two',
 ] as const;
 
 /**
@@ -39,6 +40,7 @@ export const GAME_TYPE_LABELS: Record<(typeof GAME_TYPES)[number], string> = {
 	'sic-bo': 'Sic Bo',
 	'three-card-showdown': 'Three-Card Showdown',
 	'pai-gow-poker': 'Pai Gow Poker',
+	'big-two': 'Big Two',
 };
 
 /**
@@ -56,6 +58,7 @@ export const GAME_TYPE_ICONS: Record<(typeof GAME_TYPES)[number], string> = {
 	'sic-bo': '🎲',
 	'three-card-showdown': '♠️',
 	'pai-gow-poker': '☯️',
+	'big-two': '♦️',
 };
 
 /**

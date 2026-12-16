@@ -434,7 +434,8 @@ describe('constants', () => {
 		expect(GAME_TYPES).toContain('sic-bo');
 		expect(GAME_TYPES).toContain('three-card-showdown');
 		expect(GAME_TYPES).toContain('pai-gow-poker');
-		expect(GAME_TYPES.length).toBe(11);
+		expect(GAME_TYPES).toContain('big-two');
+		expect(GAME_TYPES.length).toBe(12);
 	});
 
 	test('RANKING_METRICS contains expected values', () => {
@@ -455,6 +456,7 @@ describe('constants', () => {
 		expect(isValidGameType('sic-bo')).toBe(true);
 		expect(isValidGameType('three-card-showdown')).toBe(true);
 		expect(isValidGameType('pai-gow-poker')).toBe(true);
+		expect(isValidGameType('big-two')).toBe(true);
 		expect(isValidGameType('')).toBe(false);
 		expect(isValidGameType(null as unknown as string)).toBe(false);
 	});

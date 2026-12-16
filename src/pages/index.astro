@@ -124,6 +124,13 @@ const games: HomeGame[] = [
 		minBet: 5,
 		href: '/games/pai-gow-poker',
 	},
+	{
+		gameKey: 'big-two',
+		cover: '/images/lobby/cover-big-two.webp',
+		emblem: 'cards' as const,
+		minBet: 1,
+		href: '/games/big-two',
+	},
 ];
 
 const featuredGames = games.filter((game) => game.featured);

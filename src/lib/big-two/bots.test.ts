@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { createShuffledDeck, type Card, type Rank } from '../cards';
 import { checkAction } from './game';
 import { listCombos, compareCards, evaluateCombo } from './rules';
-import { computeMinPlays, suggestAction, TUNING } from './bots';
+import { computeMinPlays, decompose, suggestAction, TUNING } from './bots';
 import type { BigTwoAction, BigTwoTurnView } from './types';
 
 const d = (rank: Rank) => ({ rank, suit: 'diamonds' }) as Card;
@@ -49,6 +49,19 @@ function expectPlay(action: BigTwoAction | null, expected: readonly Card[]): voi
 /** Production minimum-play memo, read at the full-hand mask. */
 function minPlaysOf(hand: readonly Card[]): number {
 	return computeMinPlays(listCombos(hand), hand.length).get((1 << hand.length) - 1)!;
+}
+
+/** Assert groups cover every hand card exactly once — disjoint, nothing dropped. */
+function expectExactCover(
+	groups: readonly { readonly cards: readonly Card[] }[],
+	hand: readonly Card[],
+): void {
+	const played = groups.flatMap((group) => [...group.cards]);
+	expect(played.length).toBe(hand.length);
+	expect(new Set(played.map((card) => `${card.rank}-${card.suit}`)).size).toBe(hand.length);
+	for (const card of hand) {
+		expect(played.some((used) => sameCard(used, card))).toBe(true);
+	}
 }
 
 /**
@@ -186,6 +199,38 @@ describe('minimum-play cost', () => {
 
 	test('rejects hand sizes over the 13-card mask budget before allocation', () => {
 		expect(() => computeMinPlays([], 14)).toThrow(RangeError);
+	});
+});
+
+describe('decompose', () => {
+	test('splits the four-ace fixture into a pair then a five-card group', () => {
+		const hand = [s(14), h(14), d(14), c(14), c(2), h(2), s(13)];
+		const groups = decompose(listCombos(hand), hand.length);
+		expect(groups.map((group) => group.combo.count)).toEqual([2, 5]);
+		expect(groups[0]!.combo.category).toBe('pair');
+		expect(groups[0]!.cards.every((card) => card.rank === 2)).toBe(true);
+		expect(groups[1]!.combo.category).toBe('four-of-kind');
+		expect(groups[1]!.cards.map((card) => card.rank)).toEqual([13, 14, 14, 14, 14]);
+		expectExactCover(groups, hand);
+	});
+
+	test('overlapping suited-run combos resolve to one disjoint exact cover', () => {
+		// Every straight, flush and straight flush in this run overlaps the
+		// others; the optimal partition is still three disjoint groups.
+		const hand = [d(3), d(4), d(5), d(6), d(7), d(8), d(9)];
+		const groups = decompose(listCombos(hand), hand.length);
+		expect(groups.length).toBe(minPlaysOf(hand));
+		const counts = groups.map((group) => group.combo.count);
+		expect(counts).toEqual([...counts].sort((a, b) => a - b));
+		expectExactCover(groups, hand);
+	});
+
+	test('an empty hand decomposes to no groups', () => {
+		expect(decompose([], 0)).toEqual([]);
+	});
+
+	test('an unsatisfiable hand size throws RangeError', () => {
+		expect(() => decompose([], 1)).toThrow(RangeError);
 	});
 });
 

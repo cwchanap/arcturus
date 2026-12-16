@@ -2,7 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:tes
 import { Window } from 'happy-dom';
 import { formatChips } from '../i18n/messages/common';
 import { setSoundMuted } from '../sound-preference';
-import { celebrateWin, showCelebration } from './index';
+import { celebrateWin, showCelebration, WIN_TIER_MULTIPLES } from './index';
 
 const COIN_SRC = '/audio/fx/coin-shower.mp3';
 const STING_SRC = '/audio/fx/big-win-sting.mp3';
@@ -554,6 +554,41 @@ describe('entrypoints', () => {
 		celebrateWin({ win: 500, stake: 25 });
 		expect(stingAudio()?.playCalls).toBe(stingBefore + 1);
 		expect(srcsOf(celebrationImages())).toContain(RIBBON_SRC);
+	});
+
+	test('celebrateWin with point multiples returns null/big/big/huge for 29/30/59/60 points', () => {
+		const tiers = [null, 'big', 'big', 'huge'] as const;
+		for (const stake of [1, 25]) {
+			[29, 30, 59, 60].forEach((points, index) => {
+				expect(
+					celebrateWin({ win: points * stake, stake, multiples: WIN_TIER_MULTIPLES.points }),
+				).toBe(tiers[index]);
+			});
+		}
+		fireCleanupTimer();
+	});
+
+	test('a qualifying points win displays the chip amount and returns its tier', () => {
+		const tier = celebrateWin({ win: 30, stake: 1, multiples: WIN_TIER_MULTIPLES.points });
+		expect(tier).toBe('big');
+		const amount = doc.querySelector<HTMLElement>('[data-celebration-amount]');
+		expect(amount?.textContent).toBe(formatChips(30, 'en'));
+		fireCleanupTimer();
+	});
+
+	test('a points loss or nonfinite win returns null with no effect', () => {
+		expect(celebrateWin({ win: -30, stake: 1, multiples: WIN_TIER_MULTIPLES.points })).toBeNull();
+		expect(
+			celebrateWin({ win: Number.NaN, stake: 1, multiples: WIN_TIER_MULTIPLES.points }),
+		).toBeNull();
+		expect(overlay()).toBeNull();
+	});
+
+	test('celebrateWin keeps the default stake tiers when multiples is omitted', () => {
+		expect(celebrateWin({ win: 100, stake: 25 })).toBeNull();
+		expect(celebrateWin({ win: 125, stake: 25 })).toBe('big');
+		expect(celebrateWin({ win: 500, stake: 25 })).toBe('huge');
+		fireCleanupTimer();
 	});
 
 	test('celebrateWin rejects nonfinite or non-positive wins', () => {

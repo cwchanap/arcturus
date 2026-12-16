@@ -49,10 +49,25 @@ let cleanupTimer: ReturnType<typeof setTimeout> | undefined;
 let activeAnimations: Animation[] = [];
 let countFrame: number | null = null;
 
-/** Ordinary-game entrypoint: classify net win against the round stake. */
-export function celebrateWin({ win, stake }: { win: number; stake: number }): void {
-	const tier = winTier(win, stake);
+/**
+ * Ordinary-game entrypoint: classify net win against the round stake, or
+ * against the caller's own unit via `multiples` (e.g. Big Two points).
+ * Shows the celebration for a qualifying win and returns that tier, or null
+ * when nothing qualified (losses, pushes, nonfinite input) — callers use it
+ * to pick audio without a second classification.
+ */
+export function celebrateWin({
+	win,
+	stake,
+	multiples,
+}: {
+	win: number;
+	stake: number;
+	multiples?: { big: number; huge: number };
+}): WinTier | null {
+	const tier = winTier(win, stake, multiples);
 	if (tier) showCelebration(tier, win);
+	return tier;
 }
 
 /** Poker entrypoint: the game resolves the tier against big blinds itself. */

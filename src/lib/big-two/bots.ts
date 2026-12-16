@@ -118,6 +118,42 @@ function costTable(combos: readonly BigTwoComboEntry[], handSize: number): Uint8
 	return cost;
 }
 
+/** Optimal combo grouping for display: minimum-play groups, small ones left. */
+export type BigTwoDecomposition = readonly BigTwoComboEntry[];
+
+/**
+ * Rebuilds one minimum-play partition from the same costTable the Hint policy
+ * uses: starting from the full mask, take in stable engine order the first
+ * entry that fits the remaining mask and keeps the residual cost optimal, emit
+ * it, and clear its bits. Groups come back sorted ascending by card count
+ * (ties by engine strength, then canonical card order) so display reads them
+ * left to right. Throws RangeError when no legal partition exists or
+ * reconstruction cannot advance.
+ */
+export function decompose(
+	combos: readonly BigTwoComboEntry[],
+	handSize: number,
+): BigTwoDecomposition {
+	const cost = costTable(combos, handSize);
+	let mask = (1 << handSize) - 1;
+	if (cost[mask] > handSize) throw new RangeError('Hand cannot be partitioned into legal combos');
+	const groups: BigTwoComboEntry[] = [];
+	while (mask !== 0) {
+		const choice = combos.find(
+			(entry) => (mask & entry.mask) === entry.mask && cost[mask & ~entry.mask] + 1 === cost[mask],
+		);
+		if (!choice) throw new RangeError('Combo reconstruction cannot advance');
+		groups.push(choice);
+		mask &= ~choice.mask;
+	}
+	return groups.sort(
+		(a, b) =>
+			a.cards.length - b.cards.length ||
+			compareStrength(a.combo, b.combo) ||
+			compareCanonical(a, b),
+	);
+}
+
 /** The recurrence as a mask → cost Map over every subset of the hand. */
 export function computeMinPlays(
 	combos: readonly BigTwoComboEntry[],

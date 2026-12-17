@@ -8,9 +8,11 @@
  * placeholders for amounts.
  */
 
+import type { Card } from '../../cards';
 import type { BigTwoComboCategory, BigTwoRejection } from '../../big-two/types';
 import type { Locale } from '../locale';
 import { createTranslator, defineMessages, type MessageKey } from '../translate';
+import { formatChips } from './common';
 import { pokerTranslator } from './poker';
 
 export const BIG_TWO_MESSAGES = defineMessages({
@@ -49,6 +51,32 @@ export const BIG_TWO_MESSAGES = defineMessages({
 		currentTrick: 'Current trick',
 		yourHand: 'Your hand',
 		seatToPlay: 'To play',
+		you: 'You',
+		readoutYourTurn: 'Your turn — pick cards to play, or pass.',
+		readoutRivalTurn: 'Waiting for {name}…',
+		readoutBeats: '{pick} beats {lead}.',
+		readoutHandOver: 'Hand complete.',
+		readoutHintPick: 'Hint suggests {combo}.',
+		readoutHintPass: 'Hint recommends passing.',
+		leadPromptYou: 'You lead next.',
+		leadPromptRival: '{name} leads next.',
+		resultYouWin: 'You win the hand!',
+		resultRivalWin: '{name} wins the hand.',
+		resultCountEntry: '{name}: {count}',
+		rankJack: 'Jack',
+		rankQueen: 'Queen',
+		rankKing: 'King',
+		rankAce: 'Ace',
+		suitHearts: 'Hearts',
+		suitDiamonds: 'Diamonds',
+		suitClubs: 'Clubs',
+		suitSpades: 'Spades',
+		cardName: '{rank} of {suit}',
+		retrySettlement: 'Retry settlement',
+		resetRound: 'Reset round',
+		settlementFailed: 'Settlement failed. Retry or reset before starting another round.',
+		retryingSettlement: 'Retrying settlement...',
+		settlementRetryFailed: 'Settlement failed again. Retry or reset before starting another round.',
 	},
 	'zh-Hant': {
 		rejectNotYourTurn: '還沒到你的回合。',
@@ -85,6 +113,32 @@ export const BIG_TWO_MESSAGES = defineMessages({
 		currentTrick: '目前的牌面',
 		yourHand: '你的手牌',
 		seatToPlay: '輪到出牌',
+		you: '你',
+		readoutYourTurn: '輪到你了——選牌出牌，或過牌。',
+		readoutRivalTurn: '等待{name}……',
+		readoutBeats: '{pick}蓋過{lead}。',
+		readoutHandOver: '本局結束。',
+		readoutHintPick: '提示建議：{combo}。',
+		readoutHintPass: '提示建議過牌。',
+		leadPromptYou: '由你領出。',
+		leadPromptRival: '由{name}領出。',
+		resultYouWin: '你贏了這局！',
+		resultRivalWin: '{name}贏了這局。',
+		resultCountEntry: '{name}：{count}',
+		rankJack: '傑克',
+		rankQueen: '皇后',
+		rankKing: '國王',
+		rankAce: 'A',
+		suitHearts: '紅心',
+		suitDiamonds: '方塊',
+		suitClubs: '梅花',
+		suitSpades: '黑桃',
+		cardName: '{suit}{rank}',
+		retrySettlement: '重試結算',
+		resetRound: '重設本局',
+		settlementFailed: '結算失敗。請重試或重設後再開始新一局。',
+		retryingSettlement: '正在重試結算…',
+		settlementRetryFailed: '結算再次失敗。請重試或重設後再開始新一局。',
 	},
 	'zh-Hans': {
 		rejectNotYourTurn: '还没到你的回合。',
@@ -121,6 +175,32 @@ export const BIG_TWO_MESSAGES = defineMessages({
 		currentTrick: '当前的牌面',
 		yourHand: '你的手牌',
 		seatToPlay: '轮到出牌',
+		you: '你',
+		readoutYourTurn: '轮到你了——选牌出牌，或过牌。',
+		readoutRivalTurn: '等待{name}……',
+		readoutBeats: '{pick}压过{lead}。',
+		readoutHandOver: '本局结束。',
+		readoutHintPick: '提示建议：{combo}。',
+		readoutHintPass: '提示建议过牌。',
+		leadPromptYou: '由你领出。',
+		leadPromptRival: '由{name}领出。',
+		resultYouWin: '你赢了这局！',
+		resultRivalWin: '{name}赢了这局。',
+		resultCountEntry: '{name}：{count}',
+		rankJack: '杰克',
+		rankQueen: '皇后',
+		rankKing: '国王',
+		rankAce: 'A',
+		suitHearts: '红心',
+		suitDiamonds: '方块',
+		suitClubs: '梅花',
+		suitSpades: '黑桃',
+		cardName: '{suit}{rank}',
+		retrySettlement: '重试结算',
+		resetRound: '重置本局',
+		settlementFailed: '结算失败。请重试或重置后再开始新一局。',
+		retryingSettlement: '正在重试结算…',
+		settlementRetryFailed: '结算再次失败。请重试或重置后再开始新一局。',
 	},
 	ja: {
 		rejectNotYourTurn: 'まだあなたの番ではありません。',
@@ -157,6 +237,34 @@ export const BIG_TWO_MESSAGES = defineMessages({
 		currentTrick: '現在のトリック',
 		yourHand: 'あなたの手札',
 		seatToPlay: '出番です',
+		you: 'あなた',
+		readoutYourTurn: 'あなたの番です——カードを選んで出すか、パスしてください。',
+		readoutRivalTurn: '{name}の番です…',
+		readoutBeats: '{pick}は{lead}を超えます。',
+		readoutHandOver: '局が終了しました。',
+		readoutHintPick: 'ヒントの提案：{combo}。',
+		readoutHintPass: 'ヒントはパスを推奨しています。',
+		leadPromptYou: '次はあなたがリードします。',
+		leadPromptRival: '次は{name}がリードします。',
+		resultYouWin: 'あなたの勝ち！',
+		resultRivalWin: '{name}の勝ち。',
+		resultCountEntry: '{name}：{count}',
+		rankJack: 'ジャック',
+		rankQueen: 'クイーン',
+		rankKing: 'キング',
+		rankAce: 'エース',
+		suitHearts: 'ハート',
+		suitDiamonds: 'ダイヤ',
+		suitClubs: 'クラブ',
+		suitSpades: 'スペード',
+		cardName: '{suit}の{rank}',
+		retrySettlement: '決済を再試行',
+		resetRound: 'ラウンドをリセット',
+		settlementFailed:
+			'決済に失敗しました。再試行するか、リセットしてから次のラウンドを始めてください。',
+		retryingSettlement: '決済を再試行中…',
+		settlementRetryFailed:
+			'決済の再試行に失敗しました。再試行するか、リセットしてから次のラウンドを始めてください。',
 	},
 });
 
@@ -198,4 +306,32 @@ export type BigTwoRivalKey = 'rivalShark' | 'rivalManiac' | 'rivalRock';
 /** Localized rival display name, reusing the established Poker messages. */
 export function getBigTwoRivalName(locale: Locale, key: BigTwoRivalKey): string {
 	return pokerTranslator(locale)(key);
+}
+
+const RANK_NAME_KEYS: Partial<Record<Card['rank'], MessageKey<typeof BIG_TWO_MESSAGES>>> = {
+	11: 'rankJack',
+	12: 'rankQueen',
+	13: 'rankKing',
+	14: 'rankAce',
+};
+
+const SUIT_NAME_KEYS: Record<Card['suit'], MessageKey<typeof BIG_TWO_MESSAGES>> = {
+	hearts: 'suitHearts',
+	diamonds: 'suitDiamonds',
+	clubs: 'suitClubs',
+	spades: 'suitSpades',
+};
+
+/** Localized accessible card name; rank glyphs stay invariant, mirrors pai-gow. */
+export function getBigTwoCardName(locale: Locale, card: Card): string {
+	const t = bigTwoTranslator(locale);
+	const rankKey = RANK_NAME_KEYS[card.rank];
+	const rank = rankKey ? t(rankKey) : String(card.rank);
+	return t('cardName', { rank, suit: t(SUIT_NAME_KEYS[card.suit]) });
+}
+
+/** Signed net chip result ("+145 chips", "−39 chips", "0 chips"). */
+export function formatBigTwoNet(locale: Locale, value: number): string {
+	if (value === 0) return formatChips(0, locale);
+	return `${value > 0 ? '+' : '−'}${formatChips(Math.abs(value), locale)}`;
 }

@@ -5,6 +5,7 @@
 export { beats, compareCards, evaluateCombo, listCombos, scoreRound } from './rules';
 export { analyzeTurn, applyAction, checkAction, createBigTwoHand, viewFor } from './game';
 export { TUNING, suggestAction } from './bots';
+export { createBigTwoClient, initBigTwoClient } from './client';
 export type { BigTwoProfileId, BigTwoTuning } from './bots';
 export type {
 	BigTwoAction,

@@ -161,7 +161,7 @@ function buildBigTwoDOM(initialBalance: number): HTMLElement {
 	const maxLoss = document.createElement('p');
 	maxLoss.className = 'bt-max-loss';
 	maxLoss.setAttribute('data-max-loss', '');
-	maxLoss.textContent = 'Chips are staked per remaining card. One hand can cost at most 39 chips.';
+	maxLoss.textContent = 'Chips are staked per point. Most one hand can cost: 39 chips.';
 	root.appendChild(maxLoss);
 
 	// Rival seats 1–3 with counts, turn text and pass bubbles.
@@ -646,7 +646,7 @@ describe('createBigTwoClient — guest table flow', () => {
 			}
 			expect(outOfChipsEl().hidden).toBe(true);
 			expect(dealButton().disabled).toBe(false);
-			expect(stakeMirrors()).toEqual(['1 chip / card', '1 chip / card']);
+			expect(stakeMirrors()).toEqual(['1 chip / point', '1 chip / point']);
 			expect(calls).toEqual([]);
 		} finally {
 			root.remove();
@@ -1121,20 +1121,20 @@ describe('createBigTwoClient — guest table flow', () => {
 
 			// Nothing dearer chosen yet: the board default of 1 is in effect.
 			expect(maxLossEl().textContent).toBe(
-				'Chips are staked per remaining card. One hand can cost at most 39 chips.',
+				'Chips are staked per point. Most one hand can cost: 39 chips.',
 			);
 
 			// Selecting stake 25 raises the worst-case cost to 975.
 			stakeButton(25).click();
 			expect(maxLossEl().textContent).toBe(
-				'Chips are staked per remaining card. One hand can cost at most 975 chips.',
+				'Chips are staked per point. Most one hand can cost: 975 chips.',
 			);
 
 			// Locking stake 10 at Deal re-renders the explainer from the lock.
 			stakeButton(10).click();
 			dealButton().click();
 			expect(maxLossEl().textContent).toBe(
-				'Chips are staked per remaining card. One hand can cost at most 390 chips.',
+				'Chips are staked per point. Most one hand can cost: 390 chips.',
 			);
 		} finally {
 			root.remove();

@@ -10,20 +10,21 @@
    rules were interleaved with the poker-only sizing/highlight rules that
    stayed behind. Almost every surviving poker.css override of a moved target
    has strictly higher specificity (an id or a larger class/attribute count),
-   so its outcome cannot depend on file order. Two relationships match at
-   equal specificity instead and lean on the import order:
+   so its outcome cannot depend on file order. Exactly one equal-specificity
+   overlap is order-dependent:
    - `.poker-room .poker-seat .card-corner-top` and
      `.painted-cards [data-detailed='true'] .card-corner-top` are both (0,3,0)
-     and both set `top`/`left`. For a card that is both detailed and in a
-     poker seat the detailed rule must win, and it does because it stays
-     AFTER the seat rule: last in the original poker.css and, now, in this
-     file imported after poker.css. Swapping the import order would hand
-     those cards the seat coordinates instead.
-   - `.poker-room .playing-card` and `.painted-cards .playing-card` are both
-     (0,2,0) and set the same `border-radius: 5px`, and the seat
-     `.card-corner-bottom`/`.card-suit-center` `display: none` meets the
-     detailed trio's `display: none` at (0,3,0) — the values agree, so either
-     order renders identically.
+     and set DIFFERENT `top`/`left` (seat 1px/2px vs detailed 8%/10%). For a
+     card that is both detailed and in a poker seat the detailed rule must
+     win, and it does because it stays AFTER the seat rule: last in the
+     original poker.css and, now, in this file imported after poker.css.
+     Swapping the import order would hand those cards the seat coordinates
+     instead.
+   The other equal-specificity overlaps agree on every shared declaration and
+   are therefore order-independent: `.poker-room .playing-card` and
+   `.painted-cards .playing-card` are both (0,2,0) with the same
+   `border-radius: 5px`, and the seat `.card-corner-bottom`/`.card-suit-center`
+   `display: none` meets the detailed trio's `display: none` at (0,3,0).
 
    Slot elements render as <div> (Poker) or <span> (inside Big Two hand
    buttons), so every rule that relies on a block-level box sets display

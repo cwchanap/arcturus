@@ -70,8 +70,12 @@ describe('hand picker', () => {
 		picker.toggle(HAND[16]);
 		picker.toggle(HAND[0]);
 
-		const sorted = [...HAND].toSorted((a, b) => (idOf(a) < idOf(b) ? -1 : 1));
-		expect(idsOf(picker.selected(sorted))).toEqual([idOf(HAND[0]), idOf(HAND[16])]);
+		// The re-sort must actually reverse the two picked cards' relative
+		// order (3♥ sorts before 8♥ ascending, so descending flips them): a
+		// picker that ignored the display order would still see HAND order
+		// (3♥ before 8♥) and this assertion would fail.
+		const sorted = [...HAND].toSorted((a, b) => (idOf(a) < idOf(b) ? 1 : -1));
+		expect(idsOf(picker.selected(sorted))).toEqual([idOf(HAND[16]), idOf(HAND[0])]);
 
 		const clones = HAND.map(clone);
 		expect(idsOf(picker.selected(clones))).toEqual([idOf(HAND[0]), idOf(HAND[16])]);

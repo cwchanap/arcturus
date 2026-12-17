@@ -142,6 +142,12 @@ describe('big-two table page contract', () => {
 		expect(src).toContain(
 			'.big-two-card :global(.playing-card:not(.hidden) [data-card-detail]), .big-two-card :global(.playing-card:not(.hidden) [data-face-detail]), .big-two-card :global(.playing-card:not(.hidden) [data-suit-center]), .big-two-card :global(.card-corner-bottom) { display: none; }',
 		);
+		// The selection lift rides transform alone: DOM order already paints the
+		// right neighbour on top, so a raised card slides up BENEATH it and never
+		// covers its neighbour's corner index (a z-index raise would).
+		const pressed = src.match(/\.big-two-card\[aria-pressed='true'\] \{[^}]*\}/)?.[0] ?? '';
+		expect(pressed).toContain('transform: translateY(-22px)');
+		expect(pressed).not.toContain('z-index');
 	});
 
 	test('stays out of the Poker namespace and adds no dead rules button', () => {

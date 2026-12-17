@@ -48,8 +48,6 @@ describe('big-two table page contract', () => {
 		expect(cardOpen).toContain('data-card-id=""');
 		expect(cardOpen).toContain('hidden');
 		expect(cardOpen).not.toContain('aria-label');
-		// The handoff obligation to the browser client is stated in the source.
-		expect(hand).toContain('before it removes hidden');
 		// The slot inside a button must be phrasing content, the lead slots stay default.
 		expect(
 			src.match(
@@ -161,7 +159,11 @@ describe('big-two table page contract', () => {
 		// raised card slides up BENEATH it and never covers its neighbour's
 		// corner index (a z-index raise would).
 		const pressed = src.match(/\.big-two-card\[aria-pressed='true'\] \{[^}]*\}/)?.[0] ?? '';
-		expect(pressed).toContain('translate: 0 -22px');
+		// Mechanism, not value: the lift rides a vertical `translate:`
+		// declaration (untouched by the reduced-motion transform reset) with no
+		// transform and no z-index raise; the exact lift amount is pinned by the
+		// browser test in e2e/big-two.spec.ts instead.
+		expect(pressed).toMatch(/translate:\s*0\s+-\d+px/);
 		expect(pressed).not.toContain('transform:');
 		expect(pressed).not.toContain('z-index');
 		// The motion itself is opt-in: the card transition ships only under

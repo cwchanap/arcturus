@@ -9,6 +9,7 @@
 	--poker-gold: #e4c988;
 	--poker-line: rgb(200 165 92 / 35%);
 	--poker-muted: #a99f8d;
+	--card-back-image: var(--poker-card-back-image, url('/images/poker/card-back.webp'));
 	padding: 14px;
 	background: #050706;
 	color: #f4efe6;
@@ -709,60 +710,9 @@ a.poker-format:hover {
 	aspect-ratio: 74 / 104;
 	border-radius: 5px;
 }
-.poker-room .playing-card {
-	background: #f6efe0 url('/images/poker/cards/face.webp') center / 100% 100% no-repeat;
-	border: 1px solid #c8a55cb3;
-	box-shadow: 0 12px 28px #000b;
-	color: #141414;
-	overflow: hidden;
-}
-.poker-room .playing-card:hover {
-	transform: none;
-}
 .poker-room .card-placeholder {
 	background: linear-gradient(160deg, #0e1714cc, #080f0de6);
 	border: 1px dashed #c8a55c4d;
-}
-.poker-room .playing-card-inner {
-	width: 100%;
-	height: 100%;
-	position: relative;
-}
-.poker-room .card-corner {
-	position: absolute;
-	display: flex;
-	flex-direction: column;
-	align-items: center;
-	line-height: 0.9;
-}
-.poker-room .card-corner-top {
-	top: 5px;
-	left: 5px;
-}
-.poker-room .card-corner-bottom {
-	bottom: 5px;
-	right: 5px;
-	transform: rotate(180deg);
-}
-.poker-room .card-rank {
-	font:
-		700 15px/0.9 'Playfair Display',
-		serif;
-}
-.poker-room .card-suit-small {
-	font-size: 11px;
-}
-.poker-room .card-suit-center {
-	position: absolute;
-	top: 50%;
-	left: 50%;
-	transform: translate(-50%, -50%);
-	font:
-		28px Georgia,
-		serif;
-}
-.poker-room .card-red {
-	color: #a3161c;
 }
 .poker-room #player-cards {
 	width: 199px;
@@ -796,53 +746,11 @@ a.poker-format:hover {
 .poker-room .poker-seat .card-suit-small {
 	font-size: 9px;
 }
-.poker-room .card-back-deco {
-	background: #0a2620 var(--poker-card-back-image, url('/images/poker/card-back.webp')) center /
-		cover no-repeat;
-	border: 0;
-	border-radius: 2px;
-}
-.poker-room .card-back-deco::after {
-	display: none;
-}
-.poker-room [data-card-back] {
-	background: transparent;
-	padding: 0;
-}
-.poker-room [data-card-detail] {
-	position: absolute;
-	inset: 27% 24%;
-}
-.poker-room [data-card-detail] span {
-	position: absolute;
-	transform: translate(-50%, -50%);
-	font:
-		12px/1 Georgia,
-		serif;
-}
 .poker-room #player-cards [data-card-detail] span {
 	font-size: 16px;
 }
-.poker-room [data-face-detail] {
-	position: absolute;
-	inset: 14% 23%;
-	border: 1px solid currentColor;
-	display: flex;
-	flex-direction: column;
-	justify-content: center;
-	align-items: center;
-	opacity: 0.9;
-}
-.poker-room [data-face-detail] [data-rank] {
-	font:
-		700 26px/1 'Playfair Display',
-		serif;
-}
 .poker-room #player-cards [data-face-detail] [data-rank] {
 	font-size: 34px;
-}
-.poker-room [data-detailed='true'] .card-suit-center {
-	display: none;
 }
 @media (max-width: 900px) {
 	.poker-frame {
@@ -1373,7 +1281,7 @@ a.poker-format:hover {
 	transform: translateY(-3px);
 }
 
-/* ── Painted art: rival portraits, card centres, win trophy ────── */
+/* ── Painted art: rival portraits, win trophy ────── */
 /* One portrait per AI style. */
 .poker-seat:has(.poker-rival[data-style='tight-aggressive']) .poker-portrait {
 	background-image: url('/images/poker/rival-shark.webp');
@@ -1410,63 +1318,6 @@ a.poker-format:hover {
 	.poker-portrait
 	> * {
 	visibility: hidden;
-}
-
-/* Board and hole cards: a jewel suit or court portrait in the centre; the corner rank and suit stay live text. */
-.poker-room .card-slot[data-card-suit='spades'] {
-	--suit-art: url('/images/poker/cards/suit-spade.webp');
-}
-.poker-room .card-slot[data-card-suit='hearts'] {
-	--suit-art: url('/images/poker/cards/suit-heart.webp');
-}
-.poker-room .card-slot[data-card-suit='diamonds'] {
-	--suit-art: url('/images/poker/cards/suit-diamond.webp');
-}
-.poker-room .card-slot[data-card-suit='clubs'] {
-	--suit-art: url('/images/poker/cards/suit-club.webp');
-}
-.poker-room .card-slot[data-card-rank='J'] {
-	--court-art: url('/images/poker/cards/court-jack.webp');
-}
-.poker-room .card-slot[data-card-rank='Q'] {
-	--court-art: url('/images/poker/cards/court-queen.webp');
-}
-.poker-room .card-slot[data-card-rank='K'] {
-	--court-art: url('/images/poker/cards/court-king.webp');
-}
-.poker-room [data-detailed='true'] [data-card-detail],
-.poker-room [data-detailed='true'] [data-face-detail],
-.poker-room [data-detailed='true'] .card-corner-bottom {
-	display: none;
-}
-.poker-room [data-detailed='true'][data-card-suit] .playing-card-inner::before {
-	content: '';
-	position: absolute;
-	inset: 0;
-	background: var(--suit-art) 54% 58% / 52% auto no-repeat;
-	filter: drop-shadow(0 2px 3px #0004);
-}
-.poker-room [data-detailed='true'][data-card-rank='A'] .playing-card-inner::before {
-	background-position: 52% 55%;
-	background-size: 74% auto;
-}
-.poker-room
-	[data-detailed='true']:is([data-card-rank='J'], [data-card-rank='Q'], [data-card-rank='K'])
-	.playing-card-inner::before {
-	inset: 7%;
-	background: var(--court-art) 50% 18% / cover no-repeat;
-	border-radius: 3px;
-	filter: none;
-	mask-image: radial-gradient(ellipse 85% 88% at 54% 48%, #000 70%, transparent 100%);
-}
-.poker-room [data-detailed='true'] .card-corner-top {
-	top: 8%;
-	left: 10%;
-	z-index: 1;
-	gap: 2px;
-	text-shadow:
-		0 0 3px #f6efe0,
-		0 0 6px #f6efe0;
 }
 
 .poker-result[data-tone='win'] strong::before {

@@ -125,23 +125,19 @@ describe('big-two table page contract', () => {
 		expect(src).toContain(
 			'.big-two-card + .big-two-card { margin-left: calc(var(--bt-step) - var(--bt-card-w)); }',
 		);
-		// Minimal fallback corner index (shared painted CSS lands later):
-		// absolute at the top-left of each hand card with legible rank/suit
-		// sizes, so the exposed index survives the fan overlap (worst rank 10).
+		// Faces and corner indices are painted by the shared painted-cards
+		// stylesheet (imported after the cabinet CSS, opt-in class on the root);
+		// the page only sizes each slot to its hand card so the fan never
+		// shrinks and the painted top-left index stays legible in the overlap.
+		expect(src).toContain("import '../../styles/painted-cards.css';");
+		expect(src).toContain('class="table-cabinet big-two-cabinet painted-cards"');
 		expect(src).toContain(
-			'.big-two-card :global(.card-corner-top) { position: absolute; top: 3px; left: 3px;',
+			'.big-two-card :global(.card-slot), .big-two-card :global(.playing-card) { width: 100%; height: 100%; }',
 		);
-		expect(src).toContain(
-			'.big-two-card :global(.card-corner-top [data-rank]) { font-size: 13px; }',
-		);
-		expect(src).toContain(
-			'.big-two-card :global(.card-corner-top [data-suit-small]) { font-size: 12px; }',
-		);
-		// Centre glyph, pips and bottom index would only add clipped glyph
-		// bands inside the overlap; each sliver shows its top-left index only.
-		expect(src).toContain(
-			'.big-two-card :global(.playing-card:not(.hidden) [data-card-detail]), .big-two-card :global(.playing-card:not(.hidden) [data-face-detail]), .big-two-card :global(.playing-card:not(.hidden) [data-suit-center]), .big-two-card :global(.card-corner-bottom) { display: none; }',
-		);
+		// The temporary fallback styling is gone; painting lives in
+		// painted-cards.css.
+		expect(src).not.toContain('.card-corner-top');
+		expect(src).not.toContain('bt-lead-cards :global(.playing-card:not(.hidden))');
 		// The selection lift rides transform alone: DOM order already paints the
 		// right neighbour on top, so a raised card slides up BENEATH it and never
 		// covers its neighbour's corner index (a z-index raise would).

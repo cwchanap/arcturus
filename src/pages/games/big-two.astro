@@ -138,17 +138,22 @@ const suitGlyphs = '♦ ‹ ♣ ‹ ♥ ‹ ♠';
 									>
 										{formatChips(stake, locale)}
 									</button>
-									{!affordable && (
-										<span
-											id={`big-two-stake-reason-${stake}`}
-											class="bt-stake-reason"
-											data-stake-reason
-										>
-											{t('stakeNeedsChips', {
-												amount: formatChips(39 * stake, locale),
-											})}
-										</span>
-									)}
+									{/* Stable hook on EVERY option: empty + hidden while
+									    affordable, filled + aria-describedby while
+									    unaffordable, so a later balance change re-syncs the
+									    same element instead of creating it. */}
+									<span
+										id={`big-two-stake-reason-${stake}`}
+										class="bt-stake-reason"
+										data-stake-reason={stake}
+										hidden={affordable}
+									>
+										{affordable
+											? ''
+											: t('stakeNeedsChips', {
+													amount: formatChips(39 * stake, locale),
+												})}
+									</span>
 								</div>
 							);
 						})}
@@ -713,6 +718,7 @@ const suitGlyphs = '♦ ‹ ♣ ‹ ♥ ‹ ♠';
 	   :not(.hidden) keeps SSR-unrevealed faces and backs out of the layout. */
 	.big-two-card :global(.playing-card:not(.hidden)),
 	.bt-lead-cards :global(.playing-card:not(.hidden)) {
+		position: relative;
 		display: flex;
 		flex-direction: column;
 		align-items: center;
@@ -725,6 +731,38 @@ const suitGlyphs = '♦ ‹ ♣ ‹ ♥ ‹ ♠';
 		color: #1c1c1c;
 		font-weight: 700;
 		line-height: 1.1;
+	}
+	/* Minimal fallback corner index on the hand (shared painted CSS restyles
+	   later): absolute at the top-left like the poker cabinet, with legible
+	   sizes so every exposed index survives the fan overlap (worst rank 10). */
+	.big-two-card :global(.card-corner-top) {
+		position: absolute;
+		top: 3px;
+		left: 3px;
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		gap: 1px;
+		line-height: 1;
+		white-space: nowrap;
+	}
+	.big-two-card :global(.card-corner-top [data-rank]) {
+		font-size: 13px;
+	}
+	.big-two-card :global(.card-corner-top [data-suit-small]) {
+		font-size: 12px;
+	}
+	/* Number-card pips, the mirrored bottom index and the centre glyph would
+	   render as further unstyled glyph bands in this fallback; poker's
+	   detailed mode hides them too, so each exposed sliver shows only its
+	   legible top-left index. The whole descendant chain stays inside
+	   :global(): Astro scopes any part left outside it, which would never
+	   match the child component's markup. */
+	.big-two-card :global(.playing-card:not(.hidden) [data-card-detail]),
+	.big-two-card :global(.playing-card:not(.hidden) [data-face-detail]),
+	.big-two-card :global(.playing-card:not(.hidden) [data-suit-center]),
+	.big-two-card :global(.card-corner-bottom) {
+		display: none;
 	}
 
 	/* ---- Actions ---- */

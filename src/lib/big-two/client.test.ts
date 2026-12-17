@@ -4,7 +4,7 @@ import { winTier, type WinTier, type celebrateWin } from '../celebration/index';
 import { getDocumentLocale } from '../i18n/locale';
 import { formatChips } from '../i18n/messages/common';
 import { canOfferGuestReset, resetGuestBankroll } from '../public-game-session';
-import { bindSoundToggle, isSoundMuted } from '../sound-preference';
+import { bindSoundToggle, isSoundMuted, setSoundMuted } from '../sound-preference';
 import type { BigTwoSfx, BigTwoSound } from './sound';
 import {
 	createPublicGameSettlementController,
@@ -298,36 +298,45 @@ function addHeaderToggle(): { el: HTMLElement; button: HTMLButtonElement } {
 
 /**
  * Recording sound player stand-in for the injected `sound` dependency. It
- * mirrors the real synth's gates — `play` and `unlock` both no-op while the
- * shared mute preference is on — and keeps an ordered `events` trail so tests
- * can assert that a cue only sounds after an unlock. `atPlay` samples a
- * caller counter (e.g. rng draws) at the instant each cue fires.
+ * models the browser's autoplay policy the way the real synth behaves: an
+ * `unlock()` only opens the context when the mute preference is off, and a
+ * cue only actually sounds when the preference is off AND the context is
+ * unlocked — so every recorded cue carries an `audible` flag
+ * (`!muted && unlocked`) instead of being dropped while muted. The ordered
+ * `events` trail lets tests assert a cue only sounds after an unlock.
+ * `atPlay` samples a caller counter (e.g. rng draws) at the instant each cue
+ * fires.
  */
 function soundSpy(atPlay?: () => number): {
 	player: BigTwoSound;
 	plays: BigTwoSfx[];
+	audible: boolean[];
 	playDraws: number[];
 	unlockCount(): number;
 	events: Array<BigTwoSfx | 'unlock'>;
 } {
 	const plays: BigTwoSfx[] = [];
+	const audible: boolean[] = [];
 	const playDraws: number[] = [];
 	const events: Array<BigTwoSfx | 'unlock'> = [];
 	let unlocks = 0;
+	let unlocked = false;
 	return {
 		plays,
+		audible,
 		playDraws,
 		events,
 		player: {
 			play(sfx) {
-				if (isSoundMuted()) return;
 				plays.push(sfx);
+				audible.push(!isSoundMuted() && unlocked);
 				if (atPlay) playDraws.push(atPlay());
 				events.push(sfx);
 			},
 			unlock() {
 				// A muted unlock returns before touching the context, like the synth.
 				if (isSoundMuted()) return;
+				unlocked = true;
 				unlocks += 1;
 				events.push('unlock');
 			},
@@ -1854,7 +1863,7 @@ describe('createBigTwoClient — table sound', () => {
 		}
 	});
 
-	test('unmuting through the table toggle re-opens the audio unlock path', () => {
+	test('unmuting via the table toggle makes the very next cue audible', () => {
 		localStorage.clear();
 		localStorage.setItem('casino_sound_muted', 'true');
 		installFetch();
@@ -1870,26 +1879,63 @@ describe('createBigTwoClient — table sound', () => {
 				random: makeRng(9),
 			});
 
-			// Starting muted: both gesture types fire, and a muted unlock is a
-			// no-op — nothing is recorded, nothing would resume.
+			// Muted and locked: both gesture types fire, and a muted unlock is
+			// a no-op — nothing is recorded, nothing would resume.
 			fireGesture('pointerdown');
 			fireGesture('keydown');
 			expect(sound.unlockCount()).toBe(0);
 
-			// Unmuting through the table toggle runs inside the click gesture,
-			// so the toggle's callback unlocks right away: the recorded unlock
-			// lands AFTER the unmute.
+			// Unmuting through the TABLE toggle runs inside the click gesture,
+			// so its callback unlocks right then: exactly one unlock, recorded
+			// after the unmute.
 			root.querySelector<HTMLButtonElement>('button[data-sound-toggle="big-two"]')!.click();
 			expect(sound.unlockCount()).toBe(1);
 
-			// The persistent listeners stay live for later gestures.
-			fireGesture('pointerdown');
-			expect(sound.unlockCount()).toBe(2);
-
-			// Record order: the next cue only sounds after an unlock.
+			// The very next cue arrives with NO further gesture: a programmatic
+			// click dispatches no pointerdown/keydown, so the fake would stay
+			// locked unless the unmute click itself had opened the context.
 			dealButton().click();
 			expect(sound.plays).toEqual(['deal']);
+			expect(sound.audible).toEqual([true]);
+			expect(sound.unlockCount()).toBe(1);
 			expect(sound.events.indexOf('unlock')).toBeLessThan(sound.events.indexOf('deal'));
+		} finally {
+			root.remove();
+		}
+	});
+
+	test('control: unmuting through the preference alone leaves the next cue locked', () => {
+		localStorage.clear();
+		localStorage.setItem('casino_sound_muted', 'true');
+		installFetch();
+		const root = buildBigTwoDOM(1000);
+		const timers = createTimers();
+		const sound = soundSpy();
+		try {
+			createBigTwoClient({
+				root,
+				sound: sound.player,
+				schedule: timers.schedule,
+				cancel: timers.cancel,
+				random: makeRng(9),
+			});
+
+			// The same muted, locked start…
+			fireGesture('pointerdown');
+			fireGesture('keydown');
+			expect(sound.unlockCount()).toBe(0);
+
+			// …but the unmute bypasses the bound toggle, so its callback — and
+			// with it the only in-gesture unlock — never runs.
+			setSoundMuted(false);
+			expect(sound.unlockCount()).toBe(0);
+
+			// No gesture follows: the next cue stays locked (inaudible) even
+			// though the preference itself is unmuted.
+			dealButton().click();
+			expect(sound.plays).toEqual(['deal']);
+			expect(sound.audible).toEqual([false]);
+			expect(sound.unlockCount()).toBe(0);
 		} finally {
 			root.remove();
 		}

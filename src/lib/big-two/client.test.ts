@@ -158,11 +158,6 @@ function buildBigTwoDOM(initialBalance: number): HTMLElement {
 	stakeRow.appendChild(dealBtn);
 	root.appendChild(stakeRow);
 
-	const outOfChips = document.createElement('p');
-	outOfChips.id = 'big-two-out-of-chips';
-	outOfChips.hidden = true;
-	root.appendChild(outOfChips);
-
 	// Max-loss explainer with the stable hook the client re-renders (SSR text
 	// mirrors the real page's default-stake copy).
 	const maxLoss = document.createElement('p');
@@ -256,6 +251,13 @@ function buildBigTwoDOM(initialBalance: number): HTMLElement {
 		hand.appendChild(button);
 	}
 	root.appendChild(hand);
+
+	// Mirrors the page: the out-of-chips status sits OUTSIDE the phase-hidden
+	// stake board, next to the action dock.
+	const outOfChips = document.createElement('p');
+	outOfChips.id = 'big-two-out-of-chips';
+	outOfChips.hidden = true;
+	root.appendChild(outOfChips);
 
 	const actions = document.createElement('div');
 	actions.className = 'bt-actions';
@@ -561,6 +563,10 @@ function resultEl(): HTMLElement {
 	return document.getElementById('big-two-result') as HTMLElement;
 }
 
+function boardEl(): HTMLElement {
+	return document.querySelector('[data-stakes-board]') as HTMLElement;
+}
+
 function resultPart(suffix: string): HTMLElement {
 	return document.getElementById(`big-two-result-${suffix}`) as HTMLElement;
 }
@@ -671,6 +677,47 @@ describe('createBigTwoClient — guest table flow', () => {
 			expect(dealButton().disabled).toBe(false);
 			expect(stakeMirrors()).toEqual(['1 chip / point', '1 chip / point']);
 			expect(calls).toEqual([]);
+		} finally {
+			root.remove();
+		}
+	});
+
+	test('a finished hand below the chip floor keeps the out-of-chips status visible', () => {
+		localStorage.clear();
+		installFetch();
+		const root = buildBigTwoDOM(1000);
+		const timers = createTimers();
+		const settlementCalls: CompleteRoundCall[] = [];
+		const spy = installSettlementSpy(settlementCalls);
+		try {
+			createBigTwoClient({
+				root,
+				createSettlement: spy.createSettlement,
+				schedule: timers.schedule,
+				cancel: timers.cancel,
+				random: makeRng(2),
+			});
+
+			// Selecting with an affordable balance (≥ 39): the status stays hidden
+			// while its board is the visible phase UI.
+			expect(outOfChipsEl().hidden).toBe(true);
+			expect(boardEl().hidden).toBe(false);
+
+			// Seed 2 with an always-passing human at stake 25: Rock wins, the
+			// human keeps 13 cards (−39 pts × 25 = −975) → the hand finishes with
+			// 25 chips, below the 39-chip floor, in the finished phase where the
+			// board is hidden.
+			stakeButton(25).click();
+			dealButton().click();
+			for (let step = 0; step < 51; step += 1) stepOnce(timers);
+			expect(resultEl().hidden).toBe(false);
+			expect(resultPart('balance').textContent).toBe('25 chips');
+			expect(outOfChipsEl().hidden).toBe(false);
+			// The status must be unmasked: it is no descendant of the phase-hidden
+			// board, and the board stays hidden while the status shows.
+			// Boolean form: a raw closest() failure would stringify the whole DOM.
+			expect(outOfChipsEl().closest('[data-stakes-board]') === null).toBe(true);
+			expect(boardEl().hidden).toBe(true);
 		} finally {
 			root.remove();
 		}
@@ -1040,6 +1087,59 @@ describe('createBigTwoClient — guest table flow', () => {
 			expect(resultPart('winner').textContent).toBe('Rock wins the hand.');
 			expect(resultPart('delta').textContent).toBe('−39 chips');
 			expect(resultPart('balance').textContent).toBe('1,234 chips');
+		} finally {
+			root.remove();
+		}
+	});
+
+	test('an adopted balance below the chip floor shows the status on the finished hand', () => {
+		localStorage.clear();
+		installFetch();
+		const root = buildBigTwoDOM(1000);
+		root.dataset.guestMode = 'false';
+		root.setAttribute('data-user-id', 'user-7');
+		const timers = createTimers();
+		let adoptHook: (balance: number) => void = () => {};
+		let renderHook: () => void = () => {};
+		try {
+			createBigTwoClient({
+				root,
+				createSettlement: (options) => {
+					adoptHook = options.onAdoptBalance;
+					renderHook = options.render;
+					return {
+						isGuestMode: false,
+						clientUserId: 'user-7',
+						startingBalance: 1000,
+						isBlocked: false,
+						statusMessage: null,
+						syncBalance() {},
+						completeRound: async () => {},
+						resetGuestBalance: () => false,
+					};
+				},
+				schedule: timers.schedule,
+				cancel: timers.cancel,
+				random: makeRng(2),
+			});
+
+			// Seed 2 at the pre-selected stake 1 finishes with 961 chips: above
+			// the floor, so the finished hand reports nothing.
+			dealButton().click();
+			for (let step = 0; step < 51; step += 1) stepOnce(timers);
+			expect(resultEl().hidden).toBe(false);
+			expect(outOfChipsEl().hidden).toBe(true);
+
+			// The controller adopts a sub-floor balance after the settle; the
+			// finished hand stays on screen and the status shows unmasked while
+			// the board remains phase-hidden.
+			adoptHook(10);
+			renderHook();
+			expect(resultEl().hidden).toBe(false);
+			expect(outOfChipsEl().hidden).toBe(false);
+			// Boolean form: a raw closest() failure would stringify the whole DOM.
+			expect(outOfChipsEl().closest('[data-stakes-board]') === null).toBe(true);
+			expect(boardEl().hidden).toBe(true);
 		} finally {
 			root.remove();
 		}
@@ -1676,6 +1776,9 @@ describe('createBigTwoClient — single settlement per hand', () => {
 			playToResult(timers);
 			expect(resultEl().hidden).toBe(false);
 			guestResetButton().click();
+			// The reset itself must clear the sort state while selecting — not
+			// only the next deal.
+			expect(sortButton().getAttribute('aria-pressed')).toBe('false');
 			dealButton().click();
 			expect(sortButton().getAttribute('aria-pressed')).toBe('false');
 			const dealtFirst = visibleCardIds()[0];
@@ -1689,6 +1792,8 @@ describe('createBigTwoClient — single settlement per hand', () => {
 			expect(resultEl().hidden).toBe(false);
 			spy.resetRound();
 			spy.render();
+			// Same guarantee while selecting after the recovery reset (X7).
+			expect(sortButton().getAttribute('aria-pressed')).toBe('false');
 			dealButton().click();
 			expect(sortButton().getAttribute('aria-pressed')).toBe('false');
 		} finally {

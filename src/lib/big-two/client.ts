@@ -312,6 +312,9 @@ export function createBigTwoClient(deps: BigTwoClientDependencies): void {
 		passBubbles.clear();
 		picker.clear();
 		message = null;
+		// Back in stake selection: the combo sort must not leak into the next
+		// hand's fan (same rule as the Deal boundary and New Hand).
+		sortCombo = false;
 		reenterSelection(stake);
 	}
 
@@ -665,6 +668,9 @@ export function createBigTwoClient(deps: BigTwoClientDependencies): void {
 		picker.clear();
 		message = null;
 		if (settlement.resetGuestBalance(session.balance)) {
+			// Selection again: clear the sort state here too, so the (disabled)
+			// Sort button stops announcing pressed before the next deal.
+			sortCombo = false;
 			reenterSelection(stake);
 			render();
 		}

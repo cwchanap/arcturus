@@ -202,15 +202,6 @@ const comboRules = [
 							{t('deal')}
 						</button>
 					</div>
-					<p
-						id="big-two-out-of-chips"
-						data-testid="big-two-out-of-chips"
-						hidden={!outOfChips}
-						role="status"
-						class="bt-out-of-chips"
-					>
-						{t('outOfChips')}
-					</p>
 					<p class="bt-max-loss" data-max-loss>
 						{t('maxLoss', { amount: formatChips(maxLossAmount, locale) })}
 					</p>
@@ -350,6 +341,19 @@ const comboRules = [
 						</section>
 					</div>
 
+					{/* Out of chips, in every phase: the stake board above is
+					    phase-hidden, so the status lives beside the dock where it is
+					    reachable (visually and to AT) on a finished hand too. */}
+					<p
+						id="big-two-out-of-chips"
+						data-testid="big-two-out-of-chips"
+						hidden={!outOfChips}
+						role="status"
+						class="bt-out-of-chips"
+					>
+						{t('outOfChips')}
+					</p>
+
 					<div class="bt-actions">
 						<button
 							id="big-two-pass"
@@ -414,9 +418,9 @@ const comboRules = [
 				<p id="btn-guest-reset-caption" hidden class="bt-guest-reset-caption">
 					{getGuestResetExplanation(locale)}
 				</p>
-				{/* Phone-only footer: the shared `.tc-top` rule hides the header pills
-				    below 640px, so the stake and suit order move down here, as in the
-				    phone mockup. The client keeps [data-stake-mirror] in sync with
+				{/* Compact footer note (≤700px): the suit order moves down here while
+				    the selected stake STAYS in the header as a compact pill. The
+				    client keeps [data-stake-mirror] in sync with
 				    #big-two-stake-readout. */}
 				<p class="bt-phone-note" data-testid="big-two-phone-note">
 					<DecoIcon name="chip" size={12} />
@@ -518,7 +522,9 @@ const comboRules = [
 		font-weight: 700;
 	}
 	.bt-stake[aria-pressed='true']::before {
-		content: '✓';
+		/* Alternative text keeps the visible ✓ out of the accessible name —
+		   the button announces "5 chips, pressed", not "✓ 5 chips". */
+		content: '✓' / '';
 		margin-right: 6px;
 		color: var(--deco-brass-bright);
 	}
@@ -533,9 +539,11 @@ const comboRules = [
 		color: var(--deco-rose);
 	}
 	.bt-out-of-chips {
+		max-width: 100%;
 		margin: 0;
 		font-size: 13px;
 		color: var(--deco-rose);
+		text-align: center;
 	}
 	.bt-max-loss {
 		margin: 0;
@@ -748,7 +756,10 @@ const comboRules = [
 		justify-content: center;
 		gap: 8px;
 		width: 100%;
-		height: calc(var(--bt-lead-w) * 1.5 + 16px);
+		/* +18px = 8px paddings + 2px border on top of the 1.5w card faces:
+		   with border-box the faces otherwise overflow the content box by ≈1px
+		   per side. */
+		height: calc(var(--bt-lead-w) * 1.5 + 18px);
 		padding: 8px 12px;
 		border: 1px solid rgba(200, 165, 92, 0.35);
 		background: rgba(6, 30, 22, 0.55);
@@ -1044,7 +1055,10 @@ const comboRules = [
 			gap: 8px;
 		}
 		.bt-btn {
-			min-width: 0;
+			/* Floor at the label width: with min-width 0 the basis-0 Pass/Play
+			   flex items shrank below their nowrap labels, painting them under
+			   the neighbours (NEW HAND covered PLAY on a finished phone hand). */
+			min-width: fit-content;
 			padding: 12px 10px;
 			font-size: 13px;
 			letter-spacing: 0.12em;

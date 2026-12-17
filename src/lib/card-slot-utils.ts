@@ -31,6 +31,16 @@ export function setSlotState(slot: Element, state: SlotState, card?: CardData): 
 
 	slot.setAttribute('data-slot-state', state);
 
+	// setSlotState owns the suit/rank slot attributes the painted card art CSS
+	// selects on, so every consumer paints visible faces the same way.
+	if (state === 'card' && card && cardFace) {
+		slot.setAttribute('data-card-suit', card.suit);
+		slot.setAttribute('data-card-rank', card.rank);
+	} else {
+		slot.removeAttribute('data-card-suit');
+		slot.removeAttribute('data-card-rank');
+	}
+
 	switch (state) {
 		case 'placeholder':
 			placeholder?.classList.remove('hidden');

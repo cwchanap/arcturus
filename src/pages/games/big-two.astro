@@ -882,6 +882,9 @@ const comboRules = [
 		justify-content: center;
 		align-items: center;
 		gap: 14px;
+		/* Full width: as a shrink-to-fit flex item the row under-measures
+		   localized labels (ja プレイ wrapped to two lines at 360px). */
+		width: 100%;
 	}
 	.bt-btn {
 		min-width: 130px;
@@ -890,6 +893,7 @@ const comboRules = [
 		font-weight: 600;
 		text-transform: uppercase;
 		letter-spacing: 0.22em;
+		white-space: nowrap;
 	}
 	.bt-btn-pass {
 		background: linear-gradient(#5b1a1e, #3e1114);
@@ -1021,6 +1025,13 @@ const comboRules = [
 			width: 44px;
 			height: 44px;
 		}
+		/* Compact horizontal human chip: badge, count and turn text share one
+		   row above the fan so the phone hand row stays short. */
+		.bt-you {
+			flex-direction: row;
+			gap: 10px;
+			padding: 6px 12px;
+		}
 		.bt-hand-row {
 			flex-direction: column;
 			gap: 4px;
@@ -1061,6 +1072,19 @@ const comboRules = [
 		#big-two-stake-readout {
 			font-size: 10px;
 			padding: 3px 6px;
+		}
+	}
+
+	/* Phones (≤420px): the fan step tightens to ≈21–24 px, so the shared
+	   15 px painted corner rank can poke past the next card's left edge
+	   ("10" measured 2.1 px over at 360 px). Trim the corner glyphs here —
+	   W14 — leaving the shared artwork untouched. */
+	@media (max-width: 420px) {
+		.bt-hand :global(.card-rank) {
+			font-size: 12px;
+		}
+		.bt-hand :global(.card-suit-small) {
+			font-size: 9px;
 		}
 	}
 

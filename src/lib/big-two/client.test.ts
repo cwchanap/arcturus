@@ -3,6 +3,8 @@ import { Window } from 'happy-dom';
 import { getDocumentLocale } from '../i18n/locale';
 import { formatChips } from '../i18n/messages/common';
 import { canOfferGuestReset, resetGuestBankroll } from '../public-game-session';
+import { bindSoundToggle } from '../sound-preference';
+import type { BigTwoSfx, BigTwoSound } from './sound';
 import {
 	createPublicGameSettlementController,
 	type PublicGameSettlementController,
@@ -110,6 +112,17 @@ function buildBigTwoDOM(initialBalance: number): HTMLElement {
 	pillMirror.setAttribute('data-stake-mirror', '');
 	stakePill.appendChild(pillMirror);
 	header.appendChild(stakePill);
+	// The in-table mute control, mirroring big-two.astro's tc-tools button:
+	// painted unmuted, localized labels, hidden until the binder marks it.
+	const soundToggle = document.createElement('button');
+	soundToggle.type = 'button';
+	soundToggle.className = 'tc-icon bt-sound';
+	soundToggle.setAttribute('data-sound-toggle', 'big-two');
+	soundToggle.setAttribute('data-sound-label-on', 'Sound on');
+	soundToggle.setAttribute('data-sound-label-off', 'Sound off');
+	soundToggle.setAttribute('aria-pressed', 'true');
+	soundToggle.setAttribute('aria-label', 'Sound on');
+	header.appendChild(soundToggle);
 	root.appendChild(header);
 
 	// Stake board: four options with stable sibling reason hooks, Deal, and
@@ -262,6 +275,42 @@ function buildBigTwoDOM(initialBalance: number): HTMLElement {
 
 	document.body.appendChild(root);
 	return root;
+}
+
+/**
+ * The page header's site-wide toggle, outside the game root exactly like the
+ * real layout. The test binds it itself — the page binds it through
+ * SoundToggle.astro's script.
+ */
+function addHeaderToggle(): { el: HTMLElement; button: HTMLButtonElement } {
+	const el = document.createElement('div');
+	const button = document.createElement('button');
+	button.type = 'button';
+	button.setAttribute('data-sound-toggle', '');
+	button.setAttribute('data-sound-label-on', 'Sound on');
+	button.setAttribute('data-sound-label-off', 'Sound muted');
+	button.setAttribute('aria-pressed', 'true');
+	el.appendChild(button);
+	document.body.insertBefore(el, document.body.firstChild);
+	return { el, button };
+}
+
+/** Recording sound player stand-in for the injected `sound` dependency. */
+function soundSpy(): { player: BigTwoSound; plays: BigTwoSfx[]; unlockCount(): number } {
+	const plays: BigTwoSfx[] = [];
+	let unlocks = 0;
+	return {
+		plays,
+		player: {
+			play(sfx) {
+				plays.push(sfx);
+			},
+			unlock() {
+				unlocks += 1;
+			},
+		},
+		unlockCount: () => unlocks,
+	};
 }
 
 /** Seeded LCG, identical to the Playwright journey's capture-phase seeding. */
@@ -1511,6 +1560,226 @@ describe('createBigTwoClient — single settlement per hand', () => {
 			expect(stakeButton(1).getAttribute('aria-pressed')).toBe('true');
 			expect(dealButton().disabled).toBe(false);
 			expect(calls).toEqual([]);
+		} finally {
+			root.remove();
+		}
+	});
+});
+
+/**
+ * Dispatch a gesture on the happy-dom window: its dispatchEvent wants its own
+ * Event type, not lib.dom's, so the window-level casts stay in one helper.
+ */
+function fireGesture(type: string): void {
+	happyWindow.dispatchEvent(
+		new happyWindow.Event(type) as Parameters<typeof happyWindow.dispatchEvent>[0],
+	);
+}
+
+// ---------------------------------------------------------------------------
+// Table sound (HPA-1064): cues ride successful transitions only, the win cue
+// yields to the celebration, the in-table mute button binds once and stays in
+// sync with the header, and audio unlocks from the first user gesture.
+// ---------------------------------------------------------------------------
+describe('createBigTwoClient — table sound', () => {
+	test('Deal plays exactly one deal cue after the seeded shuffle', () => {
+		localStorage.clear();
+		installFetch();
+		const root = buildBigTwoDOM(1000);
+		const timers = createTimers();
+		const sound = soundSpy();
+		try {
+			createBigTwoClient({
+				root,
+				sound: sound.player,
+				schedule: timers.schedule,
+				cancel: timers.cancel,
+				random: makeRng(9),
+			});
+			expect(sound.plays).toEqual([]);
+
+			dealButton().click();
+
+			// One cue, after the transition: the fan is the known seed-9 hand,
+			// so the shuffle consumed the seeded rng before the sound ran.
+			expect(sound.plays).toEqual(['deal']);
+			expect(visibleCardIds()).toHaveLength(13);
+			expect(visibleCardIds()[0]).toBe('3:diamonds');
+		} finally {
+			root.remove();
+		}
+	});
+
+	test('successful plays and passes carry their cues in action order', () => {
+		localStorage.clear();
+		installFetch();
+		const root = buildBigTwoDOM(1000);
+		const timers = createTimers();
+		const sound = soundSpy();
+		try {
+			createBigTwoClient({
+				root,
+				sound: sound.player,
+				schedule: timers.schedule,
+				cancel: timers.cancel,
+				random: makeRng(2),
+			});
+
+			dealButton().click();
+			timers.advance(450); // Shark leads a full house
+			timers.advance(450); // Maniac beats it
+			timers.advance(450); // Rock passes
+			expect(leadCombo()).toBe('Full House');
+			expect(sound.plays).toEqual(['deal', 'play', 'play', 'pass']);
+		} finally {
+			root.remove();
+		}
+	});
+
+	test('a loss plays exactly one lose cue and never a win effect', () => {
+		localStorage.clear();
+		installFetch();
+		const root = buildBigTwoDOM(1000);
+		const timers = createTimers();
+		const sound = soundSpy();
+		try {
+			createBigTwoClient({
+				root,
+				sound: sound.player,
+				schedule: timers.schedule,
+				cancel: timers.cancel,
+				random: makeRng(2),
+			});
+
+			dealButton().click();
+			for (let step = 0; step < 51; step += 1) stepOnce(timers);
+			expect(resultEl().hidden).toBe(false);
+			expect(resultPart('delta').textContent).toBe('−39 chips');
+			expect(sound.plays.filter((sfx) => sfx === 'lose')).toHaveLength(1);
+			expect(sound.plays.filter((sfx) => sfx === 'win')).toHaveLength(0);
+			expect(document.querySelector('[data-celebration-overlay]')).toBe(null);
+		} finally {
+			root.remove();
+		}
+	});
+
+	test('an ordinary win plays exactly one win cue without the celebration', () => {
+		localStorage.clear();
+		installFetch();
+		const root = buildBigTwoDOM(1000);
+		const timers = createTimers();
+		const sound = soundSpy();
+		try {
+			createBigTwoClient({
+				root,
+				sound: sound.player,
+				schedule: timers.schedule,
+				cancel: timers.cancel,
+				random: makeRng(22),
+			});
+
+			// Seed 22, hint-driven at stake 1: seat 0 goes out for 11 points —
+			// below the 30-point big tier, so the cue is the ONLY win effect.
+			dealButton().click();
+			playToResult(timers);
+			expect(resultEl().hidden).toBe(false);
+			expect(resultPart('delta').textContent).toBe('+11 chips');
+			expect(sound.plays.filter((sfx) => sfx === 'win')).toHaveLength(1);
+			expect(sound.plays.filter((sfx) => sfx === 'lose')).toHaveLength(0);
+			expect(document.querySelector('[data-celebration-overlay]')).toBe(null);
+		} finally {
+			root.remove();
+		}
+	});
+
+	test('a qualifying win ships the celebration instead of the ordinary cue', () => {
+		localStorage.clear();
+		installFetch();
+		const root = buildBigTwoDOM(1000);
+		const timers = createTimers();
+		const sound = soundSpy();
+		try {
+			createBigTwoClient({
+				root,
+				sound: sound.player,
+				schedule: timers.schedule,
+				cancel: timers.cancel,
+				random: makeRng(73),
+			});
+
+			// Seed 73, hint-driven at stake 1: seat 0 goes out for 45 points —
+			// a big-tier win whose celebration owns the audio, so the client
+			// must not stack the ordinary cue on top (exactly one win effect).
+			dealButton().click();
+			playToResult(timers);
+			expect(resultEl().hidden).toBe(false);
+			expect(resultPart('delta').textContent).toBe('+45 chips');
+			expect(document.querySelectorAll('[data-celebration-overlay]')).toHaveLength(1);
+			expect(sound.plays.filter((sfx) => sfx === 'win')).toHaveLength(0);
+			expect(sound.plays.filter((sfx) => sfx === 'lose')).toHaveLength(0);
+		} finally {
+			root.remove();
+		}
+	});
+
+	test('the table toggle binds once and syncs both ways with the header', () => {
+		localStorage.clear();
+		installFetch();
+		const header = addHeaderToggle();
+		const root = buildBigTwoDOM(1000);
+		try {
+			createBigTwoClient({ root, sound: soundSpy().player, random: makeRng(9) });
+
+			const tableBtn = root.querySelector<HTMLButtonElement>(
+				'button[data-sound-toggle="big-two"]',
+			)!;
+			// Bound exactly once: visible, painted unmuted, labeled.
+			expect(tableBtn.getAttribute('data-sound-bound')).toBe('true');
+			expect(tableBtn.getAttribute('aria-pressed')).toBe('true');
+			expect(tableBtn.getAttribute('aria-label')).toBe('Sound on');
+
+			// The header script's binding, as SoundToggle.astro runs it.
+			bindSoundToggle(header.button);
+
+			// Table click mutes BOTH buttons and flips BOTH labels.
+			tableBtn.click();
+			expect(tableBtn.getAttribute('aria-pressed')).toBe('false');
+			expect(header.button.getAttribute('aria-pressed')).toBe('false');
+			expect(tableBtn.getAttribute('aria-label')).toBe('Sound off');
+			expect(header.button.getAttribute('aria-label')).toBe('Sound muted');
+			expect(localStorage.getItem('casino_sound_muted')).toBe('true');
+
+			// Header click unmutes BOTH back (the other direction).
+			header.button.click();
+			expect(tableBtn.getAttribute('aria-pressed')).toBe('true');
+			expect(header.button.getAttribute('aria-pressed')).toBe('true');
+			expect(tableBtn.getAttribute('aria-label')).toBe('Sound on');
+			expect(header.button.getAttribute('aria-label')).toBe('Sound on');
+			expect(localStorage.getItem('casino_sound_muted')).toBe('false');
+		} finally {
+			header.el.remove();
+			root.remove();
+		}
+	});
+
+	test('audio unlocks once from the first user gesture', () => {
+		localStorage.clear();
+		installFetch();
+		const root = buildBigTwoDOM(1000);
+		const sound = soundSpy();
+		try {
+			createBigTwoClient({ root, sound: sound.player, random: makeRng(9) });
+			expect(sound.unlockCount()).toBe(0);
+
+			fireGesture('pointerdown');
+			expect(sound.unlockCount()).toBe(1);
+			// The keydown gesture path unlocks once too…
+			fireGesture('keydown');
+			expect(sound.unlockCount()).toBe(2);
+			// …and both once-listeners are spent: later gestures never re-unlock.
+			fireGesture('pointerdown');
+			fireGesture('keydown');
+			expect(sound.unlockCount()).toBe(2);
 		} finally {
 			root.remove();
 		}

@@ -180,11 +180,13 @@ function createMockCardSlot(index: number): MockElement {
 	// Placeholder
 	const placeholder = createMockElement('card-placeholder hidden');
 	(placeholder as MockElement).dataset = { placeholder: 'true' };
+	placeholder.setAttribute?.('data-placeholder', 'true');
 	slot.children?.push(placeholder);
 
 	// Card face
 	const cardFace = createMockElement('playing-card hidden');
 	(cardFace as MockElement).dataset = { cardFace: 'true' };
+	cardFace.setAttribute?.('data-card-face', 'true');
 	const rankEls = [createMockElement('card-rank'), createMockElement('card-rank')];
 	const suitEls = [createMockElement('card-suit-small'), createMockElement('card-suit-center')];
 	rankEls.forEach((r) => ((r as MockElement).dataset = { rank: 'true' }));
@@ -195,6 +197,7 @@ function createMockCardSlot(index: number): MockElement {
 	// Card back
 	const cardBack = createMockElement('playing-card-back hidden');
 	(cardBack as MockElement).dataset = { cardBack: 'true' };
+	cardBack.setAttribute?.('data-card-back', 'true');
 	slot.children?.push(cardBack);
 
 	return slot;

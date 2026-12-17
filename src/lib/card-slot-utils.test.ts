@@ -84,6 +84,9 @@ function createMockElement(tagName: string, attributes: Record<string, string> =
 		getAttribute: function (name) {
 			return this['_attr_' + name] || null;
 		},
+		removeAttribute: function (name: string) {
+			delete this['_attr_' + name];
+		},
 		querySelector: function (selector) {
 			if (selector === '[data-placeholder]') return this['_placeholder'] || null;
 			if (selector === '[data-card-face]') return this['_cardFace'] || null;
@@ -242,6 +245,40 @@ describe('card-slot-utils', () => {
 
 			const suitEls = cardFace?.querySelectorAll('[data-suit-small], [data-suit-center]');
 			expect(suitEls?.[0]?.textContent).toBe('♠');
+		});
+
+		test('should own suit and rank attributes across slot reuse (court → pip → back)', () => {
+			const slot = mockSlots[0] as unknown as Element;
+
+			setSlotState(slot, 'card', { rank: 'K', suit: 'spades' });
+			expect(slot.getAttribute('data-card-suit')).toBe('spades');
+			expect(slot.getAttribute('data-card-rank')).toBe('K');
+
+			setSlotState(slot, 'card', { rank: '7', suit: 'hearts' });
+			expect(slot.getAttribute('data-card-suit')).toBe('hearts');
+			expect(slot.getAttribute('data-card-rank')).toBe('7');
+
+			setSlotState(slot, 'facedown');
+			expect(slot.getAttribute('data-card-suit')).toBeNull();
+			expect(slot.getAttribute('data-card-rank')).toBeNull();
+		});
+
+		test('should remove suit and rank attributes for hidden, placeholder and missing card', () => {
+			const slot = mockSlots[0] as unknown as Element;
+			slot.setAttribute('data-card-suit', 'spades');
+			slot.setAttribute('data-card-rank', 'K');
+
+			setSlotState(slot, 'hidden');
+			expect(slot.getAttribute('data-card-suit')).toBeNull();
+			expect(slot.getAttribute('data-card-rank')).toBeNull();
+
+			setSlotState(slot, 'placeholder');
+			expect(slot.getAttribute('data-card-suit')).toBeNull();
+			expect(slot.getAttribute('data-card-rank')).toBeNull();
+
+			setSlotState(slot, 'card');
+			expect(slot.getAttribute('data-card-suit')).toBeNull();
+			expect(slot.getAttribute('data-card-rank')).toBeNull();
 		});
 
 		test('should handle unknown suit gracefully', () => {

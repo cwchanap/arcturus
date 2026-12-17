@@ -87,7 +87,11 @@ const suitGlyphs = '♦ ‹ ♣ ‹ ♥ ‹ ♠';
 					</p>
 					<p class="tc-top bt-pill" id="big-two-stake-readout" data-testid="big-two-stake-readout">
 						<DecoIcon name="chip" size={14} />
-						{t('stakeReadout', { stake: formatChips(defaultStake, locale) })}
+						{/* Mirror span so the client re-syncs every chosen-stake display
+						    (header pill and phone note) through one [data-stake-mirror] loop. */}
+						<span data-stake-mirror>
+							{t('stakeReadout', { stake: formatChips(defaultStake, locale) })}
+						</span>
 					</p>
 					<button
 						type="button"
@@ -375,6 +379,12 @@ const suitGlyphs = '♦ ‹ ♣ ‹ ♥ ‹ ♠';
 		</div>
 	</main>
 </CasinoLayout>
+
+<script>
+	import { initBigTwoClient } from '../../lib/big-two';
+
+	initBigTwoClient();
+</script>
 
 <style>
 	/* ---- Header tools ---- */

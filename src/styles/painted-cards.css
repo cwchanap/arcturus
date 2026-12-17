@@ -1,0 +1,182 @@
+/* Painted playing-card presentation shared by every table that renders
+   PaintedCardSlot. Opt-in via the `painted-cards` class on the page root;
+   `.poker-room` and Big Two's root both carry it.
+
+   Cascade contract: these rules are poker.css' painted card rules verbatim
+   with `.poker-room` swapped for the equal-specificity `.painted-cards`. Pages
+   must import this file AFTER their cabinet stylesheet (poker.css /
+   table-cabinet.css). Inside the file the original relative order is kept —
+   base part first, detailed-art part after — mirroring poker.css, where the
+   rules were interleaved with the poker-only sizing/highlight rules that
+   stayed behind; every surviving poker.css override of a moved target has
+   strictly higher specificity (id or three-class selectors), so no
+   equal-specificity cascade decision changes.
+
+   Slot elements render as <div> (Poker) or <span> (inside Big Two hand
+   buttons), so every rule that relies on a block-level box sets display
+   explicitly; the :not(.hidden) guards keep the visibility toggles (Tailwind's
+   .hidden and .poker-room .hidden) winning the cascade. Card backs read
+   --card-back-image with the standard artwork as fallback; only .poker-room
+   defines that variable (mapped to the shop's --poker-card-back-image), so an
+   equipped Poker back never changes another table's default back. */
+
+.painted-cards .card-slot:not(.hidden) {
+	display: block;
+}
+.painted-cards .playing-card:not(.hidden) {
+	display: block;
+}
+.painted-cards .playing-card {
+	background: #f6efe0 url('/images/poker/cards/face.webp') center / 100% 100% no-repeat;
+	border: 1px solid #c8a55cb3;
+	border-radius: 5px;
+	box-shadow: 0 12px 28px #000b;
+	color: #141414;
+	overflow: hidden;
+}
+.painted-cards .playing-card:hover {
+	transform: none;
+}
+.painted-cards .playing-card-inner {
+	display: block;
+	width: 100%;
+	height: 100%;
+	position: relative;
+}
+.painted-cards .card-corner {
+	position: absolute;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	line-height: 0.9;
+}
+.painted-cards .card-corner-top {
+	top: 5px;
+	left: 5px;
+}
+.painted-cards .card-corner-bottom {
+	bottom: 5px;
+	right: 5px;
+	transform: rotate(180deg);
+}
+.painted-cards .card-rank {
+	font:
+		700 15px/0.9 'Playfair Display',
+		serif;
+}
+.painted-cards .card-suit-small {
+	font-size: 11px;
+}
+.painted-cards .card-suit-center {
+	position: absolute;
+	top: 50%;
+	left: 50%;
+	transform: translate(-50%, -50%);
+	font:
+		28px Georgia,
+		serif;
+}
+.painted-cards .card-red {
+	color: #a3161c;
+}
+.painted-cards .card-back-deco {
+	display: block;
+	background: #0a2620 var(--card-back-image, url('/images/poker/card-back.webp')) center / cover
+		no-repeat;
+	border: 0;
+	border-radius: 2px;
+}
+.painted-cards .card-back-deco::after {
+	display: none;
+}
+.painted-cards [data-card-back] {
+	background: transparent;
+	padding: 0;
+}
+.painted-cards [data-card-detail] {
+	position: absolute;
+	inset: 27% 24%;
+}
+.painted-cards [data-card-detail] span {
+	position: absolute;
+	transform: translate(-50%, -50%);
+	font:
+		12px/1 Georgia,
+		serif;
+}
+.painted-cards [data-face-detail] {
+	position: absolute;
+	inset: 14% 23%;
+	border: 1px solid currentColor;
+	display: flex;
+	flex-direction: column;
+	justify-content: center;
+	align-items: center;
+	opacity: 0.9;
+}
+.painted-cards [data-face-detail] [data-rank] {
+	font:
+		700 26px/1 'Playfair Display',
+		serif;
+}
+.painted-cards [data-detailed='true'] .card-suit-center {
+	display: none;
+}
+
+/* Detailed faces: a jewel suit or court portrait in the centre; the corner
+   rank and suit stay live text. */
+.painted-cards .card-slot[data-card-suit='spades'] {
+	--suit-art: url('/images/poker/cards/suit-spade.webp');
+}
+.painted-cards .card-slot[data-card-suit='hearts'] {
+	--suit-art: url('/images/poker/cards/suit-heart.webp');
+}
+.painted-cards .card-slot[data-card-suit='diamonds'] {
+	--suit-art: url('/images/poker/cards/suit-diamond.webp');
+}
+.painted-cards .card-slot[data-card-suit='clubs'] {
+	--suit-art: url('/images/poker/cards/suit-club.webp');
+}
+.painted-cards .card-slot[data-card-rank='J'] {
+	--court-art: url('/images/poker/cards/court-jack.webp');
+}
+.painted-cards .card-slot[data-card-rank='Q'] {
+	--court-art: url('/images/poker/cards/court-queen.webp');
+}
+.painted-cards .card-slot[data-card-rank='K'] {
+	--court-art: url('/images/poker/cards/court-king.webp');
+}
+.painted-cards [data-detailed='true'] [data-card-detail],
+.painted-cards [data-detailed='true'] [data-face-detail],
+.painted-cards [data-detailed='true'] .card-corner-bottom {
+	display: none;
+}
+.painted-cards [data-detailed='true'][data-card-suit] .playing-card-inner::before {
+	content: '';
+	position: absolute;
+	inset: 0;
+	background: var(--suit-art) 54% 58% / 52% auto no-repeat;
+	filter: drop-shadow(0 2px 3px #0004);
+}
+.painted-cards [data-detailed='true'][data-card-rank='A'] .playing-card-inner::before {
+	background-position: 52% 55%;
+	background-size: 74% auto;
+}
+.painted-cards
+	[data-detailed='true']:is([data-card-rank='J'], [data-card-rank='Q'], [data-card-rank='K'])
+	.playing-card-inner::before {
+	inset: 7%;
+	background: var(--court-art) 50% 18% / cover no-repeat;
+	border-radius: 3px;
+	filter: none;
+	mask-image: radial-gradient(ellipse 85% 88% at 54% 48%, #000 70%, transparent 100%);
+}
+.painted-cards [data-detailed='true'] .card-corner-top {
+	top: 8%;
+	left: 10%;
+	z-index: 1;
+	gap: 2px;
+	text-shadow:
+		0 0 3px #f6efe0,
+		0 0 6px #f6efe0;
+}

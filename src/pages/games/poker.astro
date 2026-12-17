@@ -2,6 +2,10 @@
 import CasinoLayout from '../../layouts/casino.astro';
 import DecoIcon from '../../components/DecoIcon.astro';
 import '../../styles/poker.css';
+// Painted card rules must load after poker.css: they are the moved card rules
+// verbatim under the equal-specificity .painted-cards opt-in class (carried by
+// .poker-room below), with the original internal order preserved.
+import '../../styles/painted-cards.css';
 import { formatWholeNumber } from '../../lib/formatting';
 import PokerCardContainer from '../../components/PokerCardContainer.astro';
 import { createPublicGameSession } from '../../lib/public-game-session';
@@ -59,7 +63,7 @@ const clientUserId = gameSession.clientUserId;
 <CasinoLayout title={t('pageTitle', { game: getGameName(locale, 'poker') })} footerClass="hidden">
 	<div
 		id="poker-root"
-		class="poker-room"
+		class="poker-room painted-cards"
 		style={cosmeticStyle}
 		data-guest-mode={gameSession.guestModeValue}
 		data-poker-mode={isSng ? 'sng' : 'cash'}

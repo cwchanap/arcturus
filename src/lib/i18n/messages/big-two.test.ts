@@ -146,9 +146,74 @@ describe('big-two table page contract', () => {
 		expect(pressed).not.toContain('z-index');
 	});
 
-	test('stays out of the Poker namespace and adds no dead rules button', () => {
+	test('stays out of the Poker namespace', () => {
 		expect(src).not.toContain('poker-room');
-		expect(src).not.toContain('data-cabinet-panel');
+	});
+
+	test('wires the header rules button to the big-two-rules drawer', () => {
+		const button = src.match(
+			/<button type="button" class="tc-icon" data-cabinet-panel="big-two-rules"[^>]*>/,
+		)?.[0];
+		// The CabinetDrawer script wires [data-cabinet-panel] → showModal() and
+		// keeps aria-expanded in sync, so the button only needs the hook + ARIA.
+		expect(button).toContain('aria-haspopup="dialog"');
+		expect(button).toContain('aria-expanded="false"');
+		expect(button).toContain(`aria-label={t('rulesLabel')}`);
+		expect(button).toContain(`title={t('rulesLabel')}`);
+		// The drawer id matches the button's panel and the close label is the
+		// shared cabinet message, as on the craps table.
+		expect(src).toContain(
+			`<CabinetDrawer id="big-two-rules" title={t('rulesTitle')} closeLabel={cabinet('close')}>`,
+		);
+		// The six rules blocks render through the localized keys.
+		expect(src).toContain(`{t('rulesOpenLead')}`);
+		expect(src).toContain(`{t('rulesSuitOrder')}`);
+		expect(src).toContain(`{t('rulesCombosIntro')}`);
+		expect(src).toContain(`{t('rulesPassing')}`);
+		expect(src).toContain(`{t('rulesScoring')}`);
+		expect(src).toContain(`{t('rulesEntry')}`);
+		// The eight combo rows pair the shared combo names with drawer-only
+		// descriptions, weakest to strongest.
+		expect(src.match(/rules[A-Za-z]+Desc/g)?.length).toBe(8);
+	});
+
+	test('rules drawer keys are non-empty and placeholder-free in every locale', () => {
+		const keys: MessageKey<typeof BIG_TWO_MESSAGES>[] = [
+			'rulesLabel',
+			'rulesTitle',
+			'rulesOpenLead',
+			'rulesSuitOrder',
+			'rulesCombosIntro',
+			'rulesSingleDesc',
+			'rulesPairDesc',
+			'rulesTripleDesc',
+			'rulesStraightDesc',
+			'rulesFlushDesc',
+			'rulesFullHouseDesc',
+			'rulesFourOfKindDesc',
+			'rulesStraightFlushDesc',
+			'rulesPassing',
+			'rulesScoring',
+			'rulesEntry',
+		];
+		for (const locale of SUPPORTED_LOCALES) {
+			const branch = BIG_TWO_MESSAGES[locale] as Record<string, string>;
+			const t = bigTwoTranslator(locale);
+			for (const key of keys) {
+				expect(branch[key].length).toBeGreaterThan(0);
+				// Single-line drawer strings; no {token} placeholder is left unresolved.
+				expect(t(key)).toMatch(/^[^\n]+$/);
+				expect(t(key)).not.toMatch(/\{[a-zA-Z]+\}/);
+			}
+		}
+		// The engine facts the drawer must state, in the English authoring copy:
+		// suit order glyphs, the three scoring multipliers and the 39× entry rule.
+		const en = bigTwoTranslator('en');
+		expect(en('rulesSuitOrder')).toContain('♦ ‹ ♣ ‹ ♥ ‹ ♠');
+		expect(en('rulesScoring')).toContain('×1');
+		expect(en('rulesScoring')).toContain('×2');
+		expect(en('rulesScoring')).toContain('×3');
+		expect(en('rulesEntry')).toContain('39');
 	});
 
 	test('table UI keys are non-empty in every locale', () => {

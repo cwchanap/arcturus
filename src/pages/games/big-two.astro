@@ -2,6 +2,7 @@
 import CasinoLayout from '../../layouts/casino.astro';
 import PaintedCardSlot from '../../components/PaintedCardSlot.astro';
 import DecoIcon from '../../components/DecoIcon.astro';
+import CabinetDrawer from '../../components/CabinetDrawer.astro';
 import '../../styles/table-cabinet.css';
 // Painted card rules load after the cabinet CSS: they are poker.css' card
 // rules verbatim under the equal-specificity .painted-cards opt-in class
@@ -9,6 +10,7 @@ import '../../styles/table-cabinet.css';
 import '../../styles/painted-cards.css';
 import { createPublicGameSession } from '../../lib/public-game-session';
 import { bigTwoTranslator, getBigTwoRivalName } from '../../lib/i18n/messages/big-two';
+import { cabinetTranslator } from '../../lib/i18n/messages/cabinet';
 import { getGameName } from '../../lib/i18n/messages/games';
 import {
 	formatChips,
@@ -22,6 +24,7 @@ import { STAKES, stakeError } from '../../lib/big-two/table';
 
 const locale = Astro.locals.locale;
 const t = bigTwoTranslator(locale);
+const cabinet = cabinetTranslator(locale);
 const shell = createTranslator(SHELL_MESSAGES, locale);
 const user = Astro.locals.user;
 const gameSession = createPublicGameSession(user);
@@ -37,6 +40,19 @@ const rivals = [
 ] as const;
 
 const suitGlyphs = '♦ ‹ ♣ ‹ ♥ ‹ ♠';
+
+// Drawer combo rows, weakest → strongest; names reuse the shared combo
+// messages, the descriptions are drawer-only rules keys.
+const comboRules = [
+	{ nameKey: 'comboSingle', descKey: 'rulesSingleDesc' },
+	{ nameKey: 'comboPair', descKey: 'rulesPairDesc' },
+	{ nameKey: 'comboTriple', descKey: 'rulesTripleDesc' },
+	{ nameKey: 'comboStraight', descKey: 'rulesStraightDesc' },
+	{ nameKey: 'comboFlush', descKey: 'rulesFlushDesc' },
+	{ nameKey: 'comboFullHouse', descKey: 'rulesFullHouseDesc' },
+	{ nameKey: 'comboFourOfKind', descKey: 'rulesFourOfKindDesc' },
+	{ nameKey: 'comboStraightFlush', descKey: 'rulesStraightFlushDesc' },
+] as const;
 ---
 
 <CasinoLayout title={t('pageTitle', { game: getGameName(locale, 'big-two') })} footerClass="hidden">
@@ -125,6 +141,17 @@ const suitGlyphs = '♦ ‹ ♣ ‹ ♥ ‹ ♠';
 							></path>
 							<path class="sound-toggle-off" d="M16 9.5l5 5M21 9.5l-5 5"></path>
 						</svg>
+					</button>
+					<button
+						type="button"
+						class="tc-icon"
+						data-cabinet-panel="big-two-rules"
+						aria-haspopup="dialog"
+						aria-expanded="false"
+						aria-label={t('rulesLabel')}
+						title={t('rulesLabel')}
+					>
+						?
 					</button>
 				</div>
 			</header>
@@ -382,6 +409,25 @@ const suitGlyphs = '♦ ‹ ♣ ‹ ♥ ‹ ♠';
 					</span>
 				</p>
 			</div>
+
+			<CabinetDrawer id="big-two-rules" title={t('rulesTitle')} closeLabel={cabinet('close')}>
+				<div class="bt-rules">
+					<p class="bt-rules-line">{t('rulesOpenLead')}</p>
+					<p class="bt-rules-line">{t('rulesSuitOrder')}</p>
+					<p class="bt-rules-line">{t('rulesCombosIntro')}</p>
+					<dl class="bt-rules-combos">
+						{comboRules.map((row) => (
+							<div class="bt-rules-row">
+								<dt>{t(row.nameKey)}</dt>
+								<dd>{t(row.descKey)}</dd>
+							</div>
+						))}
+					</dl>
+					<p class="bt-rules-line">{t('rulesPassing')}</p>
+					<p class="bt-rules-line">{t('rulesScoring')}</p>
+					<p class="bt-rules-line">{t('rulesEntry')}</p>
+				</div>
+			</CabinetDrawer>
 		</div>
 	</main>
 </CasinoLayout>
@@ -897,5 +943,26 @@ const suitGlyphs = '♦ ‹ ♣ ‹ ♥ ‹ ♠';
 			min-width: 54px;
 			padding: 12px 6px;
 		}
+	}
+
+	/* ---- Rules drawer (tc-drawer shell lives in table-cabinet.css) ---- */
+	.bt-rules-line {
+		margin: 0 0 10px;
+	}
+	.bt-rules-combos {
+		margin: 0 0 10px;
+	}
+	.bt-rules-row {
+		display: flex;
+		gap: 8px;
+		margin: 0 0 5px;
+	}
+	.bt-rules-row dt {
+		flex: none;
+		min-width: 104px;
+		color: var(--deco-brass-bright);
+	}
+	.bt-rules-row dd {
+		margin: 0;
 	}
 </style>

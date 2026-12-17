@@ -2,13 +2,10 @@
  * Poker table sound effects, synthesized with Web Audio — the poker table
  * itself ships no audio files (the clips under `public/audio/fx/` belong to
  * the site-wide big-win celebration). Each effect is a short recipe of tones
- * and noise bursts; muting is governed by the shared site-wide preference in
- * `../sound-preference`, read live on every play/unlock. Everything degrades
- * to silence when Web Audio is unavailable (tests, old browsers) or the
- * browser blocks playback.
+ * and noise bursts; the shared playback machinery lives in `../sound/synth`.
  */
 
-import { isSoundMuted } from '../sound-preference';
+import { createSynth, noise, tone, type AudioContextLike, type Voice } from '../sound/synth';
 
 export type PokerSfx =
 	| 'deal'
@@ -26,48 +23,6 @@ export type PokerSfx =
 	| 'callout'
 	| 'missionReady'
 	| 'claim';
-
-interface Tone {
-	kind: 'tone';
-	wave: OscillatorType;
-	freq: number;
-	/** Glide target; the pitch slides there over the note. */
-	toFreq?: number;
-	at: number;
-	dur: number;
-	gain: number;
-}
-
-interface Noise {
-	kind: 'noise';
-	/** Band-pass centre; sweeps to `toFreq` when given. */
-	freq: number;
-	toFreq?: number;
-	q: number;
-	at: number;
-	dur: number;
-	gain: number;
-}
-
-type Voice = Tone | Noise;
-
-const tone = (
-	freq: number,
-	at: number,
-	dur: number,
-	gain: number,
-	wave: OscillatorType = 'sine',
-	toFreq?: number,
-): Tone => ({ kind: 'tone', wave, freq, toFreq, at, dur, gain });
-
-const noise = (
-	freq: number,
-	at: number,
-	dur: number,
-	gain: number,
-	q = 1,
-	toFreq?: number,
-): Noise => ({ kind: 'noise', freq, toFreq, q, at, dur, gain });
 
 /** A card snapping onto felt: a short bright noise flick. */
 const flick = (at: number, gain = 0.5) => noise(3200, at, 0.06, gain, 0.8, 1800);
@@ -131,20 +86,6 @@ export const SFX_RECIPES: Record<PokerSfx, Voice[]> = {
 	claim: [tone(1975, 0, 0.08, 0.2, 'square'), tone(2637, 0.07, 0.35, 0.2, 'square')],
 };
 
-type AudioContextLike = Pick<
-	AudioContext,
-	| 'currentTime'
-	| 'state'
-	| 'resume'
-	| 'destination'
-	| 'sampleRate'
-	| 'createGain'
-	| 'createOscillator'
-	| 'createBufferSource'
-	| 'createBiquadFilter'
-	| 'createBuffer'
->;
-
 export interface PokerSoundOptions {
 	createContext?: () => AudioContextLike | null;
 	/** Master level, 0–1. */
@@ -159,104 +100,14 @@ export interface PokerSound {
 	unlock(): void;
 }
 
-function defaultContext(): AudioContextLike | null {
-	const scope = globalThis as unknown as {
-		AudioContext?: new () => AudioContext;
-		webkitAudioContext?: new () => AudioContext;
-	};
-	const Ctor = scope.AudioContext ?? scope.webkitAudioContext;
-	return Ctor ? new Ctor() : null;
-}
-
 export function createPokerSound(options: PokerSoundOptions = {}): PokerSound {
-	const createContext = options.createContext ?? defaultContext;
-	const isMuted = options.isMuted ?? isSoundMuted;
-	const volume = options.volume ?? 0.6;
-	let context: AudioContextLike | null = null;
-	let contextFailed = false;
-	let master: GainNode | null = null;
-	let noiseBuffer: AudioBuffer | null = null;
-
-	function ensureContext(): AudioContextLike | null {
-		if (context || contextFailed) return context;
-		try {
-			context = createContext();
-		} catch {
-			context = null;
-		}
-		if (!context) {
-			contextFailed = true;
-			return null;
-		}
-		master = context.createGain();
-		master.gain.value = volume;
-		master.connect(context.destination);
-		return context;
-	}
-
-	function getNoise(ctx: AudioContextLike): AudioBuffer {
-		if (noiseBuffer) return noiseBuffer;
-		const length = Math.floor(ctx.sampleRate * 0.5);
-		noiseBuffer = ctx.createBuffer(1, length, ctx.sampleRate);
-		const data = noiseBuffer.getChannelData(0);
-		for (let i = 0; i < length; i++) data[i] = Math.random() * 2 - 1;
-		return noiseBuffer;
-	}
-
-	function envelope(ctx: AudioContextLike, start: number, voice: Voice): GainNode {
-		const gain = ctx.createGain();
-		gain.gain.setValueAtTime(0.0001, start);
-		gain.gain.exponentialRampToValueAtTime(voice.gain, start + Math.min(0.01, voice.dur / 4));
-		gain.gain.exponentialRampToValueAtTime(0.0001, start + voice.dur);
-		gain.connect(master!);
-		return gain;
-	}
-
-	function playVoice(ctx: AudioContextLike, base: number, voice: Voice): void {
-		const start = base + voice.at;
-		const end = start + voice.dur + 0.02;
-		const gain = envelope(ctx, start, voice);
-		if (voice.kind === 'tone') {
-			const osc = ctx.createOscillator();
-			osc.type = voice.wave;
-			osc.frequency.setValueAtTime(voice.freq, start);
-			if (voice.toFreq) osc.frequency.exponentialRampToValueAtTime(voice.toFreq, start + voice.dur);
-			osc.connect(gain);
-			osc.start(start);
-			osc.stop(end);
-			return;
-		}
-		const source = ctx.createBufferSource();
-		source.buffer = getNoise(ctx);
-		const filter = ctx.createBiquadFilter();
-		filter.type = 'bandpass';
-		filter.Q.value = voice.q;
-		filter.frequency.setValueAtTime(voice.freq, start);
-		if (voice.toFreq)
-			filter.frequency.exponentialRampToValueAtTime(voice.toFreq, start + voice.dur);
-		source.connect(filter);
-		filter.connect(gain);
-		source.start(start);
-		source.stop(end);
-	}
-
+	const synth = createSynth(options);
 	return {
 		play(sfx) {
-			if (isMuted()) return;
-			const ctx = ensureContext();
-			if (!ctx) return;
-			try {
-				if (ctx.state === 'suspended') void ctx.resume().catch(() => {});
-				const base = ctx.currentTime + 0.01;
-				for (const voice of SFX_RECIPES[sfx]) playVoice(ctx, base, voice);
-			} catch {
-				// A sound effect is never worth breaking the game for.
-			}
+			synth.playRecipe(SFX_RECIPES[sfx]);
 		},
 		unlock() {
-			if (isMuted()) return;
-			const ctx = ensureContext();
-			if (ctx?.state === 'suspended') void ctx.resume().catch(() => {});
+			synth.unlock();
 		},
 	};
 }

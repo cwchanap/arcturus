@@ -42,10 +42,17 @@ beforeAll(() => {
 
 afterAll(() => {
 	happyWindow.close();
-	if (origWindow) Object.defineProperty(globalThis, 'window', origWindow);
-	if (origDocument) Object.defineProperty(globalThis, 'document', origDocument);
-	if (origFetch) Object.defineProperty(globalThis, 'fetch', origFetch);
-	if (origLocalStorage) Object.defineProperty(globalThis, 'localStorage', origLocalStorage);
+	// Restore every captured original; a property the fixture INTRODUCED (no
+	// original descriptor existed — e.g. bun's globalThis has no `window`) is
+	// deleted outright, so this suite never leaves globals it added behind.
+	const restore = (name: string, original: PropertyDescriptor | undefined): void => {
+		if (original) Object.defineProperty(globalThis, name, original);
+		else delete (globalThis as Record<string, unknown>)[name];
+	};
+	restore('window', origWindow);
+	restore('document', origDocument);
+	restore('fetch', origFetch);
+	restore('localStorage', origLocalStorage);
 });
 
 // ---------------------------------------------------------------------------

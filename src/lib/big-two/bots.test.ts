@@ -216,10 +216,20 @@ describe('decompose', () => {
 
 	test('overlapping suited-run combos resolve to one disjoint exact cover', () => {
 		// Every straight, flush and straight flush in this run overlaps the
-		// others; the optimal partition is still three disjoint groups.
+		// others; the optimal partition is still three disjoint groups, and the
+		// engine returns exactly this partition in this order: the single 3♦,
+		// then the single 4♦, then the straight flush 5♦–9♦.
 		const hand = [d(3), d(4), d(5), d(6), d(7), d(8), d(9)];
 		const groups = decompose(listCombos(hand), hand.length);
 		expect(groups.length).toBe(minPlaysOf(hand));
+		expect(groups.map((group) => group.combo.category)).toEqual([
+			'single',
+			'single',
+			'straight-flush',
+		]);
+		expect(groups[0]!.cards).toEqual([d(3)]);
+		expect(groups[1]!.cards).toEqual([d(4)]);
+		expect(groups[2]!.cards).toEqual([d(5), d(6), d(7), d(8), d(9)]);
 		const counts = groups.map((group) => group.combo.count);
 		expect(counts).toEqual([...counts].sort((a, b) => a - b));
 		expectExactCover(groups, hand);

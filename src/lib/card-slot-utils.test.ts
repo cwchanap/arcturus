@@ -263,20 +263,26 @@ describe('card-slot-utils', () => {
 			expect(slot.getAttribute('data-card-rank')).toBeNull();
 		});
 
-		test('should remove suit and rank attributes for hidden, placeholder and missing card', () => {
+		test('should set suit and rank attributes without a card face child', () => {
+			const slot = createMockElement('div') as unknown as Element;
+			expect(slot.querySelector('[data-card-face]')).toBeNull();
+
+			setSlotState(slot, 'card', { rank: 'Q', suit: 'hearts' });
+			expect(slot.getAttribute('data-card-suit')).toBe('hearts');
+			expect(slot.getAttribute('data-card-rank')).toBe('Q');
+		});
+
+		test.each([
+			['hidden', 'hidden' as const],
+			['placeholder', 'placeholder' as const],
+			['facedown', 'facedown' as const],
+			['card without card', 'card' as const],
+		])('should remove seeded suit and rank attributes in %s state', (_label, state) => {
 			const slot = mockSlots[0] as unknown as Element;
 			slot.setAttribute('data-card-suit', 'spades');
 			slot.setAttribute('data-card-rank', 'K');
 
-			setSlotState(slot, 'hidden');
-			expect(slot.getAttribute('data-card-suit')).toBeNull();
-			expect(slot.getAttribute('data-card-rank')).toBeNull();
-
-			setSlotState(slot, 'placeholder');
-			expect(slot.getAttribute('data-card-suit')).toBeNull();
-			expect(slot.getAttribute('data-card-rank')).toBeNull();
-
-			setSlotState(slot, 'card');
+			setSlotState(slot, state);
 			expect(slot.getAttribute('data-card-suit')).toBeNull();
 			expect(slot.getAttribute('data-card-rank')).toBeNull();
 		});

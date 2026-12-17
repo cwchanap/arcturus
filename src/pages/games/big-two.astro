@@ -1,0 +1,839 @@
+---
+import CasinoLayout from '../../layouts/casino.astro';
+import PaintedCardSlot from '../../components/PaintedCardSlot.astro';
+import DecoIcon from '../../components/DecoIcon.astro';
+import '../../styles/table-cabinet.css';
+import { createPublicGameSession } from '../../lib/public-game-session';
+import { bigTwoTranslator, getBigTwoRivalName } from '../../lib/i18n/messages/big-two';
+import { getGameName } from '../../lib/i18n/messages/games';
+import {
+	formatChips,
+	getBalanceLabel,
+	getGuestResetExplanation,
+	getGuestResetLabel,
+} from '../../lib/i18n/messages/common';
+import { SHELL_MESSAGES } from '../../lib/i18n/messages/common';
+import { createTranslator } from '../../lib/i18n/translate';
+import { STAKES, stakeError } from '../../lib/big-two/table';
+
+const locale = Astro.locals.locale;
+const t = bigTwoTranslator(locale);
+const shell = createTranslator(SHELL_MESSAGES, locale);
+const user = Astro.locals.user;
+const gameSession = createPublicGameSession(user);
+const balance = gameSession.initialBalance;
+const defaultStake = STAKES[0];
+const outOfChips = stakeError(defaultStake, balance) === 'insufficient-balance';
+const maxLossAmount = 39 * defaultStake;
+
+const rivals = [
+	{ seat: 1, key: 'rivalShark', portrait: '/images/poker/rival-shark.webp' },
+	{ seat: 2, key: 'rivalManiac', portrait: '/images/poker/rival-maniac.webp' },
+	{ seat: 3, key: 'rivalRock', portrait: '/images/poker/rival-rock.webp' },
+] as const;
+
+const suitGlyphs = '♦ ‹ ♣ ‹ ♥ ‹ ♠';
+---
+
+<CasinoLayout title={t('pageTitle', { game: getGameName(locale, 'big-two') })} footerClass="hidden">
+	<main
+		id="big-two-root"
+		data-testid="big-two-root"
+		data-user-id={gameSession.clientUserId}
+		data-guest-mode={gameSession.guestModeValue}
+		data-initial-balance={balance}
+		class="table-cabinet big-two-cabinet"
+	>
+		<div class="tc-interior">
+			<!-- Cabinet header (table-cabinet idiom): the shared balance span carries
+			     data-chip-balance for live balance updates, so the header is composed
+			     here instead of via TableCabinetHeader. -->
+			<header class="tc-header">
+				<a class="tc-back" href="/games">
+					<span aria-hidden="true">‹</span>
+					{t('backToGames')}
+				</a>
+				<div class="tc-title">
+					<span class="tc-emblem" aria-hidden="true">
+						<svg
+							width="20"
+							height="20"
+							viewBox="0 0 24 24"
+							fill="none"
+							stroke="currentColor"
+							stroke-width="1.4"
+						>
+							<rect x="5" y="5" width="14" height="14" rx="2" />
+							<circle cx="9" cy="9" r="1" />
+							<circle cx="15" cy="15" r="1" />
+						</svg>
+					</span>
+					<h1>{getGameName(locale, 'big-two')}</h1>
+				</div>
+				<div class="tc-tools">
+					<div class="tc-balance" title={getBalanceLabel(locale, gameSession.isGuest)}>
+						<DecoIcon name="chip" size={18} />
+						<span class="sr-only">{getBalanceLabel(locale, gameSession.isGuest)}</span>
+						<span id="chip-balance" data-testid="chip-balance" data-chip-balance>
+							{formatChips(balance, locale)}
+						</span>
+					</div>
+					<p class="tc-top bt-pill">
+						<span class="sr-only">{t('suitOrderAria')}</span>
+						<span class="bt-suits-label">{t('suitOrderLabel')}</span>
+						<span class="bt-suits-glyphs" aria-hidden="true">
+							{suitGlyphs}
+						</span>
+					</p>
+					<p class="tc-top bt-pill" id="big-two-stake-readout" data-testid="big-two-stake-readout">
+						<DecoIcon name="chip" size={14} />
+						{t('stakeReadout', { stake: formatChips(defaultStake, locale) })}
+					</p>
+					<button
+						type="button"
+						class="tc-icon bt-sound"
+						data-sound-toggle="big-two"
+						data-sound-label-on={shell('soundOn')}
+						data-sound-label-off={shell('soundOff')}
+						aria-pressed="true"
+						aria-label={shell('soundOn')}
+						title={shell('soundOn')}
+					>
+						<svg
+							width="16"
+							height="16"
+							viewBox="0 0 24 24"
+							fill="none"
+							stroke="currentColor"
+							stroke-width="1.8"
+							stroke-linecap="round"
+							stroke-linejoin="round"
+							aria-hidden="true"
+						>
+							<path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" fill="currentColor" stroke="none"></path>
+							<path
+								class="sound-toggle-on"
+								d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"
+							></path>
+							<path class="sound-toggle-off" d="M16 9.5l5 5M21 9.5l-5 5"></path>
+						</svg>
+					</button>
+				</div>
+			</header>
+
+			<div class="tc-content">
+				<section class="bt-stakes" aria-label={t('stakeBoard')}>
+					<div class="bt-stake-row">
+						{STAKES.map((stake) => {
+							const affordable = stakeError(stake, balance) === null;
+							return (
+								<button
+									type="button"
+									class="deco-btn bt-stake"
+									data-stake={stake}
+									aria-pressed={stake === defaultStake ? 'true' : 'false'}
+									disabled={!affordable}
+								>
+									{formatChips(stake, locale)}
+									{!affordable && (
+										<span class="sr-only">
+											{t('stakeNeedsChips', { amount: formatChips(39 * stake, locale) })}
+										</span>
+									)}
+								</button>
+							);
+						})}
+						<button
+							id="big-two-deal"
+							data-testid="big-two-deal"
+							type="button"
+							class="btn-gold bt-btn bt-deal"
+							disabled={outOfChips}
+						>
+							{t('deal')}
+						</button>
+					</div>
+					<p
+						id="big-two-out-of-chips"
+						data-testid="big-two-out-of-chips"
+						hidden={!outOfChips}
+						role="status"
+						class="bt-out-of-chips"
+					>
+						{t('outOfChips')}
+					</p>
+					<p class="bt-max-loss">{t('maxLoss', { amount: formatChips(maxLossAmount, locale) })}</p>
+				</section>
+
+				<div class="bt-stage">
+					{rivals.map((rival) => (
+						<section
+							class:list={['bt-seat', `bt-seat-${rival.seat}`]}
+							data-seat={rival.seat}
+							data-active="false"
+							aria-label={getBigTwoRivalName(locale, rival.key)}
+						>
+							<div class="bt-portrait" aria-hidden="true">
+								<img src={rival.portrait} alt="" width="104" height="104" loading="lazy" />
+							</div>
+							<div class="bt-backs" aria-hidden="true">
+								<span class="bt-back"></span>
+								<span class="bt-back"></span>
+								<span class="bt-back"></span>
+							</div>
+							<p class="bt-seat-meta">
+								<span class="bt-seat-name">{getBigTwoRivalName(locale, rival.key)}</span>
+								<span class="bt-seat-count" data-seat-count>
+									13
+								</span>
+							</p>
+							<span class="bt-pass" data-seat-pass hidden>
+								{t('pass')}
+							</span>
+						</section>
+					))}
+
+					<div
+						id="big-two-lead"
+						data-testid="big-two-lead"
+						class="bt-lead"
+						role="region"
+						aria-label={t('currentTrick')}
+					>
+						<p class="bt-lead-line">
+							<span id="big-two-lead-author">—</span>
+							<span class="bt-lead-arrow" aria-hidden="true">
+								→
+							</span>
+							<span id="big-two-lead-combo">—</span>
+						</p>
+						<div class="bt-lead-cards">
+							{[0, 1, 2, 3, 4].map((i) => (
+								<PaintedCardSlot index={i} size="normal" showPlaceholders={false} detailed />
+							))}
+						</div>
+						<p id="big-two-lead-prompt" class="bt-lead-prompt" hidden></p>
+					</div>
+
+					<p
+						id="big-two-readout"
+						data-testid="big-two-readout"
+						class="bt-readout"
+						role="status"
+						aria-live="polite"
+					>
+						{t('readoutIdle')}
+					</p>
+
+					<div
+						id="big-two-result"
+						data-testid="big-two-result"
+						class="bt-result"
+						role="status"
+						hidden
+					>
+						<strong id="big-two-result-winner"></strong>
+						<span id="big-two-result-counts"></span>
+						<span id="big-two-result-delta"></span>
+						<span id="big-two-result-balance"></span>
+					</div>
+
+					<section
+						id="big-two-hand"
+						data-testid="big-two-hand"
+						class="bt-hand"
+						aria-label={t('yourHand')}
+					>
+						{Array.from({ length: 13 }, (_, i) => (
+							<button
+								type="button"
+								class="big-two-card"
+								data-card-id=""
+								aria-pressed="false"
+								hidden
+							>
+								<PaintedCardSlot
+									index={i}
+									size="normal"
+									showPlaceholders={false}
+									detailed
+									as="span"
+								/>
+							</button>
+						))}
+					</section>
+
+					<div class="bt-actions">
+						<button
+							id="big-two-pass"
+							data-testid="big-two-pass"
+							type="button"
+							class="bt-btn bt-btn-pass"
+							disabled
+						>
+							{t('pass')}
+						</button>
+						<button
+							id="big-two-hint"
+							data-testid="big-two-hint"
+							type="button"
+							class="deco-btn bt-btn bt-btn-ghost"
+							disabled
+						>
+							{t('hint')}
+						</button>
+						<button
+							id="big-two-sort"
+							data-testid="big-two-sort"
+							type="button"
+							class="deco-btn bt-btn bt-btn-ghost"
+							aria-pressed="false"
+							disabled
+						>
+							{t('sort')}
+						</button>
+						<button
+							id="big-two-play"
+							data-testid="big-two-play"
+							type="button"
+							class="btn-gold bt-btn bt-btn-play"
+							disabled
+						>
+							{t('play')}
+						</button>
+						<button
+							id="big-two-new-hand"
+							data-testid="big-two-new-hand"
+							type="button"
+							class="deco-btn bt-btn bt-btn-new"
+							hidden
+						>
+							{t('newHand')}
+						</button>
+					</div>
+				</div>
+
+				<div id="big-two-recovery-host" class="bt-recovery"></div>
+				<button
+					type="button"
+					id="btn-guest-reset"
+					data-testid="btn-guest-reset"
+					hidden
+					class="deco-btn bt-guest-reset"
+					title={getGuestResetExplanation(locale)}
+				>
+					{getGuestResetLabel(locale)}
+				</button>
+				<p id="btn-guest-reset-caption" hidden class="bt-guest-reset-caption">
+					{getGuestResetExplanation(locale)}
+				</p>
+				{/* Phone-only footer: the shared `.tc-top` rule hides the header pills
+				    below 640px, so the stake and suit order move down here, as in the
+				    phone mockup. The client keeps [data-stake-mirror] in sync with
+				    #big-two-stake-readout. */}
+				<p class="bt-phone-note" data-testid="big-two-phone-note">
+					<DecoIcon name="chip" size={12} />
+					<span data-stake-mirror>
+						{t('stakeReadout', { stake: formatChips(defaultStake, locale) })}
+					</span>
+					<span aria-hidden="true">·</span>
+					<span class="sr-only">{t('suitOrderAria')}</span>
+					<span class="bt-suits-glyphs" aria-hidden="true">
+						{suitGlyphs}
+					</span>
+				</p>
+			</div>
+		</div>
+	</main>
+</CasinoLayout>
+
+<style>
+	/* ---- Header tools ---- */
+	.bt-pill {
+		display: flex;
+		align-items: center;
+		gap: 6px;
+		margin: 0;
+		white-space: nowrap;
+	}
+	.bt-suits-glyphs {
+		font-size: 15px;
+		letter-spacing: 0.08em;
+		text-transform: none;
+	}
+	.bt-suits-label {
+		color: var(--deco-ivory-dim);
+	}
+	/* Same conventions as SoundToggle.astro: only the icon state matching
+	   aria-pressed is visible, and the button stays hidden until the binder
+	   (later task) marks it data-sound-bound. */
+	.bt-sound[aria-pressed='true'] .sound-toggle-off,
+	.bt-sound[aria-pressed='false'] .sound-toggle-on {
+		display: none;
+	}
+	.bt-sound:not([data-sound-bound]) {
+		visibility: hidden;
+	}
+
+	/* ---- Stakes ---- */
+	.bt-stakes {
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		gap: 8px;
+		margin: 10px 0 4px;
+	}
+	.bt-stake-row {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: center;
+		gap: 8px;
+	}
+	.bt-stake {
+		min-width: 64px;
+		padding: 8px 14px;
+	}
+	.bt-out-of-chips {
+		margin: 0;
+		font-size: 13px;
+		color: var(--deco-rose);
+	}
+	.bt-max-loss {
+		margin: 0;
+		font-size: 12px;
+		color: var(--deco-muted);
+		text-align: center;
+	}
+
+	/* ---- Stage grid: rivals flank the lead, hand and actions span below ---- */
+	.bt-stage {
+		display: grid;
+		grid-template-columns: minmax(150px, 230px) minmax(0, 1fr) minmax(150px, 230px);
+		grid-template-areas:
+			'. seat2 .'
+			'seat1 lead seat3'
+			'. readout .'
+			'. result .'
+			'hand hand hand'
+			'actions actions actions';
+		gap: 20px 16px;
+		align-items: start;
+		padding: 10px 0 6px;
+	}
+	.bt-seat-1 {
+		grid-area: seat1;
+		justify-self: start;
+	}
+	.bt-seat-2 {
+		grid-area: seat2;
+		justify-self: center;
+	}
+	.bt-seat-3 {
+		grid-area: seat3;
+		justify-self: end;
+	}
+	.bt-lead {
+		grid-area: lead;
+	}
+	.bt-readout {
+		grid-area: readout;
+	}
+	.bt-result {
+		grid-area: result;
+	}
+	.bt-hand {
+		grid-area: hand;
+	}
+	.bt-actions {
+		grid-area: actions;
+	}
+
+	/* ---- Rival seats ---- */
+	.bt-seat {
+		position: relative;
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		gap: 6px;
+		padding: 10px 12px;
+		border: 1px solid color-mix(in srgb, var(--deco-brass) 24%, transparent);
+		background: linear-gradient(#182220eb, #070b09f0);
+		box-shadow:
+			inset 0 1px 0 #e4c98814,
+			inset 0 -4px 12px #000c;
+	}
+	.bt-seat[data-active='true'] {
+		border-color: var(--deco-brass-bright);
+		box-shadow:
+			0 0 0 3px rgba(228, 201, 136, 0.35),
+			0 0 28px rgba(228, 201, 136, 0.45);
+	}
+	.bt-portrait {
+		line-height: 0;
+	}
+	.bt-portrait img {
+		width: 104px;
+		height: 104px;
+		object-fit: cover;
+		border: 2px solid var(--deco-brass-dim);
+		background: #000;
+	}
+	.bt-seat[data-active='true'] .bt-portrait img {
+		border-color: var(--deco-brass-bright);
+	}
+	.bt-backs {
+		display: flex;
+	}
+	.bt-back {
+		width: 26px;
+		height: 38px;
+		border-radius: 3px;
+		border: 1px solid var(--deco-brass-dim);
+		background:
+			radial-gradient(circle at 50% 50%, #c8a55c33 0 4px, transparent 5px),
+			linear-gradient(135deg, #123a2b, #0b231a 55%, #123a2b);
+	}
+	.bt-back + .bt-back {
+		margin-left: -16px;
+	}
+	.bt-back:nth-child(2) {
+		transform: translateY(2px);
+	}
+	.bt-back:nth-child(3) {
+		transform: translateY(4px);
+	}
+	.bt-seat-meta {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		margin: 0;
+		font-size: 11px;
+		text-transform: uppercase;
+		letter-spacing: 0.08em;
+		color: var(--deco-ivory-dim);
+	}
+	.bt-seat-count {
+		font-size: 18px;
+		font-weight: 600;
+		color: var(--deco-brass-bright);
+	}
+	/* Low-count alarm is set by the client via data-low; glow keeps it legible
+	   without relying on colour alone next to the count's brightness change. */
+	.bt-seat-count[data-low='true'] {
+		color: #ffb4a8;
+		text-shadow: 0 0 12px rgba(255, 90, 70, 0.8);
+	}
+	.bt-pass {
+		padding: 6px 14px;
+		border-radius: 14px;
+		border: 1px solid var(--deco-line);
+		background: #2a3a33;
+		color: var(--deco-ivory-dim);
+		font-size: 13px;
+		font-weight: 600;
+	}
+
+	/* ---- Centre lead ---- */
+	.bt-lead {
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		gap: 10px;
+		min-width: 0;
+	}
+	.bt-lead-line {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		margin: 0;
+		min-height: 1.4em;
+		font-size: 14px;
+		font-weight: 600;
+		letter-spacing: 0.14em;
+		text-transform: uppercase;
+		color: var(--deco-brass-bright);
+	}
+	.bt-lead-cards {
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		gap: 8px;
+		width: 100%;
+		padding: 14px 18px;
+		border: 1px solid rgba(200, 165, 92, 0.35);
+		background: rgba(6, 30, 22, 0.55);
+	}
+	/* Slots and faces are rendered by the PaintedCardSlot child component, so
+	   they carry no scope attribute: :global() is required for every rule that
+	   reaches into them. */
+	.bt-lead-cards :global(.card-slot),
+	.bt-lead-cards :global(.playing-card) {
+		width: 78px;
+		height: 117px;
+	}
+	.bt-lead-prompt {
+		margin: 0;
+		font-size: 13px;
+		color: var(--deco-mint);
+	}
+
+	/* ---- Readout + result ---- */
+	.bt-readout {
+		justify-self: center;
+		max-width: 100%;
+		margin: 0;
+		padding: 8px 16px;
+		border: 1px solid var(--deco-jade);
+		background: rgba(10, 40, 28, 0.85);
+		color: var(--deco-mint);
+		font-size: 15px;
+		font-weight: 600;
+		text-align: center;
+	}
+	.bt-result {
+		justify-self: center;
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		gap: 4px;
+		padding: 10px 18px;
+		border: 1px solid var(--deco-brass-dim);
+		background: rgba(6, 30, 22, 0.9);
+		text-align: center;
+	}
+	.bt-result strong {
+		font-size: 16px;
+		color: var(--deco-mint);
+	}
+	.bt-result span {
+		font-size: 13px;
+		color: var(--deco-ivory-dim);
+	}
+	.bt-result #big-two-result-balance {
+		color: var(--deco-brass-bright);
+	}
+
+	/* ---- Fanned hand ---- */
+	.bt-hand {
+		--bt-card-w: 96px;
+		/* Step shrinks with the container so 13 cards never overflow; capped at
+		   the mockup's 66px on wide tables. */
+		--bt-step: min(calc((100% - var(--bt-card-w)) / 12), 66px);
+		display: flex;
+		justify-content: center;
+		padding-top: 26px;
+	}
+	.big-two-card {
+		position: relative;
+		width: var(--bt-card-w);
+		height: calc(var(--bt-card-w) * 1.5);
+		padding: 0;
+		border: 0;
+		border-radius: 7px;
+		background: none;
+		cursor: pointer;
+		transition:
+			transform 0.15s,
+			box-shadow 0.15s;
+	}
+	.big-two-card + .big-two-card {
+		margin-left: calc(-1 * var(--bt-step));
+	}
+	.big-two-card:focus-visible {
+		outline: 2px solid var(--deco-brass-bright);
+		outline-offset: 2px;
+	}
+	.big-two-card[aria-pressed='true'] {
+		transform: translateY(-22px);
+		z-index: 2;
+		box-shadow:
+			0 0 0 2px var(--deco-brass-bright),
+			0 10px 18px rgba(0, 0, 0, 0.55),
+			0 0 22px rgba(228, 201, 136, 0.45);
+	}
+	.big-two-card :global(.card-slot) {
+		display: block;
+		width: 100%;
+		height: 100%;
+	}
+	/* Minimal face fallback until the shared painted CSS lands (later task);
+	   :not(.hidden) keeps SSR-unrevealed faces and backs out of the layout. */
+	.big-two-card :global(.playing-card:not(.hidden)),
+	.bt-lead-cards :global(.playing-card:not(.hidden)) {
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		justify-content: center;
+		width: 100%;
+		height: 100%;
+		border: 1px solid #b9af9a;
+		border-radius: 7px;
+		background: var(--deco-ivory);
+		color: #1c1c1c;
+		font-weight: 700;
+		line-height: 1.1;
+	}
+
+	/* ---- Actions ---- */
+	.bt-actions {
+		display: flex;
+		flex-wrap: wrap;
+		justify-content: center;
+		gap: 14px;
+	}
+	.bt-btn {
+		min-width: 130px;
+		padding: 14px 18px;
+		font-size: 15px;
+		font-weight: 600;
+		text-transform: uppercase;
+		letter-spacing: 0.22em;
+	}
+	.bt-btn-pass {
+		background: linear-gradient(#5b1a1e, #3e1114);
+		border: 1px solid var(--deco-oxblood-bright);
+		color: #f3c9c4;
+	}
+	.bt-btn-ghost {
+		min-width: 64px;
+		padding: 14px 12px;
+		letter-spacing: 0.1em;
+	}
+	.bt-actions button:disabled,
+	.bt-stake-row button:disabled {
+		opacity: 0.35;
+		cursor: not-allowed;
+	}
+
+	/* ---- Recovery / guest reset ---- */
+	.bt-recovery {
+		display: flex;
+		justify-content: center;
+		margin-top: 14px;
+	}
+	.bt-guest-reset {
+		padding: 8px 16px;
+		font-size: 13px;
+	}
+	.bt-guest-reset-caption {
+		margin: 6px 0 0;
+		font-size: 12px;
+		color: var(--deco-muted);
+		text-align: center;
+	}
+
+	/* Phone-only footer note (revealed in the media query below). */
+	.bt-phone-note {
+		display: none;
+	}
+
+	/* ---- Phone: rivals in a compact top row, everything centred below ---- */
+	@media (max-width: 640px) {
+		/* The shared cabinet CSS already shrinks the header and hides the
+		   .tc-top pills below 640px; only what it cannot express is repeated
+		   here, prefixed with .big-two-cabinet so it wins the cascade. */
+		.big-two-cabinet .tc-back {
+			font-size: 0;
+			gap: 0;
+			padding: 6px 10px;
+		}
+		.big-two-cabinet .tc-title h1 {
+			font-size: 14px;
+			letter-spacing: 0.24em;
+		}
+		/* Re-hide the header pills: the shared `.tc-top { display: none }` rule
+		   loses the cascade to the page's scoped `.bt-pill { display: flex }`. */
+		.bt-pill {
+			display: none;
+		}
+		.bt-phone-note {
+			display: flex;
+			align-items: center;
+			justify-content: center;
+			gap: 8px;
+			margin: 14px 0 0;
+			font-size: 12px;
+			color: var(--deco-muted);
+		}
+		.bt-stage {
+			grid-template-columns: repeat(3, minmax(0, 1fr));
+			grid-template-areas:
+				'seat1 seat2 seat3'
+				'lead lead lead'
+				'readout readout readout'
+				'result result result'
+				'hand hand hand'
+				'actions actions actions';
+			gap: 12px 6px;
+		}
+		.bt-seat-1,
+		.bt-seat-2,
+		.bt-seat-3 {
+			justify-self: center;
+			padding: 8px;
+		}
+		.bt-portrait img {
+			width: 72px;
+			height: 72px;
+		}
+		.bt-back {
+			width: 20px;
+			height: 29px;
+		}
+		.bt-back + .bt-back {
+			margin-left: -12px;
+		}
+		.bt-seat-meta {
+			font-size: 11px;
+			flex-direction: column;
+			gap: 2px;
+		}
+		.bt-seat-count {
+			font-size: 15px;
+		}
+		.bt-pass {
+			position: static;
+			padding: 4px 10px;
+			font-size: 12px;
+		}
+		.bt-lead-line {
+			font-size: 12px;
+		}
+		.bt-lead-cards {
+			padding: 10px 12px;
+			gap: 6px;
+		}
+		.bt-lead-cards :global(.card-slot),
+		.bt-lead-cards :global(.playing-card) {
+			width: 56px;
+			height: 84px;
+		}
+		.bt-readout {
+			font-size: 13px;
+		}
+		.bt-hand {
+			--bt-card-w: 62px;
+			--bt-step: min(calc((100% - var(--bt-card-w)) / 12), 34px);
+			padding-top: 20px;
+		}
+		.bt-actions {
+			gap: 8px;
+		}
+		.bt-btn {
+			min-width: 0;
+			padding: 12px 8px;
+			font-size: 13px;
+			letter-spacing: 0.12em;
+		}
+		.bt-btn-pass,
+		.bt-btn-play {
+			flex: 1 1 0;
+		}
+		.bt-btn-ghost {
+			flex: 0 0 54px;
+			min-width: 54px;
+			padding: 12px 6px;
+		}
+	}
+</style>

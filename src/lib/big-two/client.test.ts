@@ -1,9 +1,10 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import { Window } from 'happy-dom';
+import { winTier, type WinTier, type celebrateWin } from '../celebration/index';
 import { getDocumentLocale } from '../i18n/locale';
 import { formatChips } from '../i18n/messages/common';
 import { canOfferGuestReset, resetGuestBankroll } from '../public-game-session';
-import { bindSoundToggle } from '../sound-preference';
+import { bindSoundToggle, isSoundMuted } from '../sound-preference';
 import type { BigTwoSfx, BigTwoSound } from './sound';
 import {
 	createPublicGameSettlementController,
@@ -295,21 +296,68 @@ function addHeaderToggle(): { el: HTMLElement; button: HTMLButtonElement } {
 	return { el, button };
 }
 
-/** Recording sound player stand-in for the injected `sound` dependency. */
-function soundSpy(): { player: BigTwoSound; plays: BigTwoSfx[]; unlockCount(): number } {
+/**
+ * Recording sound player stand-in for the injected `sound` dependency. It
+ * mirrors the real synth's gates — `play` and `unlock` both no-op while the
+ * shared mute preference is on — and keeps an ordered `events` trail so tests
+ * can assert that a cue only sounds after an unlock. `atPlay` samples a
+ * caller counter (e.g. rng draws) at the instant each cue fires.
+ */
+function soundSpy(atPlay?: () => number): {
+	player: BigTwoSound;
+	plays: BigTwoSfx[];
+	playDraws: number[];
+	unlockCount(): number;
+	events: Array<BigTwoSfx | 'unlock'>;
+} {
 	const plays: BigTwoSfx[] = [];
+	const playDraws: number[] = [];
+	const events: Array<BigTwoSfx | 'unlock'> = [];
 	let unlocks = 0;
 	return {
 		plays,
+		playDraws,
+		events,
 		player: {
 			play(sfx) {
+				if (isSoundMuted()) return;
 				plays.push(sfx);
+				if (atPlay) playDraws.push(atPlay());
+				events.push(sfx);
 			},
 			unlock() {
+				// A muted unlock returns before touching the context, like the synth.
+				if (isSoundMuted()) return;
 				unlocks += 1;
+				events.push('unlock');
 			},
 		},
 		unlockCount: () => unlocks,
+	};
+}
+
+/**
+ * Celebration stand-in with the real helper's return contract: it classifies
+ * through `winTier` ('big'/'huge' for a qualifying win, null otherwise) but
+ * renders nothing, so tests count invocations instead of overlay nodes — the
+ * real overlay is reused per celebration and would hide duplicates.
+ */
+function celebrateSpy(): {
+	celebrate: typeof celebrateWin;
+	calls: Array<Parameters<typeof celebrateWin>[0]>;
+	tiers: WinTier[];
+} {
+	const calls: Array<Parameters<typeof celebrateWin>[0]> = [];
+	const tiers: WinTier[] = [];
+	return {
+		celebrate(input) {
+			calls.push(input);
+			const tier = winTier(input.win, input.stake, input.multiples);
+			if (tier !== null) tiers.push(tier);
+			return tier;
+		},
+		calls,
+		tiers,
 	};
 }
 
@@ -1587,22 +1635,30 @@ describe('createBigTwoClient — table sound', () => {
 		installFetch();
 		const root = buildBigTwoDOM(1000);
 		const timers = createTimers();
-		const sound = soundSpy();
+		let draws = 0;
+		const seed = makeRng(9);
+		const sound = soundSpy(() => draws);
 		try {
 			createBigTwoClient({
 				root,
 				sound: sound.player,
 				schedule: timers.schedule,
 				cancel: timers.cancel,
-				random: makeRng(9),
+				random: () => {
+					draws += 1;
+					return seed();
+				},
 			});
 			expect(sound.plays).toEqual([]);
 
 			dealButton().click();
 
-			// One cue, after the transition: the fan is the known seed-9 hand,
-			// so the shuffle consumed the seeded rng before the sound ran.
+			// One cue, after the transition: the fake recorded the rng draw
+			// count at the instant `deal` sounded — all 51 shuffle draws (52
+			// cards, one Fisher–Yates draw per swap) are consumed before the
+			// cue, and the fan is the known seed-9 hand.
 			expect(sound.plays).toEqual(['deal']);
+			expect(sound.playDraws).toEqual([51]);
 			expect(visibleCardIds()).toHaveLength(13);
 			expect(visibleCardIds()[0]).toBe('3:diamonds');
 		} finally {
@@ -1642,10 +1698,12 @@ describe('createBigTwoClient — table sound', () => {
 		const root = buildBigTwoDOM(1000);
 		const timers = createTimers();
 		const sound = soundSpy();
+		const celebrate = celebrateSpy();
 		try {
 			createBigTwoClient({
 				root,
 				sound: sound.player,
+				celebrate: celebrate.celebrate,
 				schedule: timers.schedule,
 				cancel: timers.cancel,
 				random: makeRng(2),
@@ -1655,9 +1713,9 @@ describe('createBigTwoClient — table sound', () => {
 			for (let step = 0; step < 51; step += 1) stepOnce(timers);
 			expect(resultEl().hidden).toBe(false);
 			expect(resultPart('delta').textContent).toBe('−39 chips');
+			expect(celebrate.calls).toHaveLength(0);
 			expect(sound.plays.filter((sfx) => sfx === 'lose')).toHaveLength(1);
 			expect(sound.plays.filter((sfx) => sfx === 'win')).toHaveLength(0);
-			expect(document.querySelector('[data-celebration-overlay]')).toBe(null);
 		} finally {
 			root.remove();
 		}
@@ -1669,24 +1727,29 @@ describe('createBigTwoClient — table sound', () => {
 		const root = buildBigTwoDOM(1000);
 		const timers = createTimers();
 		const sound = soundSpy();
+		const celebrate = celebrateSpy();
 		try {
 			createBigTwoClient({
 				root,
 				sound: sound.player,
+				celebrate: celebrate.celebrate,
 				schedule: timers.schedule,
 				cancel: timers.cancel,
 				random: makeRng(22),
 			});
 
 			// Seed 22, hint-driven at stake 1: seat 0 goes out for 11 points —
-			// below the 30-point big tier, so the cue is the ONLY win effect.
+			// below the 30-point big tier. Exactly one win effect: the classify
+			// call returns null (no tiered celebration) and the cue is the ONLY
+			// win effect.
 			dealButton().click();
 			playToResult(timers);
 			expect(resultEl().hidden).toBe(false);
 			expect(resultPart('delta').textContent).toBe('+11 chips');
+			expect(celebrate.calls).toHaveLength(1);
+			expect(celebrate.tiers).toEqual([]);
 			expect(sound.plays.filter((sfx) => sfx === 'win')).toHaveLength(1);
 			expect(sound.plays.filter((sfx) => sfx === 'lose')).toHaveLength(0);
-			expect(document.querySelector('[data-celebration-overlay]')).toBe(null);
 		} finally {
 			root.remove();
 		}
@@ -1698,10 +1761,12 @@ describe('createBigTwoClient — table sound', () => {
 		const root = buildBigTwoDOM(1000);
 		const timers = createTimers();
 		const sound = soundSpy();
+		const celebrate = celebrateSpy();
 		try {
 			createBigTwoClient({
 				root,
 				sound: sound.player,
+				celebrate: celebrate.celebrate,
 				schedule: timers.schedule,
 				cancel: timers.cancel,
 				random: makeRng(73),
@@ -1709,12 +1774,15 @@ describe('createBigTwoClient — table sound', () => {
 
 			// Seed 73, hint-driven at stake 1: seat 0 goes out for 45 points —
 			// a big-tier win whose celebration owns the audio, so the client
-			// must not stack the ordinary cue on top (exactly one win effect).
+			// must not stack the ordinary cue on top. Invocation counts, not
+			// overlay nodes: the real overlay is reused per celebration, so a
+			// duplicate call would still leave exactly one node.
 			dealButton().click();
 			playToResult(timers);
 			expect(resultEl().hidden).toBe(false);
 			expect(resultPart('delta').textContent).toBe('+45 chips');
-			expect(document.querySelectorAll('[data-celebration-overlay]')).toHaveLength(1);
+			expect(celebrate.calls).toHaveLength(1);
+			expect(celebrate.tiers).toEqual(['big']);
 			expect(sound.plays.filter((sfx) => sfx === 'win')).toHaveLength(0);
 			expect(sound.plays.filter((sfx) => sfx === 'lose')).toHaveLength(0);
 		} finally {
@@ -1762,7 +1830,7 @@ describe('createBigTwoClient — table sound', () => {
 		}
 	});
 
-	test('audio unlocks once from the first user gesture', () => {
+	test('audio unlocks from every user gesture', () => {
 		localStorage.clear();
 		installFetch();
 		const root = buildBigTwoDOM(1000);
@@ -1773,13 +1841,55 @@ describe('createBigTwoClient — table sound', () => {
 
 			fireGesture('pointerdown');
 			expect(sound.unlockCount()).toBe(1);
-			// The keydown gesture path unlocks once too…
+			// The keydown gesture path unlocks too…
 			fireGesture('keydown');
 			expect(sound.unlockCount()).toBe(2);
-			// …and both once-listeners are spent: later gestures never re-unlock.
+			// …and the listeners persist: every later gesture re-unlocks, so a
+			// player who mutes mid-session never loses the unlock path.
 			fireGesture('pointerdown');
 			fireGesture('keydown');
+			expect(sound.unlockCount()).toBe(4);
+		} finally {
+			root.remove();
+		}
+	});
+
+	test('unmuting through the table toggle re-opens the audio unlock path', () => {
+		localStorage.clear();
+		localStorage.setItem('casino_sound_muted', 'true');
+		installFetch();
+		const root = buildBigTwoDOM(1000);
+		const timers = createTimers();
+		const sound = soundSpy();
+		try {
+			createBigTwoClient({
+				root,
+				sound: sound.player,
+				schedule: timers.schedule,
+				cancel: timers.cancel,
+				random: makeRng(9),
+			});
+
+			// Starting muted: both gesture types fire, and a muted unlock is a
+			// no-op — nothing is recorded, nothing would resume.
+			fireGesture('pointerdown');
+			fireGesture('keydown');
+			expect(sound.unlockCount()).toBe(0);
+
+			// Unmuting through the table toggle runs inside the click gesture,
+			// so the toggle's callback unlocks right away: the recorded unlock
+			// lands AFTER the unmute.
+			root.querySelector<HTMLButtonElement>('button[data-sound-toggle="big-two"]')!.click();
+			expect(sound.unlockCount()).toBe(1);
+
+			// The persistent listeners stay live for later gestures.
+			fireGesture('pointerdown');
 			expect(sound.unlockCount()).toBe(2);
+
+			// Record order: the next cue only sounds after an unlock.
+			dealButton().click();
+			expect(sound.plays).toEqual(['deal']);
+			expect(sound.events.indexOf('unlock')).toBeLessThan(sound.events.indexOf('deal'));
 		} finally {
 			root.remove();
 		}

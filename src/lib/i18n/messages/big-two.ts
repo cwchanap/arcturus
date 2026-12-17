@@ -85,7 +85,8 @@ export const BIG_TWO_MESSAGES = defineMessages({
 		rulesSuitOrder:
 			'Equal ranks break by suit: ♦ ‹ ♣ ‹ ♥ ‹ ♠. The 2 is the highest rank, above the ace.',
 		rulesCombosIntro:
-			'A response must use the same number of cards and the same category, and beat the lead.',
+			'A response must use the same number of cards and beat the lead: singles, pairs and triples need a higher rank (suit breaks ties), and among five-card plays any stronger category wins — a flush beats a straight.',
+		rulesCombosOrder: 'The five-card categories are listed weakest to strongest.',
 		rulesSingleDesc: 'One card — the higher rank wins.',
 		rulesPairDesc: 'Two cards of one rank.',
 		rulesTripleDesc: 'Three cards of one rank.',
@@ -167,7 +168,9 @@ export const BIG_TWO_MESSAGES = defineMessages({
 		rulesTitle: '鋤大D規則',
 		rulesOpenLead: '每局由 3♦ 開出。持有 3♦ 者首先出牌，且首次出牌必須包含 3♦。',
 		rulesSuitOrder: '同點數以花色分大小：♦ ‹ ♣ ‹ ♥ ‹ ♠。2 是最大點數，比 A 還大。',
-		rulesCombosIntro: '跟牌必須張數與牌型相同，並蓋過領出的牌。',
+		rulesCombosIntro:
+			'跟牌必須用相同張數並蓋過領出的牌：單張、一對、三條要比點數大（同點數以花色分勝負），五張牌型則任何較強牌型皆可獲勝——例如同花可蓋過順子。',
+		rulesCombosOrder: '五張牌型由弱到強排列。',
 		rulesSingleDesc: '單張——點數較大者勝。',
 		rulesPairDesc: '同點數的兩張牌。',
 		rulesTripleDesc: '同點數的三張牌。',
@@ -247,7 +250,9 @@ export const BIG_TWO_MESSAGES = defineMessages({
 		rulesTitle: '锄大地规则',
 		rulesOpenLead: '每局由 3♦ 开出。持有 3♦ 者首先出牌，且首次出牌必须包含 3♦。',
 		rulesSuitOrder: '同点数以花色分大小：♦ ‹ ♣ ‹ ♥ ‹ ♠。2 是最大点数，比 A 还大。',
-		rulesCombosIntro: '跟牌必须张数与牌型相同，并盖过领出的牌。',
+		rulesCombosIntro:
+			'跟牌必须用相同张数并盖过领出的牌：单张、一对、三条要比点数大（同点数以花色分胜负），五张牌型则任何较强牌型皆可获胜——例如同花可盖过顺子。',
+		rulesCombosOrder: '五张牌型由弱到强排列。',
 		rulesSingleDesc: '单张——点数较大者胜。',
 		rulesPairDesc: '同点数的两张牌。',
 		rulesTripleDesc: '同点数的三张牌。',
@@ -330,7 +335,9 @@ export const BIG_TWO_MESSAGES = defineMessages({
 		rulesOpenLead:
 			'各局は 3♦ で始まります。3♦ を持つプレイヤーが最初に出し、その最初の出し札に 3♦ を含める必要があります。',
 		rulesSuitOrder: '同じ数字はスートで決まります：♦ ‹ ♣ ‹ ♥ ‹ ♠。2 は A より強い最強の数字です。',
-		rulesCombosIntro: '応答はリードと同じ枚数・同じ役で、リードを超える必要があります。',
+		rulesCombosIntro:
+			'応答はリードと同じ枚数でリードを超える必要があります。シングル・ペア・トリプルは同じ種類でより強い数字（同数はスート）が勝ち、5 枚の役はより強い役なら超えられます——例えばフラッシュはストレートに勝ちます。',
+		rulesCombosOrder: '5 枚の役は弱い順に並んでいます。',
 		rulesSingleDesc: 'カード 1 枚——数字が大きい方が勝ちます。',
 		rulesPairDesc: '同じ数字の 2 枚。',
 		rulesTripleDesc: '同じ数字の 3 枚。',

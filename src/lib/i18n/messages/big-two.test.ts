@@ -9,7 +9,7 @@
 import { describe, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { SUPPORTED_LOCALES } from '../locale';
+import { SUPPORTED_LOCALES, type Locale } from '../locale';
 import { BIG_TWO_MESSAGES, bigTwoTranslator } from './big-two';
 import type { MessageKey } from '../translate';
 
@@ -165,10 +165,11 @@ describe('big-two table page contract', () => {
 		expect(src).toContain(
 			`<CabinetDrawer id="big-two-rules" title={t('rulesTitle')} closeLabel={cabinet('close')}>`,
 		);
-		// The six rules blocks render through the localized keys.
+		// The seven rules blocks render through the localized keys.
 		expect(src).toContain(`{t('rulesOpenLead')}`);
 		expect(src).toContain(`{t('rulesSuitOrder')}`);
 		expect(src).toContain(`{t('rulesCombosIntro')}`);
+		expect(src).toContain(`{t('rulesCombosOrder')}`);
 		expect(src).toContain(`{t('rulesPassing')}`);
 		expect(src).toContain(`{t('rulesScoring')}`);
 		expect(src).toContain(`{t('rulesEntry')}`);
@@ -184,6 +185,7 @@ describe('big-two table page contract', () => {
 			'rulesOpenLead',
 			'rulesSuitOrder',
 			'rulesCombosIntro',
+			'rulesCombosOrder',
 			'rulesSingleDesc',
 			'rulesPairDesc',
 			'rulesTripleDesc',
@@ -205,10 +207,25 @@ describe('big-two table page contract', () => {
 				expect(t(key)).toMatch(/^[^\n]+$/);
 				expect(t(key)).not.toMatch(/\{[a-zA-Z]+\}/);
 			}
+			// The Critical fix: no locale may again claim a response needs the
+			// lead's category — the engine only requires the same card count.
+			const bannedSameCategoryWording: Record<Locale, string> = {
+				en: 'same category',
+				'zh-Hant': '牌型相同',
+				'zh-Hans': '牌型相同',
+				ja: '同じ役',
+			};
+			expect(t('rulesCombosIntro')).not.toContain(bannedSameCategoryWording[locale]);
 		}
+		// The response rule states the engine truth: same card count, higher
+		// rank/suit for small plays, and a stronger five-card category wins.
+		const en = bigTwoTranslator('en');
+		expect(en('rulesCombosIntro')).toContain('same number of cards');
+		expect(en('rulesCombosIntro')).toContain('higher rank');
+		expect(en('rulesCombosIntro')).toContain('flush beats a straight');
+		expect(en('rulesCombosOrder')).toContain('weakest');
 		// The engine facts the drawer must state, in the English authoring copy:
 		// suit order glyphs, the three scoring multipliers and the 39× entry rule.
-		const en = bigTwoTranslator('en');
 		expect(en('rulesSuitOrder')).toContain('♦ ‹ ♣ ‹ ♥ ‹ ♠');
 		expect(en('rulesScoring')).toContain('×1');
 		expect(en('rulesScoring')).toContain('×2');

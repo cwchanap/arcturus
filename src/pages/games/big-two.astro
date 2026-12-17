@@ -180,7 +180,9 @@ const suitGlyphs = '♦ ‹ ♣ ‹ ♥ ‹ ♠';
 					>
 						{t('outOfChips')}
 					</p>
-					<p class="bt-max-loss">{t('maxLoss', { amount: formatChips(maxLossAmount, locale) })}</p>
+					<p class="bt-max-loss" data-max-loss>
+						{t('maxLoss', { amount: formatChips(maxLossAmount, locale) })}
+					</p>
 				</section>
 
 				<div class="bt-stage">

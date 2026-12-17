@@ -74,8 +74,15 @@ function rankLabel(rank: Card['rank']): string {
 
 export interface BigTwoClientDependencies {
 	root: HTMLElement;
-	/** Defaults to the real controller built from the page's public-session metadata. */
-	settlement?: PublicGameSettlementController;
+	/**
+	 * Builds the settlement controller; defaults to the real
+	 * {@link createPublicGameSettlementController}. Injectable so tests can
+	 * capture the `onAdoptBalance`/`onResetRound` callbacks and spy on
+	 * `completeRound`.
+	 */
+	createSettlement?: (
+		options: Parameters<typeof createPublicGameSettlementController>[0],
+	) => PublicGameSettlementController;
 	/** Defaults to window setTimeout; injectable for tests. */
 	schedule?: (callback: () => void, delay: number) => unknown;
 	/** Defaults to window clearTimeout; injectable for tests. */
@@ -125,6 +132,7 @@ export function createBigTwoClient(deps: BigTwoClientDependencies): void {
 		if (Number.isFinite(stake)) stakeReasons.set(stake, reason);
 	}
 	const stakeMirrors = [...root.querySelectorAll<HTMLElement>('[data-stake-mirror]')];
+	const maxLossEl = root.querySelector<HTMLElement>('[data-max-loss]');
 	const leadSlots = [...root.querySelectorAll<Element>('#big-two-lead .card-slot')];
 	const seatSections = new Map<number, HTMLElement>();
 	for (const section of root.querySelectorAll<HTMLElement>('[data-seat]')) {
@@ -140,6 +148,8 @@ export function createBigTwoClient(deps: BigTwoClientDependencies): void {
 	/** Transient readout text (hint advice, a rejected play); null = live feedback. */
 	let message: string | null = null;
 	let botTimer: unknown = null;
+	/** Seats that passed and have not acted since; cleared when the trick resets. */
+	const passBubbles = new Set<SeatIndex>();
 
 	const schedule: (callback: () => void, delay: number) => unknown =
 		deps.schedule ?? ((callback: () => void, delay: number) => setTimeout(callback, delay));
@@ -152,23 +162,21 @@ export function createBigTwoClient(deps: BigTwoClientDependencies): void {
 	 * shared wallet controller. Its callbacks reference the hoisted helpers
 	 * below, which only run once initialization has finished.
 	 */
-	const settlement =
-		deps.settlement ??
-		createPublicGameSettlementController({
-			gameKey: 'big-two',
-			root,
-			recoveryHost,
-			resetLabel: t('resetRound'),
-			messages: {
-				failed: t('settlementFailed'),
-				retrying: t('retryingSettlement'),
-				retryFailed: t('settlementRetryFailed'),
-				retryLabel: t('retrySettlement'),
-			},
-			render,
-			onAdoptBalance: adopt,
-			onResetRound: resetRound,
-		});
+	const settlement = (deps.createSettlement ?? createPublicGameSettlementController)({
+		gameKey: 'big-two',
+		root,
+		recoveryHost,
+		resetLabel: t('resetRound'),
+		messages: {
+			failed: t('settlementFailed'),
+			retrying: t('retryingSettlement'),
+			retryFailed: t('settlementRetryFailed'),
+			retryLabel: t('retrySettlement'),
+		},
+		render,
+		onAdoptBalance: adopt,
+		onResetRound: resetRound,
+	});
 
 	function seatName(seat: SeatIndex): string {
 		return seat === 0 ? t('you') : getBigTwoRivalName(locale, RIVAL_KEYS[seat]);
@@ -210,6 +218,7 @@ export function createBigTwoClient(deps: BigTwoClientDependencies): void {
 	 */
 	function applyAction(seat: SeatIndex, action: BigTwoAction): void {
 		if (session.phase !== 'playing') return;
+		const leadBefore = session.hand.trick.lead;
 		const result = act(session, seat, action);
 		if (!result.ok) {
 			// An active hand can only reject with the engine's reasons; the table
@@ -223,6 +232,17 @@ export function createBigTwoClient(deps: BigTwoClientDependencies): void {
 		const finished = result.settlement;
 		session = result.session;
 		if (seat === 0) picker.clear();
+		// Bubble lifecycle (spec: a Pass bubble lasts until that seat next acts
+		// or the trick resets) is updated only here; render reads the set.
+		if (action.type === 'pass') passBubbles.add(seat);
+		else passBubbles.delete(seat);
+		if (
+			leadBefore !== null &&
+			result.session.phase === 'playing' &&
+			result.session.hand.trick.lead === null
+		) {
+			passBubbles.clear();
+		}
 		message = null;
 		if (finished !== null) {
 			clearBotTimer();
@@ -268,6 +288,7 @@ export function createBigTwoClient(deps: BigTwoClientDependencies): void {
 		const stake = session.stake;
 		session = newHand(session);
 		clearBotTimer();
+		passBubbles.clear();
 		picker.clear();
 		message = null;
 		reenterSelection(stake);
@@ -297,7 +318,7 @@ export function createBigTwoClient(deps: BigTwoClientDependencies): void {
 		renderRivals(view);
 		renderActions(view, humanTurn, analysis, check);
 		renderResult();
-		renderReadout(view, humanTurn, picked, check);
+		renderReadout(view, humanTurn, analysis, picked, check);
 		renderGuestReset();
 	}
 
@@ -331,6 +352,12 @@ export function createBigTwoClient(deps: BigTwoClientDependencies): void {
 				? '—'
 				: t('stakeReadout', { stake: formatChips(session.stake, locale) });
 		for (const mirror of stakeMirrors) mirror.textContent = stakeText;
+		// Effective stake for the max-loss explainer: the chosen or locked
+		// stake, or the page's default while nothing is chosen.
+		const maxLossStake = session.stake ?? STAKES[0];
+		if (maxLossEl) {
+			maxLossEl.textContent = t('maxLoss', { amount: formatChips(39 * maxLossStake, locale) });
+		}
 	}
 
 	/** Reveal a card button only after its identity and accessible name exist. */
@@ -384,15 +411,6 @@ export function createBigTwoClient(deps: BigTwoClientDependencies): void {
 		}
 	}
 
-	/** Whether the seat passed since the current lead (bubble lives until it acts again). */
-	function hasPassedSinceLead(view: BigTwoTurnView | null, seat: Exclude<SeatIndex, 0>): boolean {
-		if (view === null || session.phase !== 'playing') return false;
-		const lead = view.trick.lead;
-		if (lead === null) return false;
-		const distance = (seat - lead.seat + 4) % 4;
-		return distance >= 1 && distance <= view.trick.passes;
-	}
-
 	function renderRivals(view: BigTwoTurnView | null): void {
 		for (const seat of [1, 2, 3] as const) {
 			const section = seatSections.get(seat);
@@ -403,11 +421,13 @@ export function createBigTwoClient(deps: BigTwoClientDependencies): void {
 			);
 			const count = view !== null ? view.remaining[seat] : 13;
 			const countEl = section.querySelector<HTMLElement>('[data-seat-count]');
-			if (countEl) countEl.textContent = String(count);
-			if (count <= 3) section.setAttribute('data-low', '');
-			else section.removeAttribute('data-low');
+			if (countEl) {
+				countEl.textContent = String(count);
+				if (count <= 3) countEl.setAttribute('data-low', 'true');
+				else countEl.removeAttribute('data-low');
+			}
 			const bubble = section.querySelector<HTMLElement>('[data-seat-pass]');
-			if (bubble) bubble.hidden = !hasPassedSinceLead(view, seat);
+			if (bubble) bubble.hidden = !(session.phase === 'playing' && passBubbles.has(seat));
 		}
 	}
 
@@ -454,6 +474,7 @@ export function createBigTwoClient(deps: BigTwoClientDependencies): void {
 	function renderReadout(
 		view: BigTwoTurnView | null,
 		humanTurn: boolean,
+		analysis: ReturnType<typeof analyzeTurn> | null,
 		picked: readonly Card[],
 		check: ReturnType<typeof checkAction> | null,
 	): void {
@@ -468,7 +489,9 @@ export function createBigTwoClient(deps: BigTwoClientDependencies): void {
 			text = t('readoutHandOver');
 		} else if (humanTurn && view !== null) {
 			if (picked.length === 0) {
-				text = t('readoutYourTurn');
+				// Leading cannot pass: lead-specific copy instead of "or pass".
+				text =
+					analysis !== null && !analysis.canPass ? t('readoutYourTurnLead') : t('readoutYourTurn');
 			} else if (check !== null && check.ok && check.combo !== null) {
 				const leadCombo = view.trick.lead?.play.combo;
 				text = leadCombo
@@ -513,6 +536,7 @@ export function createBigTwoClient(deps: BigTwoClientDependencies): void {
 		const result = deal(session, random);
 		if (!result.ok) return;
 		session = result.session;
+		passBubbles.clear();
 		picker.clear();
 		message = null;
 		render();
@@ -571,6 +595,7 @@ export function createBigTwoClient(deps: BigTwoClientDependencies): void {
 		const stake = session.stake;
 		session = newHand(session);
 		clearBotTimer();
+		passBubbles.clear();
 		picker.clear();
 		message = null;
 		sortCombo = false;
@@ -587,6 +612,7 @@ export function createBigTwoClient(deps: BigTwoClientDependencies): void {
 			session = newHand(session);
 		}
 		clearBotTimer();
+		passBubbles.clear();
 		picker.clear();
 		message = null;
 		if (settlement.resetGuestBalance(session.balance)) {

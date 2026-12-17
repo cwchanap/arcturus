@@ -1,9 +1,9 @@
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
 
-// Matches playwright.config.ts baseURL; the bankroll seed init script only
-// runs on this origin's main document.
-const APP_ORIGIN = 'http://localhost:2000';
+// The bankroll seed init script only runs on the active baseURL's main
+// document; worktree configs may override the repo default's port.
+const DEFAULT_BASE_URL = 'http://localhost:2000';
 
 async function dealBlackjackHand(page: Page, bet: number = 50) {
 	for (let attempt = 0; attempt < 5; attempt++) {
@@ -205,6 +205,18 @@ test.describe('public single-player games', () => {
 			seedBalance: 25,
 			resetSelector: '#btn-guest-reset',
 		},
+		{
+			path: '/games/big-two',
+			rootSelector: '#big-two-root',
+			balanceSelector: '#chip-balance',
+			heading: 'Big Two',
+			metadataTarget: 'root',
+			shouldAvoidProviderRequests: false,
+			guestAiEnabled: false,
+			bankrollKey: 'big-two-bankroll:anonymous',
+			seedBalance: 38,
+			resetSelector: '#btn-guest-reset',
+		},
 	];
 
 	for (const game of publicGames) {
@@ -263,6 +275,7 @@ test.describe('public single-player games', () => {
 
 		test(`${game.path} guest reset restores practice chips locally and survives a reload`, async ({
 			page,
+			baseURL,
 		}) => {
 			const walletRequests = trackGuestAccountRequests(page);
 
@@ -308,7 +321,7 @@ test.describe('public single-player games', () => {
 					key: game.bankrollKey,
 					unrelated: unrelatedKey,
 					seed: String(game.seedBalance),
-					origin: APP_ORIGIN,
+					origin: new URL(baseURL ?? DEFAULT_BASE_URL).origin,
 				},
 			);
 			await page.goto(game.path, { waitUntil: 'domcontentloaded' });

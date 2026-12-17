@@ -1,0 +1,283 @@
+import { expect, test, type Page } from '@playwright/test';
+
+// A seeded hand takes up to ~30 bot-paced moves (one ~450 ms timeout each)
+// plus a real settlement round trip; generous but finite.
+test.setTimeout(120_000);
+
+/** A rival turn can stack a few 450 ms timeouts before the human acts again. */
+const HUMAN_TURN_TIMEOUT = 15_000;
+/** Any live hand ends well within this many hint-driven human turns. */
+const MAX_HUMAN_TURNS = 30;
+const SETTLE_ROUTE = '**/api/wallet/settle';
+
+/** `'1,145 chips'` → 1145; throws on anything without digits. */
+function parseChips(text: string | null): number {
+	const digits = (text ?? '').replace(/[^0-9]/g, '');
+	if (!digits) throw new Error(`no chip amount in ${text ?? 'empty'}`);
+	return Number(digits);
+}
+
+/**
+ * Seeds exactly the shuffle. The client resolves `Math.random` at call time
+ * inside its own Deal click listener, so a ONE-SHOT capture-phase listener
+ * (capture always precedes target-phase listeners) replaces `Math.random` on
+ * the first Deal click with the verified LCG — advance THEN return per draw,
+ * 51 draws for the Fisher–Yates pass over 52 cards — and restores the
+ * original `Math.random` immediately after the 51st draw.
+ */
+function installSeededDeal(page: Page, seed: number): Promise<void> {
+	return page.addInitScript((seed) => {
+		document.addEventListener(
+			'click',
+			function handler(event) {
+				const target = event.target;
+				if (!(target instanceof HTMLElement) || target.id !== 'big-two-deal') return;
+				document.removeEventListener('click', handler, true);
+				const original = Math.random;
+				let state = seed;
+				let draws = 0;
+				Math.random = () => {
+					state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
+					draws += 1;
+					if (draws === 51) Math.random = original;
+					return state / 4294967296;
+				};
+			},
+			true,
+		);
+	}, seed);
+}
+
+/** Pick a stake through the real board, then deal with whatever RNG is installed. */
+async function chooseStakeAndDeal(page: Page, stake: number): Promise<void> {
+	const stakeButton = page.locator(`button[data-stake="${stake}"]`);
+	await stakeButton.click();
+	await expect(stakeButton).toHaveAttribute('aria-pressed', 'true');
+	await page.locator('#big-two-deal').click();
+}
+
+/**
+ * One shared journey: play seed 219 at stake 5 to seat 0's 29-point win by
+ * driving every human turn through Hint (then Play, or Pass when the hint
+ * recommends passing) while the rivals keep their normal pacing. Returns the
+ * balance read before the hand for the +145 adoption checks.
+ */
+async function playSeededWinningHand(
+	page: Page,
+	options: { enterFromLobby?: boolean } = {},
+): Promise<number> {
+	if (options.enterFromLobby) {
+		await page.goto('/', { waitUntil: 'domcontentloaded' });
+		await page.locator('a.deco-card[href="/games/big-two"]').click();
+	} else {
+		await page.goto('/games/big-two', { waitUntil: 'domcontentloaded' });
+	}
+	const root = page.locator('#big-two-root');
+	await expect(root).toHaveAttribute('data-guest-mode', options.enterFromLobby ? 'true' : 'false');
+	await expect(page.getByTestId('chip-balance')).toContainText('chips');
+	const startingBalance = parseChips(await page.getByTestId('chip-balance').textContent());
+
+	await chooseStakeAndDeal(page, 5);
+
+	// Seed 219 deals seat 0 the 3♦: the human opens with a full hand, so
+	// leading Pass and an invalid (empty) Play are both disabled.
+	await expect(
+		page.locator('#big-two-hand button.big-two-card[data-card-id="3:diamonds"]'),
+	).toBeVisible();
+	await expect(page.locator('#big-two-hand button.big-two-card:visible')).toHaveCount(13);
+	await expect(page.locator('#big-two-pass')).toBeDisabled();
+	await expect(page.locator('#big-two-play')).toBeDisabled();
+
+	// Sorting is a display projection: the same cards stay selected.
+	const selected = page.locator('#big-two-hand button.big-two-card[aria-pressed="true"]');
+	await page.locator('#big-two-hand button.big-two-card[data-card-id="2:diamonds"]').click();
+	await page.locator('#big-two-hand button.big-two-card[data-card-id="13:hearts"]').click();
+	await expect(selected).toHaveCount(2);
+	await page.locator('#big-two-sort').click();
+	const sortedIds = await selected.evaluateAll((buttons) =>
+		buttons.map((button) => (button as HTMLElement).dataset.cardId ?? '').sort(),
+	);
+	expect(sortedIds).toEqual(['13:hearts', '2:diamonds']);
+	await page.locator('#big-two-sort').click();
+	await expect(selected).toHaveCount(2);
+
+	await followHintToResult(page);
+
+	// Seed 219 finishes with a 29-point seat-0 win: [0, 5, 2, 11] remaining —
+	// every rival count below 13 proves each rival acted — worth +145 at
+	// stake 5.
+	await expect(page.locator('#big-two-result-winner')).toHaveText('You win the hand!');
+	await expect(page.locator('#big-two-result-counts')).toHaveText(
+		'You: 0 · Shark: 5 · Maniac: 2 · Rock: 11',
+	);
+	await expect(page.locator('#big-two-result-delta')).toHaveText('+145 chips');
+	return startingBalance;
+}
+
+/**
+ * Drive every human turn through the real UI until the result appears: Hint
+ * either selects a playable combo (then Play) or recommends passing (then
+ * Pass). Bounded so a broken table can never hang the run.
+ */
+async function followHintToResult(page: Page): Promise<void> {
+	const hint = page.locator('#big-two-hint');
+	const picked = page.locator('#big-two-hand button.big-two-card[aria-pressed="true"]');
+	for (let turn = 0; turn < MAX_HUMAN_TURNS; turn += 1) {
+		if (await page.locator('#big-two-result').isVisible()) return;
+		await expect(hint).toBeEnabled({ timeout: HUMAN_TURN_TIMEOUT });
+		await hint.click();
+		if ((await picked.count()) > 0) {
+			await page.locator('#big-two-play').click();
+		} else {
+			await page.locator('#big-two-pass').click();
+		}
+	}
+	throw new Error(`the hand did not finish within ${MAX_HUMAN_TURNS} human turns`);
+}
+
+test.describe('Big Two guest', () => {
+	test.use({ storageState: { cookies: [], origins: [] } });
+
+	test('plays seed 219 to a 29-point win locally without wallet settlement', async ({ page }) => {
+		const walletRequests: string[] = [];
+		page.on('request', (request) => {
+			if (request.url().includes('/api/wallet/settle')) walletRequests.push(request.url());
+		});
+		await installSeededDeal(page, 219);
+		const startingBalance = await playSeededWinningHand(page, { enterFromLobby: true });
+
+		// The win is shown and persisted in the guest bankroll only.
+		await expect(page.getByTestId('chip-balance')).toHaveText(
+			`${(startingBalance + 145).toLocaleString('en-US')} chips`,
+		);
+		expect(await page.evaluate(() => localStorage.getItem('big-two-bankroll:anonymous'))).toBe(
+			String(startingBalance + 145),
+		);
+
+		// The persisted bankroll survives a reload.
+		await page.reload({ waitUntil: 'domcontentloaded' });
+		await expect(page.getByTestId('chip-balance')).toHaveText(
+			`${(startingBalance + 145).toLocaleString('en-US')} chips`,
+		);
+		await page.waitForLoadState('networkidle');
+		expect(walletRequests).toEqual([]);
+	});
+
+	test('seed 717 lets the Shark open a straight while the human holds jacks full', async ({
+		page,
+	}) => {
+		await installSeededDeal(page, 717);
+		await page.goto('/games/big-two', { waitUntil: 'domcontentloaded' });
+		await expect(page.locator('#big-two-root')).toHaveAttribute('data-guest-mode', 'true');
+		await chooseStakeAndDeal(page, 1);
+
+		// The Shark holds the 3♦, so seat 1 is the seat to play and the human waits.
+		await expect(page.locator('[data-seat="1"]')).toHaveAttribute('data-active', 'true');
+		for (const id of ['9:diamonds', '9:spades', '11:diamonds', '11:hearts', '11:spades']) {
+			await expect(
+				page.locator(`#big-two-hand button.big-two-card[data-card-id="${id}"]`),
+			).toBeVisible();
+		}
+
+		// The Shark opens 3♦4♠5♦6♦7♠ (eight cards left); seats 2 and 3 pass
+		// before the human must beat the straight on their turn.
+		await expect(page.locator('#big-two-lead-author')).toHaveText('Shark', {
+			timeout: HUMAN_TURN_TIMEOUT,
+		});
+		await expect(page.locator('#big-two-lead-combo')).toHaveText('Straight');
+		await expect(page.locator('[data-seat="1"] [data-seat-count]')).toHaveText('8');
+		await expect(page.locator('[data-seat="2"] [data-seat-pass]')).toBeVisible();
+		await expect(page.locator('[data-seat="3"] [data-seat-pass]')).toBeVisible();
+		await expect(page.locator('#big-two-hint')).toBeEnabled({ timeout: HUMAN_TURN_TIMEOUT });
+	});
+
+	test('fits 390×844 without horizontal overflow and keeps exposed cards and actions tappable', async ({
+		page,
+	}) => {
+		await page.setViewportSize({ width: 390, height: 844 });
+		await installSeededDeal(page, 219);
+		await page.goto('/games/big-two', { waitUntil: 'domcontentloaded' });
+		await expect(page.locator('#big-two-root')).toHaveAttribute('data-guest-mode', 'true');
+		await chooseStakeAndDeal(page, 5);
+		await expect(page.locator('#big-two-hand button.big-two-card:visible')).toHaveCount(13);
+
+		expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+			390,
+		);
+
+		// Every exposed card and action is tappable. The Astro dev toolbar is a
+		// dev-server-only overlay at the bottom of the viewport (production has
+		// none), so remove it before measuring real tap targets.
+		const blocked = await page.evaluate(() => {
+			document.querySelector('astro-dev-toolbar')?.remove();
+			const offenders: string[] = [];
+			const selectors = [
+				'#big-two-hand button.big-two-card',
+				'#big-two-pass',
+				'#big-two-play',
+				'#big-two-hint',
+				'#big-two-sort',
+			];
+			for (const selector of selectors) {
+				for (const element of document.querySelectorAll<HTMLElement>(selector)) {
+					if (element.hidden || (element.checkVisibility && !element.checkVisibility())) continue;
+					element.scrollIntoView({ block: 'nearest' });
+					const rect = element.getBoundingClientRect();
+					// Actions must be tappable at their centre. The phone hand fan
+					// overlaps card centres by design, so a card only needs one tap
+					// that lands inside its own (exposed) area.
+					const points: Array<[number, number]> = [];
+					if (selector.includes('big-two-card')) {
+						for (let fx = 0.1; fx <= 0.9; fx += 0.2) {
+							for (let fy = 0.25; fy <= 0.75; fy += 0.25) {
+								points.push([rect.left + rect.width * fx, rect.top + rect.height * fy]);
+							}
+						}
+					} else {
+						points.push([rect.left + rect.width / 2, rect.top + rect.height / 2]);
+					}
+					const tappable = points.some(([x, y]) => {
+						const hit = document.elementFromPoint(x, y);
+						return hit !== null && element.contains(hit);
+					});
+					if (!tappable) {
+						offenders.push(
+							`${selector}${element.dataset.cardId ? `:${element.dataset.cardId}` : ''}`,
+						);
+					}
+				}
+			}
+			return offenders;
+		});
+		expect(blocked).toEqual([]);
+	});
+});
+
+test.describe('Big Two signed in', () => {
+	test('settles exactly one seeded winning command and adopts the returned balance', async ({
+		page,
+	}) => {
+		const commands: Array<Record<string, unknown>> = [];
+		// Let the settlement reach the local wallet, then verify what it did.
+		await page.route(SETTLE_ROUTE, async (route) => {
+			commands.push(route.request().postDataJSON() as Record<string, unknown>);
+			await route.continue();
+		});
+		await installSeededDeal(page, 219);
+		const startingBalance = await playSeededWinningHand(page);
+
+		// The single finished hand sends exactly one command: one round, one
+		// win, +145 chips at stake 5.
+		await expect.poll(() => commands.length).toBe(1);
+		expect(commands[0]).toMatchObject({
+			game: 'big-two',
+			delta: 145,
+			stats: { rounds: 1, wins: 1, losses: 0, biggestWin: 145 },
+		});
+
+		// The wallet's authoritative balance is adopted by header and result.
+		const adoptedBalance = `${(startingBalance + 145).toLocaleString('en-US')} chips`;
+		await expect(page.getByTestId('chip-balance')).toHaveText(adoptedBalance);
+		await expect(page.locator('#big-two-result-balance')).toHaveText(adoptedBalance);
+	});
+});

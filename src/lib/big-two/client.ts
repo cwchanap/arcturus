@@ -93,6 +93,12 @@ export interface BigTwoClientDependencies {
 	random?: () => number;
 	/** Defaults to the real table synth; injectable so tests can record cues. */
 	sound?: BigTwoSound;
+	/**
+	 * Defaults to the real {@link celebrateWin}; injectable so tests can count
+	 * win-effect invocations instead of overlay nodes (the real overlay is
+	 * reused per celebration, so node counts cannot detect duplicates).
+	 */
+	celebrate?: typeof celebrateWin;
 }
 
 /**
@@ -161,6 +167,7 @@ export function createBigTwoClient(deps: BigTwoClientDependencies): void {
 		deps.cancel ?? ((handle) => clearTimeout(handle as ReturnType<typeof setTimeout>));
 	const random = deps.random ?? (() => Math.random());
 	const sound = deps.sound ?? bigTwoSound;
+	const celebrate = deps.celebrate ?? celebrateWin;
 
 	/**
 	 * Guest rounds persist locally; authenticated rounds settle through the
@@ -255,7 +262,7 @@ export function createBigTwoClient(deps: BigTwoClientDependencies): void {
 			clearBotTimer();
 			render();
 			if (finished.netDelta > 0) {
-				const tier = celebrateWin({
+				const tier = celebrate({
 					win: finished.netDelta,
 					// A settlement implies the finished session, whose stake is always set.
 					stake: session.stake as number,
@@ -636,16 +643,29 @@ export function createBigTwoClient(deps: BigTwoClientDependencies): void {
 		}
 	});
 
-	// Abandoning the page must not leave a bot timer alive.
-	root.ownerDocument.defaultView?.addEventListener('pagehide', clearBotTimer);
-
 	// The in-table mute control binds once through the shared preference, so
 	// it stays in sync with the header toggle; its labels ship localized.
-	bindSoundToggle(root.querySelector<HTMLButtonElement>('button[data-sound-toggle="big-two"]'));
-	// Browsers only start audio from a user gesture.
+	// Unmuting runs inside the click gesture — the one chance to open the
+	// audio context that gestures made while muted could not.
+	bindSoundToggle(
+		root.querySelector<HTMLButtonElement>('button[data-sound-toggle="big-two"]'),
+		(muted) => {
+			if (!muted) sound.unlock();
+		},
+	);
+	// Browsers only start audio from a user gesture. The listeners persist:
+	// `unlock()` is cheap while muted or already running, and a player who
+	// starts muted must keep an unlock path for after they unmute.
 	const unlockAudio = () => sound.unlock();
-	root.ownerDocument.defaultView?.addEventListener('pointerdown', unlockAudio, { once: true });
-	root.ownerDocument.defaultView?.addEventListener('keydown', unlockAudio, { once: true });
+	const view = root.ownerDocument.defaultView;
+	view?.addEventListener('pointerdown', unlockAudio, { passive: true });
+	view?.addEventListener('keydown', unlockAudio, { passive: true });
+	// Abandoning the page must not leave a bot timer or a gesture listener alive.
+	view?.addEventListener('pagehide', () => {
+		clearBotTimer();
+		view.removeEventListener('pointerdown', unlockAudio);
+		view.removeEventListener('keydown', unlockAudio);
+	});
 
 	// Initialize from the controller's authoritative starting balance.
 	session = createTable(settlement.startingBalance);

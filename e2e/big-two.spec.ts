@@ -405,31 +405,62 @@ test.describe('Big Two card-back isolation', () => {
 		}, selector);
 	}
 
+	type SettleAttempt = { ok: boolean; status: number; data: { balance?: unknown } | null };
+
+	/**
+	 * Settles one wallet round through in-page fetch on the missions page.
+	 * The POST must go through the page (not `page.request`) because
+	 * APIRequestContext traffic is invisible to page request listeners.
+	 */
+	async function settleViaPage(page: Page, body: Record<string, unknown>): Promise<SettleAttempt> {
+		return page.evaluate(async (payload): Promise<SettleAttempt> => {
+			const response = await fetch('/api/wallet/settle', {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify(payload),
+			});
+			return {
+				ok: response.ok,
+				status: response.status,
+				data: (await response.json().catch(() => null)) as { balance?: unknown } | null,
+			};
+		}, body);
+	}
+
 	/**
 	 * Tops the isolated user's wallet up through the same settled wallet API
-	 * e2e/global-setup.ts provisions with: blackjack settlements in an
-	 * idempotent loop until the balance covers the item price plus buffer
-	 * (a 409 replay just retries with a fresh settlement id).
+	 * e2e/global-setup.ts provisions with: read the balance off the missions
+	 * page first, then loop at most five times crediting only the outstanding
+	 * shortfall, stopping as soon as the target is met. A balance that already
+	 * covers the target issues no settlement at all, so a second call for the
+	 * same user sends zero settle requests (a 409 replay just retries with a
+	 * fresh settlement id).
 	 */
 	async function fundIsolatedUser(page: Page, baseURL: string): Promise<void> {
-		for (let attempt = 0; attempt < 5; attempt++) {
-			const settle = await page.request.post(`${baseURL}/api/wallet/settle`, {
-				data: {
-					settlementId: `e2e-big-two-cosmetic-${Date.now()}-${attempt}`,
-					game: 'blackjack',
-					delta: TARGET_BALANCE,
-					stats: { rounds: 1, wins: 1, losses: 0, biggestWin: TARGET_BALANCE },
-				},
+		await page.goto(`${baseURL}/missions`, { waitUntil: 'networkidle' });
+		await page
+			.locator('[data-chip-balance]')
+			.first()
+			.waitFor({ state: 'attached', timeout: 10_000 });
+		let current = parseChips(await page.locator('[data-chip-balance]').first().innerText());
+		for (let attempt = 0; current < TARGET_BALANCE && attempt < 5; attempt++) {
+			const delta = Math.min(TARGET_BALANCE - current, 1_000_000);
+			const settle = await settleViaPage(page, {
+				settlementId: `e2e-big-two-cosmetic-${Date.now()}-${attempt}`,
+				game: 'blackjack',
+				delta,
+				stats: { rounds: 1, wins: 1, losses: 0, biggestWin: delta },
 			});
-			if (settle.status() === 409) continue;
-			expect(settle.ok()).toBe(true);
-			const data = (await settle.json().catch(() => null)) as { balance?: unknown } | null;
-			if (typeof data?.balance !== 'number') {
+			if (settle.status === 409) continue;
+			expect(settle.ok).toBe(true);
+			if (typeof settle.data?.balance !== 'number') {
 				throw new Error('Wallet settlement succeeded but returned no balance');
 			}
-			if (data.balance >= TARGET_BALANCE) return;
+			current = settle.data.balance;
 		}
-		throw new Error(`Chip balance top-up did not reach ${TARGET_BALANCE}`);
+		if (current < TARGET_BALANCE) {
+			throw new Error(`Chip balance top-up did not reach ${TARGET_BALANCE} (${current})`);
+		}
 	}
 
 	/**
@@ -461,7 +492,23 @@ test.describe('Big Two card-back isolation', () => {
 			namePrefix: 'E2E Big Two Cosmetic',
 		});
 		try {
+			// Fresh users start at 10,000 chips, so the first call settles a real
+			// shortfall — proving the listener below actually counts settle
+			// traffic before the idempotence assertion trusts its zero.
+			let settleRequests = 0;
+			const countSettle = (request: { url(): string }) => {
+				if (request.url().includes('/api/wallet/settle')) settleRequests++;
+			};
+			page.on('request', countSettle);
 			await fundIsolatedUser(page, baseURL!);
+			expect(settleRequests).toBeGreaterThanOrEqual(1);
+
+			// Idempotence: funding the SAME user again must issue no settlement.
+			settleRequests = 0;
+			await fundIsolatedUser(page, baseURL!);
+			expect(settleRequests).toBe(0);
+			page.off('request', countSettle);
+
 			await ownAndEquipSapphireBack(page, baseURL!);
 
 			// Sanity: the equip took effect — a Poker facedown deco paints sapphire.

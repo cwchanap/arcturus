@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { createIsolatedPage } from './isolated-page';
 
 // A seeded hand takes up to ~30 bot-paced moves (one ~450 ms timeout each)
 // plus a real settlement round trip; generous but finite.
@@ -392,6 +393,8 @@ test.describe('Big Two card-back isolation', () => {
 	const EQUIPPED_BACK_ID = 'card-back-sapphire';
 	const EQUIPPED_BACK_IMAGE = '/images/shop/card-back-sapphire.webp';
 	const STANDARD_BACK_IMAGE = '/images/poker/card-back.webp';
+	/** The 5,000-chip item price plus a comfortable spending buffer. */
+	const TARGET_BALANCE = 15_000;
 
 	/** Computed background-image of the first element matching a selector. */
 	function computedBackgroundImage(page: Page, selector: string): Promise<string> {
@@ -403,32 +406,42 @@ test.describe('Big Two card-back isolation', () => {
 	}
 
 	/**
-	 * Ensures the shared test user owns the sapphire back and has it equipped,
-	 * through the same shop API the shop journey posts to. Rerun-safe: an
-	 * already-owned purchase answers 409 and still leaves the item owned, an
-	 * empty wallet is topped up once through the settle API exactly like
-	 * e2e/global-setup.ts provisions chips, and equipping an owned item is
-	 * idempotent (200 every time).
+	 * Tops the isolated user's wallet up through the same settled wallet API
+	 * e2e/global-setup.ts provisions with: blackjack settlements in an
+	 * idempotent loop until the balance covers the item price plus buffer
+	 * (a 409 replay just retries with a fresh settlement id).
 	 */
-	async function ownAndEquipSapphireBack(page: Page, baseURL: string): Promise<void> {
-		const buy = () =>
-			page.request.post(`${baseURL}/api/shop/purchase`, { data: { itemId: EQUIPPED_BACK_ID } });
-		let purchase = await buy();
-		if (purchase.status() === 400) {
-			// The 5,000-chip price exceeds the freshly provisioned 1,000-chip
-			// wallet: top up through the settled wallet API, then retry once.
-			expect(await purchase.json()).toMatchObject({ error: 'INSUFFICIENT_CHIPS' });
-			const topUp = await page.request.post(`${baseURL}/api/wallet/settle`, {
+	async function fundIsolatedUser(page: Page, baseURL: string): Promise<void> {
+		for (let attempt = 0; attempt < 5; attempt++) {
+			const settle = await page.request.post(`${baseURL}/api/wallet/settle`, {
 				data: {
-					settlementId: `e2e-card-back-isolation-${Date.now()}`,
+					settlementId: `e2e-big-two-cosmetic-${Date.now()}-${attempt}`,
 					game: 'blackjack',
-					delta: 5_000,
-					stats: { rounds: 1, wins: 1, losses: 0, biggestWin: 5_000 },
+					delta: TARGET_BALANCE,
+					stats: { rounds: 1, wins: 1, losses: 0, biggestWin: TARGET_BALANCE },
 				},
 			});
-			expect(topUp.status()).toBe(200);
-			purchase = await buy();
+			if (settle.status() === 409) continue;
+			expect(settle.ok()).toBe(true);
+			const data = (await settle.json().catch(() => null)) as { balance?: unknown } | null;
+			if (typeof data?.balance !== 'number') {
+				throw new Error('Wallet settlement succeeded but returned no balance');
+			}
+			if (data.balance >= TARGET_BALANCE) return;
 		}
+		throw new Error(`Chip balance top-up did not reach ${TARGET_BALANCE}`);
+	}
+
+	/**
+	 * Ensures the isolated user owns the sapphire back and has it equipped,
+	 * through the same shop API the shop journey posts to. Rerun-safe: an
+	 * already-owned purchase answers 409 and still leaves the item owned, and
+	 * equipping an owned item is idempotent (200 every time).
+	 */
+	async function ownAndEquipSapphireBack(page: Page, baseURL: string): Promise<void> {
+		const purchase = await page.request.post(`${baseURL}/api/shop/purchase`, {
+			data: { itemId: EQUIPPED_BACK_ID },
+		});
 		expect([200, 409]).toContain(purchase.status());
 		const equip = await page.request.post(`${baseURL}/api/shop/equip`, {
 			data: { itemId: EQUIPPED_BACK_ID },
@@ -437,50 +450,75 @@ test.describe('Big Two card-back isolation', () => {
 	}
 
 	test('an equipped Poker back reaches Poker but leaves every Big Two card on the standard artwork', async ({
-		page,
+		browser,
 		baseURL,
 	}) => {
-		await ownAndEquipSapphireBack(page, baseURL!);
-
-		// Sanity: the equip took effect — a Poker facedown deco paints sapphire.
-		await page.goto('/games/poker', { waitUntil: 'domcontentloaded' });
-		expect(await computedBackgroundImage(page, '.card-back-deco')).toContain(EQUIPPED_BACK_IMAGE);
-
-		// Same authenticated context, Big Two: after a real painted lead, force
-		// the first lead slot into its facedown state through the hooks
-		// PaintedCardSlot already ships (un-hide [data-card-back], hide the face
-		// and placeholder) and read what the cascade would paint.
-		await installSeededDeal(page, 717);
-		await page.goto('/games/big-two', { waitUntil: 'domcontentloaded' });
-		await expect(page.locator('#big-two-root')).toHaveAttribute('data-guest-mode', 'false');
-		await chooseStakeAndDeal(page, 1);
-		await expect(page.locator('#big-two-lead-combo')).toHaveText('Straight', {
-			timeout: HUMAN_TURN_TIMEOUT,
+		// Settlements and a 5,000-chip purchase mutate per-user server state:
+		// run on an isolated user so parallel workers and reruns never race a
+		// balance the shared e2e user has already spent.
+		const { context, page } = await createIsolatedPage(browser, baseURL, {
+			emailPrefix: 'e2e-big-two-cosmetic',
+			namePrefix: 'E2E Big Two Cosmetic',
 		});
-		const leadFace = page.locator('.bt-lead-cards .card-slot').first().locator('[data-card-face]');
-		await expect(leadFace).toBeVisible();
+		try {
+			await fundIsolatedUser(page, baseURL!);
+			await ownAndEquipSapphireBack(page, baseURL!);
 
-		const forcedBackImage = await page.evaluate(() => {
-			const slot = document.querySelector('#big-two-root .bt-lead-cards .card-slot');
-			if (!slot) throw new Error('lead slot not found');
-			const back = slot.querySelector('[data-card-back]');
-			const face = slot.querySelector('[data-card-face]');
-			const placeholder = slot.querySelector('[data-placeholder]');
-			if (!back || !face) throw new Error('card-back hooks not found');
-			back.classList.remove('hidden');
-			face.classList.add('hidden');
-			placeholder?.classList.add('hidden');
-			const deco = back.querySelector('.card-back-deco');
-			if (!deco) throw new Error('.card-back-deco not found');
-			return getComputedStyle(deco).backgroundImage;
-		});
-		expect(forcedBackImage).toContain(STANDARD_BACK_IMAGE);
-		expect(forcedBackImage).not.toContain(EQUIPPED_BACK_IMAGE);
+			// Sanity: the equip took effect — a Poker facedown deco paints sapphire.
+			await page.goto('/games/poker', { waitUntil: 'domcontentloaded' });
+			expect(await computedBackgroundImage(page, '.card-back-deco')).toContain(EQUIPPED_BACK_IMAGE);
 
-		// The decorative rival backs keep the page's own gradient — no
-		// card-back image, equipped or standard.
-		const rivalBackImage = await computedBackgroundImage(page, '.bt-back');
-		expect(rivalBackImage).toContain('linear-gradient');
-		expect(rivalBackImage).not.toContain('card-back');
+			// Same authenticated context, Big Two: after a real painted lead,
+			// inject ONLY the shop variable on the Big Two root — never
+			// --card-back-image — then force the first lead slot into its
+			// facedown state through the hooks PaintedCardSlot already ships
+			// (un-hide [data-card-back], hide the face and placeholder) and read
+			// what the cascade would paint. Only a sheet that maps
+			// --card-back-image from --poker-card-back-image on Big Two can leak
+			// the equipped back into this assertion.
+			await installSeededDeal(page, 717);
+			await page.goto('/games/big-two', { waitUntil: 'domcontentloaded' });
+			await expect(page.locator('#big-two-root')).toHaveAttribute('data-guest-mode', 'false');
+			await chooseStakeAndDeal(page, 1);
+			await expect(page.locator('#big-two-lead-combo')).toHaveText('Straight', {
+				timeout: HUMAN_TURN_TIMEOUT,
+			});
+			const leadFace = page
+				.locator('.bt-lead-cards .card-slot')
+				.first()
+				.locator('[data-card-face]');
+			await expect(leadFace).toBeVisible();
+
+			await page.evaluate((imagePath) => {
+				const root = document.querySelector('#big-two-root');
+				if (!(root instanceof HTMLElement)) throw new Error('#big-two-root not found');
+				root.style.setProperty('--poker-card-back-image', `url('${imagePath}')`);
+			}, EQUIPPED_BACK_IMAGE);
+
+			const forcedBackImage = await page.evaluate(() => {
+				const slot = document.querySelector('#big-two-root .bt-lead-cards .card-slot');
+				if (!slot) throw new Error('lead slot not found');
+				const back = slot.querySelector('[data-card-back]');
+				const face = slot.querySelector('[data-card-face]');
+				const placeholder = slot.querySelector('[data-placeholder]');
+				if (!back || !face) throw new Error('card-back hooks not found');
+				back.classList.remove('hidden');
+				face.classList.add('hidden');
+				placeholder?.classList.add('hidden');
+				const deco = back.querySelector('.card-back-deco');
+				if (!deco) throw new Error('.card-back-deco not found');
+				return getComputedStyle(deco).backgroundImage;
+			});
+			expect(forcedBackImage).toContain(STANDARD_BACK_IMAGE);
+			expect(forcedBackImage).not.toContain(EQUIPPED_BACK_IMAGE);
+
+			// The decorative rival backs keep the page's own gradient — no
+			// card-back image, equipped or standard.
+			const rivalBackImage = await computedBackgroundImage(page, '.bt-back');
+			expect(rivalBackImage).toContain('linear-gradient');
+			expect(rivalBackImage).not.toContain('card-back');
+		} finally {
+			await context.close();
+		}
 	});
 });

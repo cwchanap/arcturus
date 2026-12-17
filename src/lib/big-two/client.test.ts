@@ -135,6 +135,14 @@ function buildBigTwoDOM(initialBalance: number): HTMLElement {
 	outOfChips.hidden = true;
 	root.appendChild(outOfChips);
 
+	// Max-loss explainer with the stable hook the client re-renders (SSR text
+	// mirrors the real page's default-stake copy).
+	const maxLoss = document.createElement('p');
+	maxLoss.className = 'bt-max-loss';
+	maxLoss.setAttribute('data-max-loss', '');
+	maxLoss.textContent = 'Chips are staked per remaining card. One hand can cost at most 39 chips.';
+	root.appendChild(maxLoss);
+
 	// Rival seats 1–3 with counts, turn text and pass bubbles.
 	for (const seat of [1, 2, 3] as const) {
 		const section = document.createElement('section');
@@ -306,6 +314,15 @@ function createRecorder() {
 	};
 }
 
+/**
+ * One deterministic client step for a known-seed rotation: the human passes
+ * whenever offered, otherwise the pending bot timer fires.
+ */
+function stepOnce(timers: ReturnType<typeof createTimers>): void {
+	if (!passButton().disabled) passButton().click();
+	else timers.advance(450);
+}
+
 interface MockResponse {
 	ok: boolean;
 	status: number;
@@ -379,6 +396,14 @@ function balanceEl(): HTMLElement {
 
 function outOfChipsEl(): HTMLElement {
 	return document.getElementById('big-two-out-of-chips') as HTMLElement;
+}
+
+function maxLossEl(): HTMLElement {
+	return document.querySelector<HTMLElement>('[data-max-loss]') as HTMLElement;
+}
+
+function seatCountEl(seat: number): HTMLElement {
+	return seatSection(seat).querySelector<HTMLElement>('[data-seat-count]')!;
 }
 
 function resultEl(): HTMLElement {
@@ -541,7 +566,7 @@ describe('createBigTwoClient — guest table flow', () => {
 				'13:hearts',
 			]);
 			expect(cardLabel('13:hearts')).toBe('King of Hearts');
-			expect(readoutEl().textContent).toBe('Your turn — pick cards to play, or pass.');
+			expect(readoutEl().textContent).toBe('Your lead — pick cards to play.');
 			expect(playButton().disabled).toBe(true);
 			expect(passButton().disabled).toBe(true); // holding the lead
 			expect(hintButton().disabled).toBe(false);
@@ -797,6 +822,192 @@ describe('createBigTwoClient — guest table flow', () => {
 			expect(leadCombo()).toBe(snapshot.combo);
 			expect(readoutEl().textContent).toBe(snapshot.readout);
 			expect(calls).toEqual([]);
+		} finally {
+			root.remove();
+		}
+	});
+
+	test('signed-in adoption keeps the finished result on screen with the adopted balance', () => {
+		localStorage.clear();
+		const { calls } = installFetch();
+		const root = buildBigTwoDOM(1000);
+		root.dataset.guestMode = 'false';
+		root.setAttribute('data-user-id', 'user-7');
+		const timers = createTimers();
+		const completeRoundCalls: Array<{ netDelta: number; localBalance: number }> = [];
+		let adoptHook: (balance: number) => void = () => {};
+		let renderHook: () => void = () => {};
+		try {
+			createBigTwoClient({
+				root,
+				createSettlement: (options) => {
+					adoptHook = options.onAdoptBalance;
+					renderHook = options.render;
+					return {
+						isGuestMode: false,
+						clientUserId: 'user-7',
+						startingBalance: 1000,
+						isBlocked: false,
+						statusMessage: null,
+						syncBalance() {},
+						completeRound: async (netDelta, localBalance) => {
+							completeRoundCalls.push({ netDelta, localBalance });
+						},
+						resetGuestBalance: () => false,
+					};
+				},
+				schedule: timers.schedule,
+				cancel: timers.cancel,
+				random: makeRng(2),
+			});
+
+			// Deal with the pre-selected default stake, then drive seed 2 to
+			// Rock's win: 51 steps of bots plus human passes.
+			dealButton().click();
+			for (let step = 0; step < 51; step += 1) stepOnce(timers);
+			expect(resultEl().hidden).toBe(false);
+			expect(newHandButton().hidden).toBe(false);
+			expect(leadAuthor()).toBe('Rock');
+			expect(resultPart('balance').textContent).toBe('961 chips');
+			expect(completeRoundCalls).toEqual([{ netDelta: -39, localBalance: 961 }]);
+			expect(calls).toEqual([]);
+			expect(guestResetButton().hidden).toBe(true); // signed-in: no guest reset
+
+			// After a successful settle the controller adopts the authoritative
+			// balance and renders — the finished hand must survive that adoption.
+			adoptHook(1234);
+			renderHook();
+
+			expect(resultEl().hidden).toBe(false);
+			expect(newHandButton().hidden).toBe(false);
+			expect(newHandButton().disabled).toBe(false);
+			expect(leadAuthor()).toBe('Rock');
+			expect(leadCombo()).not.toBe('—');
+			expect(visibleCardIds()).toHaveLength(13);
+			expect(readoutEl().textContent).toBe('Hand complete.');
+			expect(resultPart('winner').textContent).toBe('Rock wins the hand.');
+			expect(resultPart('delta').textContent).toBe('−39 chips');
+			expect(resultPart('balance').textContent).toBe('1,234 chips');
+		} finally {
+			root.remove();
+		}
+	});
+
+	test('a Pass bubble survives a later beat and clears only on acting or reset', () => {
+		localStorage.clear();
+		installFetch();
+		const root = buildBigTwoDOM(1000);
+		const timers = createTimers();
+		try {
+			createBigTwoClient({
+				root,
+				schedule: timers.schedule,
+				cancel: timers.cancel,
+				random: makeRng(202),
+			});
+
+			dealButton().click();
+			// Seed 202 rotation (Shark opens): steps 0–16 end with Shark passing
+			// on Rock's lead — the pass leaves the lead standing.
+			for (let step = 0; step < 17; step += 1) stepOnce(timers);
+			expect(leadAuthor()).toBe('Rock');
+			expect(seatBubbleHidden(1)).toBe(false);
+
+			// Maniac then Rock each beat the lead; Shark never acted again, so his
+			// bubble must survive both beats.
+			stepOnce(timers); // step 17: Maniac plays
+			stepOnce(timers); // step 18: Rock beats Maniac
+			expect(leadAuthor()).toBe('Rock');
+			expect(seatBubbleHidden(1)).toBe(false);
+			expect(seatBubbleHidden(2)).toBe(true);
+			expect(seatBubbleHidden(3)).toBe(true);
+
+			// Shark's bubble clears the moment Shark acts again.
+			stepOnce(timers); // step 19: the human passes
+			stepOnce(timers); // step 20: Shark beats Rock's lead
+			expect(leadAuthor()).toBe('Shark');
+			expect(seatBubbleHidden(1)).toBe(true);
+
+			// Maniac and Rock pass, and the human's pass is the third — the trick
+			// resets and every bubble clears.
+			stepOnce(timers); // step 21: Maniac passes
+			expect(seatBubbleHidden(2)).toBe(false);
+			stepOnce(timers); // step 22: Rock passes
+			expect(seatBubbleHidden(3)).toBe(false);
+			stepOnce(timers); // step 23: the human passes — trick resets
+			expect(leadAuthor()).toBe('—');
+			expect(seatBubbleHidden(1)).toBe(true);
+			expect(seatBubbleHidden(2)).toBe(true);
+			expect(seatBubbleHidden(3)).toBe(true);
+		} finally {
+			root.remove();
+		}
+	});
+
+	test('data-low lands on the seat count element from four cards down', () => {
+		localStorage.clear();
+		installFetch();
+		const root = buildBigTwoDOM(1000);
+		const timers = createTimers();
+		try {
+			createBigTwoClient({
+				root,
+				schedule: timers.schedule,
+				cancel: timers.cancel,
+				random: makeRng(2),
+			});
+
+			dealButton().click();
+			for (const seat of [1, 2, 3] as const) {
+				expect(seatSection(seat).getAttribute('data-low')).toBe(null);
+				expect(seatCountEl(seat).getAttribute('data-low')).toBe(null);
+				expect(seatCount(seat)).toBe('13');
+			}
+
+			// Seed 2 rotation: step 21 leaves Maniac holding exactly 4 cards.
+			for (let step = 0; step < 22; step += 1) stepOnce(timers);
+			expect(seatCount(2)).toBe('4');
+			expect(seatCountEl(2).getAttribute('data-low')).toBe(null);
+
+			// Step 25 drops Maniac to 3: the count carries the low alarm…
+			for (let step = 0; step < 4; step += 1) stepOnce(timers);
+			expect(seatCount(2)).toBe('3');
+			expect(seatCountEl(2).getAttribute('data-low')).toBe('true');
+			expect(seatSection(2).getAttribute('data-low')).toBe(null);
+
+			// …and step 40 leaves Shark with his last card.
+			for (let step = 0; step < 15; step += 1) stepOnce(timers);
+			expect(seatCount(1)).toBe('1');
+			expect(seatCountEl(1).getAttribute('data-low')).toBe('true');
+		} finally {
+			root.remove();
+		}
+	});
+
+	test('the max-loss explainer follows the effective stake', () => {
+		localStorage.clear();
+		installFetch();
+		const root = buildBigTwoDOM(1000);
+		try {
+			createBigTwoClient({ root, random: makeRng(9) });
+
+			// Nothing dearer chosen yet: the board default of 1 is in effect.
+			expect(maxLossEl().textContent).toBe(
+				'Chips are staked per remaining card. One hand can cost at most 39 chips.',
+			);
+
+			// Selecting stake 25 raises the worst-case cost to 975.
+			stakeButton(25).click();
+			expect(maxLossEl().textContent).toBe(
+				'Chips are staked per remaining card. One hand can cost at most 975 chips.',
+			);
+
+			// Locking stake 10 at Deal re-renders the explainer from the lock.
+			stakeButton(10).click();
+			dealButton().click();
+			expect(maxLossEl().textContent).toBe(
+				'Chips are staked per remaining card. One hand can cost at most 390 chips.',
+			);
 		} finally {
 			root.remove();
 		}

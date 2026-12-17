@@ -140,11 +140,15 @@ export function newHand(session: TableSession): TableSession {
 
 /**
  * Adopt an authoritative balance (the wallet or a guest reset reporting one).
- * Returns a selection session — adoption happens between hands — with the
- * same stake kept only if the new balance still covers it.
+ * Only the balance is replaced; the phase is preserved, so a finished hand
+ * keeps its final lead, result and netDelta on screen (its banner then shows
+ * the adopted balance), an active hand stays active with its stake locked,
+ * and a selection session keeps today's semantics: the chosen stake survives
+ * only if the new balance still covers it.
  */
 export function adoptBalance(session: TableSession, balance: number): TableSession {
+	if (session.phase !== 'selecting') return { ...session, balance };
 	const stake =
 		session.stake !== null && stakeError(session.stake, balance) === null ? session.stake : null;
-	return { phase: 'selecting', balance, stake };
+	return { ...session, balance, stake };
 }

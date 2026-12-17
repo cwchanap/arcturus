@@ -350,11 +350,26 @@ describe('adoptBalance', () => {
 		expect(selectStake(adopted, 1).stake).toBe(1);
 	});
 
-	test('an adopted active hand restarts in selection with the stake revalidated', () => {
+	test('an adopted active hand stays active with its stake locked', () => {
 		const playing = stubSession(LOSS_PARTS, 25, 975);
-		const adopted = adoptBalance(playing, 38);
-		expect(adopted.phase).toBe('selecting');
-		expect(adopted.balance).toBe(38);
-		expect(adopted.stake).toBeNull();
+		if (playing.phase !== 'playing') throw new Error('stub session must be active');
+		const hand = playing.hand;
+		const adopted = adoptBalance(playing, 500);
+		if (adopted.phase !== 'playing') throw new Error('adoption must keep the hand active');
+		expect(adopted.balance).toBe(500);
+		expect(adopted.stake).toBe(25);
+		expect(adopted.hand).toBe(hand);
+	});
+
+	test('an adopted finished hand keeps its result, netDelta and final hand', () => {
+		const finished = act(stubSession(EXAMPLE_PARTS, 5, 195), 0, play('3♦'));
+		if (!finished.ok || finished.session.phase !== 'finished') throw new Error('stub hand frozen');
+		const adopted = adoptBalance(finished.session, 5000);
+		if (adopted.phase !== 'finished') throw new Error('adoption must keep the hand finished');
+		expect(adopted.balance).toBe(5000);
+		expect(adopted.stake).toBe(5);
+		expect(adopted.hand).toBe(finished.session.hand);
+		expect(adopted.hand.result?.deltas).toEqual([64, -39, -20, -5]);
+		expect(adopted.netDelta).toBe(320);
 	});
 });

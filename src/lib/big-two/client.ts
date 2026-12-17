@@ -576,6 +576,9 @@ export function createBigTwoClient(deps: BigTwoClientDependencies): void {
 		const result = deal(session, random);
 		if (!result.ok) return;
 		session = result.session;
+		// EVERY successful deal opens in rank order — the ordinary New Hand
+		// path, a guest reset and a settlement-recovery reset all pass here.
+		sortCombo = false;
 		passBubbles.clear();
 		picker.clear();
 		message = null;
@@ -607,6 +610,9 @@ export function createBigTwoClient(deps: BigTwoClientDependencies): void {
 		const action = suggestAction(viewFor(session.hand, 0), 'hint');
 		if (action === null) return;
 		if (action.type === 'pass') {
+			// A pass recommendation leaves no stale picks behind: Play drops
+			// back to disabled and the selection starts clean.
+			picker.clear();
 			message = t('readoutHintPass');
 			render();
 			return;
@@ -686,6 +692,16 @@ export function createBigTwoClient(deps: BigTwoClientDependencies): void {
 		clearBotTimer();
 		view.removeEventListener('pointerdown', unlockAudio);
 		view.removeEventListener('keydown', unlockAudio);
+	});
+	// A back/forward-cache restore resurrects the playing session: re-arm the
+	// gesture listeners the pagehide teardown removed, and if the restored
+	// session sits on a bot's turn with no timer, schedule exactly ONE bot
+	// turn (a human turn never needs one — human time is unlimited).
+	view?.addEventListener('pageshow', (event) => {
+		if (!(event as PageTransitionEvent).persisted) return;
+		view.addEventListener('pointerdown', unlockAudio, { passive: true });
+		view.addEventListener('keydown', unlockAudio, { passive: true });
+		if (session.phase === 'playing' && botTimer === null) scheduleBotTurn();
 	});
 
 	// Initialize from the controller's authoritative starting balance.

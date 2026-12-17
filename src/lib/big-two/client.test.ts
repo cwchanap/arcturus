@@ -806,6 +806,13 @@ describe('createBigTwoClient — guest table flow', () => {
 			expect(leadCombo()).toBe('Full House');
 			expect(hintButton().disabled).toBe(false);
 
+			// Start from a non-empty selection: stale picks must not survive a
+			// pass recommendation (Play drops back to disabled, cards deselect).
+			// (Seed 2 gives the human the 4♦4♥ pair — the 3♦ sits with the
+			// Shark, so these are pickable opening cards.)
+			pressCard('4:diamonds');
+			pressCard('4:hearts');
+			expect(playButton().disabled).toBe(true); // a pair cannot beat a full house
 			hintButton().click();
 			expect(readoutEl().textContent).toBe('Hint recommends passing.');
 			expect(playButton().disabled).toBe(true);
@@ -1631,6 +1638,56 @@ describe('createBigTwoClient — single settlement per hand', () => {
 			root.remove();
 		}
 	});
+
+	test('every deal resets the combo sort — guest reset and recovery reset paths included', () => {
+		localStorage.clear();
+		installFetch();
+		const root = buildBigTwoDOM(1000);
+		const timers = createTimers();
+		const settlementCalls: CompleteRoundCall[] = [];
+		const spy = installSettlementSpy(settlementCalls);
+		try {
+			createBigTwoClient({
+				root,
+				createSettlement: spy.createSettlement,
+				schedule: timers.schedule,
+				cancel: timers.cancel,
+				random: makeRng(2),
+			});
+
+			// Sorting the opening fan really reorders it (seed 2: rank order
+			// starts 4♦, combo order starts 6♠).
+			dealButton().click();
+			const rankFirst = visibleCardIds()[0];
+			sortButton().click();
+			expect(sortButton().getAttribute('aria-pressed')).toBe('true');
+			expect(visibleCardIds()[0]).not.toBe(rankFirst);
+
+			// Play the hand out, then take the guest-reset path back to stake
+			// selection: the sort state may linger while selecting, but the NEXT
+			// deal must open unsorted again.
+			playToResult(timers);
+			expect(resultEl().hidden).toBe(false);
+			guestResetButton().click();
+			dealButton().click();
+			expect(sortButton().getAttribute('aria-pressed')).toBe('false');
+			const dealtFirst = visibleCardIds()[0];
+			sortButton().click();
+			expect(visibleCardIds()[0]).not.toBe(dealtFirst);
+
+			// Same guarantee through the settlement-recovery reset path: go in
+			// combo-sorted, finish, reset, deal rank-ordered. The real
+			// controller re-renders after onResetRound, so the spy does too.
+			playToResult(timers);
+			expect(resultEl().hidden).toBe(false);
+			spy.resetRound();
+			spy.render();
+			dealButton().click();
+			expect(sortButton().getAttribute('aria-pressed')).toBe('false');
+		} finally {
+			root.remove();
+		}
+	});
 });
 
 /**
@@ -1642,6 +1699,95 @@ function fireGesture(type: string): void {
 		new happyWindow.Event(type) as Parameters<typeof happyWindow.dispatchEvent>[0],
 	);
 }
+
+/** Fire a page lifecycle event; `persisted` marks a bfcache restore. */
+function fireLifecycle(type: 'pagehide' | 'pageshow', persisted = false): void {
+	happyWindow.dispatchEvent(
+		Object.assign(new happyWindow.Event(type), { persisted }) as Parameters<
+			typeof happyWindow.dispatchEvent
+		>[0],
+	);
+}
+
+// ---------------------------------------------------------------------------
+// bfcache restore (W8): pagehide tears the bot timer and gesture listeners
+// down; a persisted pageshow must re-arm both, and when the restored session
+// sits on a bot's turn, schedule exactly one bot turn — never on a human turn.
+// ---------------------------------------------------------------------------
+describe('createBigTwoClient — bfcache restore', () => {
+	test('a persisted pageshow on a bot turn re-arms gestures and schedules exactly one turn', () => {
+		localStorage.clear();
+		installFetch();
+		const root = buildBigTwoDOM(1000);
+		const timers = createTimers();
+		const sound = soundSpy();
+		try {
+			createBigTwoClient({
+				root,
+				sound: sound.player,
+				schedule: timers.schedule,
+				cancel: timers.cancel,
+				random: makeRng(2),
+			});
+
+			// Seed 2: the Shark holds the 3♦, so the first pending timer is a
+			// bot turn.
+			dealButton().click();
+			expect(timers.pending()).toBe(1);
+
+			// Leaving the page tears the timer and gesture listeners down.
+			fireLifecycle('pagehide');
+			expect(timers.pending()).toBe(0);
+			fireGesture('pointerdown');
+			expect(sound.unlockCount()).toBe(0); // listeners are gone
+
+			// Restored from the back/forward cache mid-bot-turn: exactly one
+			// new turn — repeated events must not stack timers — and gestures
+			// unlock again.
+			fireLifecycle('pageshow', true);
+			expect(timers.pending()).toBe(1);
+			fireLifecycle('pageshow', true);
+			expect(timers.pending()).toBe(1);
+			fireGesture('pointerdown');
+			expect(sound.unlockCount()).toBe(1);
+
+			// The re-armed timer really plays the bot's move.
+			timers.advance(450);
+			expect(leadAuthor()).toBe('Shark');
+
+			// Restoring on the HUMAN's turn schedules nothing: bots keep their
+			// own pacing, human time is unlimited.
+			timers.advance(450); // Maniac beats
+			timers.advance(450); // Rock passes — human's turn, no timer
+			expect(timers.pending()).toBe(0);
+			fireLifecycle('pagehide');
+			fireLifecycle('pageshow', true);
+			expect(timers.pending()).toBe(0);
+		} finally {
+			root.remove();
+		}
+	});
+
+	test('a non-persisted pageshow changes nothing', () => {
+		localStorage.clear();
+		installFetch();
+		const root = buildBigTwoDOM(1000);
+		const timers = createTimers();
+		try {
+			createBigTwoClient({
+				root,
+				schedule: timers.schedule,
+				cancel: timers.cancel,
+				random: makeRng(2),
+			});
+			dealButton().click();
+			fireLifecycle('pageshow'); // plain load/rescroll: persisted === false
+			expect(timers.pending()).toBe(1);
+		} finally {
+			root.remove();
+		}
+	});
+});
 
 // ---------------------------------------------------------------------------
 // Table sound (HPA-1064): cues ride successful transitions only, the win cue

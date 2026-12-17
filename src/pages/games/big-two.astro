@@ -98,7 +98,7 @@ const comboRules = [
 							{formatChips(balance, locale)}
 						</span>
 					</div>
-					<p class="tc-top bt-pill">
+					<p class="tc-top bt-pill bt-suits-pill">
 						<span class="sr-only">{t('suitOrderAria')}</span>
 						<span class="bt-suits-label">{t('suitOrderLabel')}</span>
 						<span class="bt-suits-glyphs" aria-hidden="true">
@@ -157,7 +157,7 @@ const comboRules = [
 			</header>
 
 			<div class="tc-content">
-				<section class="bt-stakes" aria-label={t('stakeBoard')}>
+				<section class="bt-stakes" data-stakes-board aria-label={t('stakeBoard')}>
 					<div class="bt-stake-row">
 						{STAKES.map((stake) => {
 							const affordable = stakeError(stake, balance) === null;
@@ -217,40 +217,46 @@ const comboRules = [
 				</section>
 
 				<div class="bt-stage">
-					{rivals.map((rival) => (
-						<section
-							class:list={['bt-seat', `bt-seat-${rival.seat}`]}
-							data-seat={rival.seat}
-							data-active="false"
-							aria-label={getBigTwoRivalName(locale, rival.key)}
-						>
-							<div class="bt-portrait" aria-hidden="true">
-								<img src={rival.portrait} alt="" width="104" height="104" loading="lazy" />
-							</div>
-							<div class="bt-backs" aria-hidden="true">
-								<span class="bt-back"></span>
-								<span class="bt-back"></span>
-								<span class="bt-back"></span>
-							</div>
-							<p class="bt-seat-meta">
-								<span class="bt-seat-name">{getBigTwoRivalName(locale, rival.key)}</span>
-								<span class="bt-seat-count" data-seat-count>
-									13
-								</span>
-							</p>
-							{/* Text equivalent of the active-seat glow: the client sets
-							    data-active, CSS reveals the turn text only while true.
-							    No `hidden` attr: Tailwind preflight hides [hidden] with a
-							    layered !important that no author rule can beat, so the
-							    display toggle below owns the visibility + AT exposure. */}
-							<p class="bt-seat-turn" data-seat-turn>
-								{t('seatToPlay')}
-							</p>
-							<span class="bt-pass" data-seat-pass hidden>
-								{t('pass')}
-							</span>
-						</section>
-					))}
+					<div class="bt-rivals">
+						{rivals.map((rival) => (
+							<section
+								class:list={['bt-seat', `bt-seat-${rival.seat}`]}
+								data-seat={rival.seat}
+								data-active="false"
+								aria-label={getBigTwoRivalName(locale, rival.key)}
+							>
+								<div class="bt-portrait" aria-hidden="true">
+									<img src={rival.portrait} alt="" width="104" height="104" loading="lazy" />
+								</div>
+								<p class="bt-seat-meta">
+									<span class="bt-backs" aria-hidden="true">
+										<span class="bt-back"></span>
+										<span class="bt-back"></span>
+										<span class="bt-back"></span>
+									</span>
+									<span class="bt-seat-name">{getBigTwoRivalName(locale, rival.key)}</span>
+									<span class="bt-seat-count" data-seat-count>
+										13
+									</span>
+									{/* Inline pass bubble: it lives in the meta line so bubbles
+									    never stack into a tall column. The client toggles the
+									    hidden attr; [hidden] carries a layered !important, so the
+									    display toggle below owns the visibility + AT exposure. */}
+									<span class="bt-pass" data-seat-pass hidden>
+										{t('pass')}
+									</span>
+								</p>
+								{/* Text equivalent of the active-seat glow: the client sets
+								    data-active, CSS reveals the turn text only while true.
+								    No `hidden` attr: Tailwind preflight hides [hidden] with a
+								    layered !important that no author rule can beat, so the
+								    display toggle below owns the visibility + AT exposure. */}
+								<p class="bt-seat-turn" data-seat-turn>
+									{t('seatToPlay')}
+								</p>
+							</section>
+						))}
+					</div>
 
 					<div
 						id="big-two-lead"
@@ -297,37 +303,52 @@ const comboRules = [
 						<span id="big-two-result-balance"></span>
 					</div>
 
-					<section
-						id="big-two-hand"
-						data-testid="big-two-hand"
-						class="bt-hand"
-						aria-label={t('yourHand')}
-					>
-						{/* SSR placeholder contract: nothing is dealt server-side, so each
+					<div class="bt-hand-row">
+						<section class="bt-seat bt-you" data-seat="0" data-active="false" aria-label={t('you')}>
+							<span class="bt-you-badge" aria-hidden="true">
+								{t('you')}
+							</span>
+							<p class="bt-seat-meta">
+								<span class="bt-seat-count" data-seat-count>
+									13
+								</span>
+							</p>
+							<p class="bt-seat-turn" data-seat-turn>
+								{t('seatToPlay')}
+							</p>
+						</section>
+						<section
+							id="big-two-hand"
+							data-testid="big-two-hand"
+							class="bt-hand"
+							aria-label={t('yourHand')}
+						>
+							{/* SSR placeholder contract: nothing is dealt server-side, so each
 						    card button stays identity-less (empty data-card-id, no
 						    accessible name) and hidden — no undealt identity is exposed
 						    to assistive tech. The browser client (next task) must assign
 						    data-card-id (`${rank}:${suit}`, e.g. "9:diamonds") and a
 						    localized accessible name before it removes hidden from a card
 						    button. */}
-						{Array.from({ length: 13 }, (_, i) => (
-							<button
-								type="button"
-								class="big-two-card"
-								data-card-id=""
-								aria-pressed="false"
-								hidden
-							>
-								<PaintedCardSlot
-									index={i}
-									size="normal"
-									showPlaceholders={false}
-									detailed
-									as="span"
-								/>
-							</button>
-						))}
-					</section>
+							{Array.from({ length: 13 }, (_, i) => (
+								<button
+									type="button"
+									class="big-two-card"
+									data-card-id=""
+									aria-pressed="false"
+									hidden
+								>
+									<PaintedCardSlot
+										index={i}
+										size="normal"
+										showPlaceholders={false}
+										detailed
+										as="span"
+									/>
+								</button>
+							))}
+						</section>
+					</div>
 
 					<div class="bt-actions">
 						<button
@@ -371,7 +392,7 @@ const comboRules = [
 							id="big-two-new-hand"
 							data-testid="big-two-new-hand"
 							type="button"
-							class="deco-btn bt-btn bt-btn-new"
+							class="btn-gold bt-btn bt-btn-new"
 							hidden
 						>
 							{t('newHand')}
@@ -467,24 +488,39 @@ const comboRules = [
 		visibility: hidden;
 	}
 
-	/* ---- Stakes ---- */
+	/* ---- Stakes (selecting phase only — the client hides the board outside
+	   it; compact so the board, Deal and max-loss fit alongside the stage) ---- */
 	.bt-stakes {
 		display: flex;
 		flex-direction: column;
 		align-items: center;
-		gap: 8px;
-		margin: 10px 0 4px;
+		gap: 6px;
+		margin: 8px 0 0;
 	}
 	.bt-stake-row {
 		display: flex;
 		flex-wrap: wrap;
-		align-items: center;
+		align-items: flex-start;
 		justify-content: center;
 		gap: 8px;
 	}
 	.bt-stake {
 		min-width: 64px;
-		padding: 8px 14px;
+		padding: 7px 12px;
+	}
+	/* Persistent, non-colour-only pressed stake: brass ring + check marker +
+	   bold weight; the text label itself is unchanged. */
+	.bt-stake[aria-pressed='true'] {
+		border-color: var(--deco-brass-bright);
+		box-shadow:
+			0 0 0 2px rgba(228, 201, 136, 0.4),
+			inset 0 0 12px rgba(228, 201, 136, 0.18);
+		font-weight: 700;
+	}
+	.bt-stake[aria-pressed='true']::before {
+		content: '✓';
+		margin-right: 6px;
+		color: var(--deco-brass-bright);
 	}
 	.bt-stake-option {
 		display: flex;
@@ -508,62 +544,61 @@ const comboRules = [
 		text-align: center;
 	}
 
-	/* ---- Stage grid: rivals flank the lead, hand and actions span below ---- */
-	.bt-stage {
-		display: grid;
-		grid-template-columns: minmax(150px, 230px) minmax(0, 1fr) minmax(150px, 230px);
-		grid-template-areas:
-			'. seat2 .'
-			'seat1 lead seat3'
-			'. readout .'
-			'. result .'
-			'hand hand hand'
-			'actions actions actions';
-		gap: 20px 16px;
-		align-items: start;
-		padding: 10px 0 6px;
+	/* ---- Play surface: the textured emerald felt shared with Poker. The
+	   shop variable is only ever defined on the Poker page (#poker-root), so
+	   an equipped Poker felt never leaks into Big Two — the standard artwork
+	   is the neutral fallback. The generic striped cabinet overlay is
+	   dropped: the felt is the artwork here. */
+	.big-two-cabinet .tc-interior {
+		background:
+			radial-gradient(
+				ellipse at 50% 40%,
+				rgba(23, 62, 46, 0.6),
+				rgba(4, 14, 10, 0.88) 62%,
+				rgba(2, 6, 4, 0.94)
+			),
+			var(--poker-felt-image, url('/images/poker/felt.webp')) center / cover no-repeat,
+			#04110b;
 	}
-	.bt-seat-1 {
-		grid-area: seat1;
-		justify-self: start;
-	}
-	.bt-seat-2 {
-		grid-area: seat2;
-		justify-self: center;
-	}
-	.bt-seat-3 {
-		grid-area: seat3;
-		justify-self: end;
-	}
-	.bt-lead {
-		grid-area: lead;
-	}
-	.bt-readout {
-		grid-area: readout;
-	}
-	.bt-result {
-		grid-area: result;
-	}
-	.bt-hand {
-		grid-area: hand;
-	}
-	.bt-actions {
-		grid-area: actions;
+	.big-two-cabinet .tc-interior::before,
+	.big-two-cabinet .tc-interior::after {
+		content: none;
 	}
 
-	/* ---- Rival seats ---- */
-	.bt-seat {
-		position: relative;
+	/* ---- Stage: compact vertical bands that fit the reference viewports
+	   (1280×800, 390×844, 360×800) with the cabinet scrolled to the top.
+	   Rivals row → lead band → readout → result → hand row → dock. */
+	.bt-stage {
 		display: flex;
 		flex-direction: column;
 		align-items: center;
-		gap: 6px;
-		padding: 10px 12px;
+		gap: 12px;
+		padding: 10px 0 6px;
+	}
+	.bt-rivals {
+		display: flex;
+		flex-wrap: wrap;
+		justify-content: center;
+		align-items: flex-start;
+		gap: 10px;
+		width: 100%;
+	}
+
+	/* ---- Seats: compact chips — portrait on top, one inline meta line
+	   (card backs, name, count, pass bubble) below, turn text only while
+	   active. Never stacking bubbles into a tall column. ---- */
+	.bt-seat {
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		gap: 5px;
+		padding: 8px 10px;
 		border: 1px solid color-mix(in srgb, var(--deco-brass) 24%, transparent);
 		background: linear-gradient(#182220eb, #070b09f0);
 		box-shadow:
 			inset 0 1px 0 #e4c98814,
 			inset 0 -4px 12px #000c;
+		min-width: 0;
 	}
 	.bt-seat[data-active='true'] {
 		border-color: var(--deco-brass-bright);
@@ -575,8 +610,8 @@ const comboRules = [
 		line-height: 0;
 	}
 	.bt-portrait img {
-		width: 104px;
-		height: 104px;
+		width: 56px;
+		height: 56px;
 		object-fit: cover;
 		border: 2px solid var(--deco-brass-dim);
 		background: #000;
@@ -599,39 +634,43 @@ const comboRules = [
 	.bt-seat[data-active='true'] [data-seat-turn] {
 		display: block;
 	}
+	/* Rival card backs paint the shared standard artwork. Only the Poker page
+	   defines --card-back-image (mapped from the shop's equipped back), so an
+	   equipped Poker back never leaks into Big Two. */
 	.bt-backs {
-		display: flex;
+		display: inline-flex;
+		flex: none;
 	}
 	.bt-back {
-		width: 26px;
-		height: 38px;
-		border-radius: 3px;
+		width: 18px;
+		height: 26px;
+		border-radius: 2px;
 		border: 1px solid var(--deco-brass-dim);
-		background:
-			radial-gradient(circle at 50% 50%, #c8a55c33 0 4px, transparent 5px),
-			linear-gradient(135deg, #123a2b, #0b231a 55%, #123a2b);
+		background: #0a2620 var(--card-back-image, url('/images/poker/card-back.webp')) center / cover
+			no-repeat;
 	}
 	.bt-back + .bt-back {
-		margin-left: -16px;
+		margin-left: -12px;
 	}
 	.bt-back:nth-child(2) {
-		transform: translateY(2px);
+		translate: 0 2px;
 	}
 	.bt-back:nth-child(3) {
-		transform: translateY(4px);
+		translate: 0 4px;
 	}
 	.bt-seat-meta {
 		display: flex;
 		align-items: center;
-		gap: 8px;
+		gap: 7px;
 		margin: 0;
 		font-size: 11px;
 		text-transform: uppercase;
 		letter-spacing: 0.08em;
 		color: var(--deco-ivory-dim);
+		white-space: nowrap;
 	}
 	.bt-seat-count {
-		font-size: 18px;
+		font-size: 17px;
 		font-weight: 600;
 		color: var(--deco-brass-bright);
 	}
@@ -642,21 +681,49 @@ const comboRules = [
 		text-shadow: 0 0 12px rgba(255, 90, 70, 0.8);
 	}
 	.bt-pass {
-		padding: 6px 14px;
-		border-radius: 14px;
+		padding: 2px 9px;
+		border-radius: 10px;
 		border: 1px solid var(--deco-line);
 		background: #2a3a33;
 		color: var(--deco-ivory-dim);
-		font-size: 13px;
+		font-size: 12px;
 		font-weight: 600;
 	}
+	/* The human seat: ringed YOU badge by the hand, count + turn text. */
+	.bt-you-badge {
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		width: 52px;
+		height: 52px;
+		border-radius: 50%;
+		border: 2px solid var(--deco-brass-dim);
+		background: radial-gradient(circle at 35% 25%, #1d332a, #0a1510);
+		color: var(--deco-brass-bright);
+		font-size: 11px;
+		font-weight: 700;
+		letter-spacing: 0.1em;
+		text-transform: uppercase;
+	}
+	.bt-you[data-active='true'] {
+		border-color: var(--deco-brass-bright);
+		box-shadow:
+			0 0 0 3px rgba(228, 201, 136, 0.35),
+			0 0 28px rgba(228, 201, 136, 0.45);
+	}
+	.bt-you[data-active='true'] .bt-you-badge {
+		border-color: var(--deco-brass-bright);
+	}
 
-	/* ---- Centre lead ---- */
+	/* ---- Centre lead: fixed-height band — unused slots are hidden, the
+	   played combination centres, and the band never changes height between
+	   the empty and filled states. ---- */
 	.bt-lead {
 		display: flex;
 		flex-direction: column;
 		align-items: center;
-		gap: 10px;
+		gap: 6px;
+		width: 100%;
 		min-width: 0;
 	}
 	.bt-lead-line {
@@ -671,13 +738,18 @@ const comboRules = [
 		text-transform: uppercase;
 		color: var(--deco-brass-bright);
 	}
+	/* Lead cards size with the viewport so the band never crowds anything:
+	   5 × clamp(44px, 8vw, 78px) + gaps fits from 360 px up to the widest
+	   table without ever touching the rival row above it. */
 	.bt-lead-cards {
+		--bt-lead-w: clamp(44px, 8vw, 78px);
 		display: flex;
 		align-items: center;
 		justify-content: center;
 		gap: 8px;
 		width: 100%;
-		padding: 14px 18px;
+		height: calc(var(--bt-lead-w) * 1.5 + 16px);
+		padding: 8px 12px;
 		border: 1px solid rgba(200, 165, 92, 0.35);
 		background: rgba(6, 30, 22, 0.55);
 	}
@@ -686,8 +758,8 @@ const comboRules = [
 	   reaches into them. */
 	.bt-lead-cards :global(.card-slot),
 	.bt-lead-cards :global(.playing-card) {
-		width: 78px;
-		height: 117px;
+		width: var(--bt-lead-w);
+		height: calc(var(--bt-lead-w) * 1.5);
 	}
 	.bt-lead-prompt {
 		margin: 0;
@@ -697,7 +769,6 @@ const comboRules = [
 
 	/* ---- Readout + result ---- */
 	.bt-readout {
-		justify-self: center;
 		max-width: 100%;
 		margin: 0;
 		padding: 8px 16px;
@@ -714,7 +785,7 @@ const comboRules = [
 		flex-direction: column;
 		align-items: center;
 		gap: 4px;
-		padding: 10px 18px;
+		padding: 8px 16px;
 		border: 1px solid var(--deco-brass-dim);
 		background: rgba(6, 30, 22, 0.9);
 		text-align: center;
@@ -731,12 +802,24 @@ const comboRules = [
 		color: var(--deco-brass-bright);
 	}
 
-	/* ---- Fanned hand ---- */
+	/* ---- Fanned hand, with the human seat riding beside it ---- */
+	.bt-hand-row {
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		gap: 14px;
+		width: 100%;
+		min-width: 0;
+	}
 	.bt-hand {
 		--bt-card-w: 96px;
 		/* Step shrinks with the container so 13 cards never overflow; capped at
-		   the mockup's 66px on wide tables. */
+		   the mockup's 66px on wide tables. Full width: as a flex item of the
+		   hand row a shrink-to-fit width would make the step's percentage
+		   cyclic and collapse the fan to a single card width. */
 		--bt-step: min(calc((100% - var(--bt-card-w)) / 12), 66px);
+		width: 100%;
+		min-width: 0;
 		display: flex;
 		justify-content: center;
 		padding-top: 26px;
@@ -797,11 +880,12 @@ const comboRules = [
 		display: flex;
 		flex-wrap: wrap;
 		justify-content: center;
+		align-items: center;
 		gap: 14px;
 	}
 	.bt-btn {
 		min-width: 130px;
-		padding: 14px 18px;
+		padding: 12px 18px;
 		font-size: 15px;
 		font-weight: 600;
 		text-transform: uppercase;
@@ -812,10 +896,17 @@ const comboRules = [
 		border: 1px solid var(--deco-oxblood-bright);
 		color: #f3c9c4;
 	}
+	/* Hint and Sort share the framed chip look of Pass/Play (deco-btn alone is
+	   frameless). Labels never break mid-word — Japanese ヒント/並べ替え wrap
+	   ugly at phone widths without keep-all. */
 	.bt-btn-ghost {
 		min-width: 64px;
-		padding: 14px 12px;
-		letter-spacing: 0.1em;
+		padding: 12px 14px;
+		border: 1px solid var(--tc-line);
+		background: linear-gradient(#1c2621, #080d0b);
+		letter-spacing: 0.08em;
+		white-space: nowrap;
+		word-break: keep-all;
 	}
 	.bt-actions button:disabled,
 	.bt-stake-row button:disabled {
@@ -840,16 +931,15 @@ const comboRules = [
 		text-align: center;
 	}
 
-	/* Phone-only footer note (revealed in the media query below). */
+	/* Phone-only footer note (revealed in the compact query below). */
 	.bt-phone-note {
 		display: none;
 	}
 
-	/* ---- Phone: rivals in a compact top row, everything centred below ---- */
-	@media (max-width: 640px) {
-		/* The shared cabinet CSS already shrinks the header and hides the
-		   .tc-top pills below 640px; only what it cannot express is repeated
-		   here, prefixed with .big-two-cabinet so it wins the cascade. */
+	/* ---- Compact widths (≤700px: the 390/360 reference phones, plus the
+	   641–700 span of W7). The single-row layout already holds at every
+	   width — this query only tightens sizes. ---- */
+	@media (max-width: 700px) {
 		.big-two-cabinet .tc-back {
 			font-size: 0;
 			gap: 0;
@@ -859,9 +949,20 @@ const comboRules = [
 			font-size: 14px;
 			letter-spacing: 0.24em;
 		}
-		/* Re-hide the header pills: the shared `.tc-top { display: none }` rule
-		   loses the cascade to the page's scoped `.bt-pill { display: flex }`. */
-		.bt-pill {
+		/* The suit order moves to the footer note; the chosen stake STAYS in
+		   the top bar as a compact pill (icon dropped for width). The shared
+		   `.tc-top { display: none }` rule loses the cascade to the page's
+		   scoped `.bt-pill { display: flex }`, so both pills need explicit
+		   rules here. */
+		.bt-suits-pill {
+			display: none;
+		}
+		#big-two-stake-readout {
+			font-size: 11px;
+			padding: 4px 8px;
+			gap: 4px;
+		}
+		#big-two-stake-readout :global(svg) {
 			display: none;
 		}
 		.bt-phone-note {
@@ -869,65 +970,60 @@ const comboRules = [
 			align-items: center;
 			justify-content: center;
 			gap: 8px;
-			margin: 14px 0 0;
+			margin: 10px 0 0;
 			font-size: 12px;
 			color: var(--deco-muted);
 		}
 		.bt-stage {
-			grid-template-columns: repeat(3, minmax(0, 1fr));
-			grid-template-areas:
-				'seat1 seat2 seat3'
-				'lead lead lead'
-				'readout readout readout'
-				'result result result'
-				'hand hand hand'
-				'actions actions actions';
-			gap: 12px 6px;
+			gap: 8px;
 		}
-		.bt-seat-1,
-		.bt-seat-2,
-		.bt-seat-3 {
-			justify-self: center;
-			padding: 8px;
+		.bt-rivals {
+			gap: 6px;
+		}
+		.bt-seat {
+			padding: 6px 7px;
+			gap: 4px;
 		}
 		.bt-portrait img {
-			width: 72px;
-			height: 72px;
+			width: 48px;
+			height: 48px;
+		}
+		/* Phone mockup: portrait + backs + count + pass bubble; the name is
+		   the section's accessible label. Backs shrink so three chips and
+		   their bubbles always share one row. */
+		.bt-seat-name {
+			display: none;
 		}
 		.bt-back {
-			width: 20px;
-			height: 29px;
+			width: 16px;
+			height: 23px;
 		}
 		.bt-back + .bt-back {
-			margin-left: -12px;
+			margin-left: -11px;
 		}
 		.bt-seat-meta {
+			gap: 5px;
+		}
+		.bt-pass {
+			padding: 1px 7px;
 			font-size: 11px;
-			flex-direction: column;
-			gap: 2px;
 		}
 		.bt-seat-count {
 			font-size: 15px;
 		}
-		.bt-pass {
-			position: static;
-			padding: 4px 10px;
-			font-size: 12px;
-		}
 		.bt-lead-line {
 			font-size: 12px;
 		}
-		.bt-lead-cards {
-			padding: 10px 12px;
-			gap: 6px;
-		}
-		.bt-lead-cards :global(.card-slot),
-		.bt-lead-cards :global(.playing-card) {
-			width: 56px;
-			height: 84px;
-		}
 		.bt-readout {
 			font-size: 13px;
+		}
+		.bt-you-badge {
+			width: 44px;
+			height: 44px;
+		}
+		.bt-hand-row {
+			flex-direction: column;
+			gap: 4px;
 		}
 		.bt-hand {
 			--bt-card-w: 62px;
@@ -939,7 +1035,7 @@ const comboRules = [
 		}
 		.bt-btn {
 			min-width: 0;
-			padding: 12px 8px;
+			padding: 12px 10px;
 			font-size: 13px;
 			letter-spacing: 0.12em;
 		}
@@ -947,10 +1043,24 @@ const comboRules = [
 		.bt-btn-play {
 			flex: 1 1 0;
 		}
+		/* W11: size Hint/Sort to their labels — Japanese 並べ替え must never
+		   break mid-word. */
 		.bt-btn-ghost {
-			flex: 0 0 54px;
-			min-width: 54px;
-			padding: 12px 6px;
+			flex: 0 0 auto;
+			padding: 12px 8px;
+			letter-spacing: 0.04em;
+		}
+	}
+
+	/* 360 px: keep the header tools on one line even with the widest stake
+	   readout ("25 chips / point") so the compact top bar never wraps. */
+	@media (max-width: 380px) {
+		.big-two-cabinet .tc-tools {
+			gap: 4px;
+		}
+		#big-two-stake-readout {
+			font-size: 10px;
+			padding: 3px 6px;
 		}
 	}
 

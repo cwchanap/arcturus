@@ -133,6 +133,8 @@ export function createBigTwoClient(deps: BigTwoClientDependencies): void {
 
 	const stakeButtons = new Map<number, HTMLButtonElement>();
 	const stakeReasons = new Map<number, HTMLElement>();
+	/** Whole stake board (options, Deal, max-loss): hidden outside `selecting`. */
+	const stakesBoard = root.querySelector<HTMLElement>('[data-stakes-board]');
 	for (const button of root.querySelectorAll<HTMLButtonElement>('[data-stake]')) {
 		const stake = Number(button.dataset.stake);
 		if (Number.isFinite(stake)) stakeButtons.set(stake, button);
@@ -335,6 +337,7 @@ export function createBigTwoClient(deps: BigTwoClientDependencies): void {
 		renderHand(display, picked);
 		renderLead(view);
 		renderRivals(view);
+		renderYou(view, humanTurn);
 		renderActions(view, humanTurn, analysis, check);
 		renderResult();
 		renderReadout(view, humanTurn, analysis, picked, check);
@@ -343,6 +346,10 @@ export function createBigTwoClient(deps: BigTwoClientDependencies): void {
 
 	function renderStakes(): void {
 		const selecting = session.phase === 'selecting';
+		// Render-time phase toggle (W3): during a hand only the live state
+		// (top-bar stake mirror, dock, lead) stays on screen; the board, Deal
+		// and max-loss line belong to stake selection alone.
+		if (stakesBoard) stakesBoard.hidden = !selecting;
 		let anyAffordable = false;
 		for (const [stake, button] of stakeButtons) {
 			const error = stakeError(stake, session.balance);
@@ -416,7 +423,10 @@ export function createBigTwoClient(deps: BigTwoClientDependencies): void {
 			if (lead && card) {
 				setSlotState(slot, 'card', { rank: rankLabel(card.rank), suit: card.suit });
 			} else {
-				setSlotState(slot, 'placeholder');
+				// Unused lead slots disappear entirely (never dashed "?"
+				// placeholders); the fixed-height lead band keeps its shape and
+				// the played combination stays centred.
+				setSlotState(slot, 'hidden');
 			}
 		}
 		if (leadPromptEl) {
@@ -448,6 +458,17 @@ export function createBigTwoClient(deps: BigTwoClientDependencies): void {
 			const bubble = section.querySelector<HTMLElement>('[data-seat-pass]');
 			if (bubble) bubble.hidden = !(session.phase === 'playing' && passBubbles.has(seat));
 		}
+	}
+
+	/** The human seat near the hand: count plus the turn ring text. Human
+	    time is unlimited — the seat only marks whose turn it is. */
+	function renderYou(view: BigTwoTurnView | null, humanTurn: boolean): void {
+		const section = seatSections.get(0);
+		if (!section) return;
+		section.setAttribute('data-active', String(humanTurn));
+		const count = view !== null ? view.remaining[0] : 13;
+		const countEl = section.querySelector<HTMLElement>('[data-seat-count]');
+		if (countEl) countEl.textContent = String(count);
 	}
 
 	function renderActions(

@@ -176,6 +176,23 @@ describe('big-two table page contract', () => {
 		// The eight combo rows pair the shared combo names with drawer-only
 		// descriptions, weakest to strongest.
 		expect(src.match(/rules[A-Za-z]+Desc/g)?.length).toBe(8);
+		// The <dl> is the list the ordering key describes: the five-card
+		// categories sit in engine order — straight, flush, full house, four of
+		// a kind, straight flush — after the three small plays.
+		expect(
+			(src.match(/nameKey: 'combo[A-Za-z]+'/g) ?? []).map((entry) =>
+				entry.slice("nameKey: '".length, -1),
+			),
+		).toEqual([
+			'comboSingle',
+			'comboPair',
+			'comboTriple',
+			'comboStraight',
+			'comboFlush',
+			'comboFullHouse',
+			'comboFourOfKind',
+			'comboStraightFlush',
+		]);
 	});
 
 	test('rules drawer keys are non-empty and placeholder-free in every locale', () => {
@@ -198,6 +215,46 @@ describe('big-two table page contract', () => {
 			'rulesScoring',
 			'rulesEntry',
 		];
+		// Per-locale wording markers: the ordering statement and the response
+		// rule must hold in EVERY locale, and the five-card categories the
+		// ordering statement describes are pinned in engine order (straight,
+		// flush, full house, four of a kind, straight flush) in the locale's
+		// own words.
+		const rulesWording: Record<
+			Locale,
+			{ order: string; fiveCardOrder: string[]; sameCount: string; flushBeatsStraight: string }
+		> = {
+			en: {
+				order: 'weakest to strongest',
+				fiveCardOrder: ['Straight', 'Flush', 'Full House', 'Four of a Kind', 'Straight Flush'],
+				sameCount: 'same number of cards',
+				flushBeatsStraight: 'flush beats a straight',
+			},
+			'zh-Hant': {
+				order: '由弱到強',
+				fiveCardOrder: ['順子', '同花', '葫蘆', '鐵支', '同花順'],
+				sameCount: '相同張數',
+				flushBeatsStraight: '同花可蓋過順子',
+			},
+			'zh-Hans': {
+				order: '由弱到强',
+				fiveCardOrder: ['顺子', '同花', '葫芦', '铁支', '同花顺'],
+				sameCount: '相同张数',
+				flushBeatsStraight: '同花可盖过顺子',
+			},
+			ja: {
+				order: '弱い順',
+				fiveCardOrder: [
+					'ストレート',
+					'フラッシュ',
+					'フルハウス',
+					'フォーカード',
+					'ストレートフラッシュ',
+				],
+				sameCount: '同じ枚数',
+				flushBeatsStraight: 'フラッシュはストレートに勝ち',
+			},
+		};
 		for (const locale of SUPPORTED_LOCALES) {
 			const branch = BIG_TWO_MESSAGES[locale] as Record<string, string>;
 			const t = bigTwoTranslator(locale);
@@ -216,14 +273,27 @@ describe('big-two table page contract', () => {
 				ja: '同じ役',
 			};
 			expect(t('rulesCombosIntro')).not.toContain(bannedSameCategoryWording[locale]);
+			// The ordering statement must be explicit in this locale, the five-card
+			// categories it describes must carry this locale's own words in engine
+			// order, and the response rule must state the same-count guard and the
+			// flush-beats-straight example here too.
+			expect(t('rulesCombosOrder')).toContain(rulesWording[locale].order);
+			expect(
+				[
+					'comboStraight',
+					'comboFlush',
+					'comboFullHouse',
+					'comboFourOfKind',
+					'comboStraightFlush',
+				].map((key) => branch[key]),
+			).toEqual(rulesWording[locale].fiveCardOrder);
+			expect(t('rulesCombosIntro')).toContain(rulesWording[locale].sameCount);
+			expect(t('rulesCombosIntro')).toContain(rulesWording[locale].flushBeatsStraight);
 		}
-		// The response rule states the engine truth: same card count, higher
-		// rank/suit for small plays, and a stronger five-card category wins.
+		// English authoring copy beyond the per-locale markers above: the
+		// small-play response rule names the higher rank/suit decision.
 		const en = bigTwoTranslator('en');
-		expect(en('rulesCombosIntro')).toContain('same number of cards');
 		expect(en('rulesCombosIntro')).toContain('higher rank');
-		expect(en('rulesCombosIntro')).toContain('flush beats a straight');
-		expect(en('rulesCombosOrder')).toContain('weakest');
 		// The engine facts the drawer must state, in the English authoring copy:
 		// suit order glyphs, the three scoring multipliers and the 39× entry rule.
 		expect(en('rulesSuitOrder')).toContain('♦ ‹ ♣ ‹ ♥ ‹ ♠');

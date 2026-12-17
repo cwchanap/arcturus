@@ -330,6 +330,21 @@ function stepOnce(timers: ReturnType<typeof createTimers>): void {
 	else timers.advance(450);
 }
 
+/**
+ * Dispatch a real click that bypasses the disabled attribute: happy-dom's
+ * `.click()` refuses to dispatch on disabled buttons, and its HTMLButtonElement
+ * also drops dispatched MouseEvent clicks on them — a plain Event reaches the
+ * handler, so a guard inside it is actually exercised.
+ */
+function forceClick(element: HTMLElement): void {
+	element.dispatchEvent(new happyWindow.Event('click') as unknown as Event);
+}
+
+/** Let queued settlement promises resolve before asserting call counts. */
+async function flushMicrotasks(): Promise<void> {
+	await Promise.resolve();
+}
+
 interface MockResponse {
 	ok: boolean;
 	status: number;
@@ -1315,55 +1330,64 @@ describe('createBigTwoClient — single settlement per hand', () => {
 		}
 	});
 
-	test('an abandoned or re-initialized hand never settles', () => {
+	test('an abandoned or re-initialized hand never settles', async () => {
 		localStorage.clear();
 		installFetch();
 		const settlementCalls: CompleteRoundCall[] = [];
 		const spy = installSettlementSpy(settlementCalls);
-		const recordedA: Array<() => void> = [];
+		const timers = createTimers();
 		const rootA = buildBigTwoDOM(1000);
 		try {
 			createBigTwoClient({
 				root: rootA,
 				createSettlement: spy.createSettlement,
-				schedule: (fn) => {
-					recordedA.push(fn);
-					return recordedA.length;
-				},
-				cancel: () => {},
-				random: makeRng(219),
+				schedule: timers.schedule,
+				cancel: timers.cancel,
+				random: makeRng(2),
 			});
 
-			// Deal and play a few bot turns, then abandon the page mid-hand.
+			// Deal and play a few bot turns: an active hand with a live bot
+			// timer pending, mid-hand.
 			stakeButton(5).click();
 			dealButton().click();
-			for (let index = 0; index < 6; index += 1) recordedA[index]?.();
+			expect(timers.pending()).toBe(1);
+			timers.advance(450);
+			timers.advance(450);
 			expect(resultEl().hidden).toBe(true);
+			expect(timers.pending()).toBe(1);
 			expect(settlementCalls).toEqual([]);
 
-			// The page is gone; any leaked timer keeps firing into the detached
-			// session — it must never settle a hand that never completed.
+			// Abandoning the page fires pagehide — the very event the client
+			// listens to — and it must cancel the pending bot timer.
+			happyWindow.dispatchEvent(new happyWindow.Event('pagehide') as unknown as Event);
+			expect(timers.pending()).toBe(0);
+
+			// Advance past any surviving schedule and flush microtasks: nothing
+			// fires and nothing settles.
+			timers.advance(10 * 450);
+			await flushMicrotasks();
+			expect(settlementCalls).toEqual([]);
+
+			// The page is gone; nothing left behind settles either.
 			rootA.remove();
-			for (let index = 0; index < 6; index += 1) recordedA[index]?.();
+			timers.advance(10 * 450);
+			await flushMicrotasks();
 			expect(settlementCalls).toEqual([]);
 
 			// Reload-equivalent re-init: a fresh client owes nothing for hand A.
 			const rootB = buildBigTwoDOM(1000);
 			try {
-				const recordedB: Array<() => void> = [];
+				const timersB = createTimers();
 				createBigTwoClient({
 					root: rootB,
 					createSettlement: spy.createSettlement,
-					schedule: (fn) => {
-						recordedB.push(fn);
-						return recordedB.length;
-					},
-					cancel: () => {},
-					random: makeRng(219),
+					schedule: timersB.schedule,
+					cancel: timersB.cancel,
+					random: makeRng(2),
 				});
 				stakeButton(5).click();
 				dealButton().click();
-				for (let index = 0; index < 3; index += 1) recordedB[index]?.();
+				for (let step = 0; step < 3; step += 1) stepOnce(timersB);
 				expect(resultEl().hidden).toBe(true);
 				expect(settlementCalls).toEqual([]);
 			} finally {
@@ -1398,26 +1422,38 @@ describe('createBigTwoClient — single settlement per hand', () => {
 			expect(settlementCalls).toHaveLength(1);
 
 			// While the controller is blocked the redeal control is disabled and
-			// its handler refuses: the finished hand stays untouched.
+			// its handler refuses: the finished hand stays untouched. A disabled
+			// button swallows .click(), so dispatch a real click event that
+			// bypasses the attribute — otherwise the guard would go untested.
 			spy.setBlocked(true);
 			spy.render();
 			expect(newHandButton().hidden).toBe(false);
 			expect(newHandButton().disabled).toBe(true);
-			newHandButton().click();
+			forceClick(newHandButton());
 			expect(resultEl().hidden).toBe(false);
+			expect(resultPart('winner').textContent).toBe('Rock wins the hand.');
+			expect(resultPart('balance').textContent).toBe('961 chips');
 			expect(leadAuthor()).toBe('Rock');
+			expect(leadCombo()).not.toBe('—');
+			expect(visibleCardIds()).toHaveLength(13);
+			expect(readoutEl().textContent).toBe('Hand complete.');
+			expect(stakeButton(1).disabled).toBe(true); // no stake board revealed
+			expect(dealButton().disabled).toBe(true);
 			expect(settlementCalls).toHaveLength(1);
 
 			// Unblock, then adopt an authoritative balance: the real controller
 			// renders right after adopting, and the finished banner re-renders
-			// with the adopted balance; New Hand re-validates affordability.
+			// with the adopted balance; New Hand re-validates affordability. The
+			// same direct dispatch now DOES start the new hand, proving the
+			// blocked assertions above are discriminating.
 			spy.setBlocked(false);
 			spy.adopt(100);
 			spy.render();
 			expect(resultEl().hidden).toBe(false);
 			expect(resultPart('balance').textContent).toBe('100 chips');
 			expect(resultPart('delta').textContent).toBe('−39 chips');
-			newHandButton().click();
+			expect(newHandButton().disabled).toBe(false);
+			forceClick(newHandButton());
 			expect(resultEl().hidden).toBe(true);
 			expect(balanceEl().textContent).toBe('100 chips');
 			expect(stakeButton(1).disabled).toBe(false);

@@ -78,6 +78,28 @@ export const BIG_TWO_MESSAGES = defineMessages({
 		settlementFailed: 'Settlement failed. Retry or reset before starting another round.',
 		retryingSettlement: 'Retrying settlement...',
 		settlementRetryFailed: 'Settlement failed again. Retry or reset before starting another round.',
+		rulesLabel: 'Rules',
+		rulesTitle: 'Big Two rules',
+		rulesOpenLead:
+			'The 3♦ opens every hand. Whoever holds it plays first, and that very first play must include the 3♦.',
+		rulesSuitOrder:
+			'Equal ranks break by suit: ♦ ‹ ♣ ‹ ♥ ‹ ♠. The 2 is the highest rank, above the ace.',
+		rulesCombosIntro:
+			'A response must use the same number of cards and the same category, and beat the lead.',
+		rulesSingleDesc: 'One card — the higher rank wins.',
+		rulesPairDesc: 'Two cards of one rank.',
+		rulesTripleDesc: 'Three cards of one rank.',
+		rulesStraightDesc: 'Five consecutive ranks, from 3 up to A.',
+		rulesFlushDesc: 'Five cards of one suit.',
+		rulesFullHouseDesc: 'A triple plus a pair; the triple rank decides.',
+		rulesFourOfKindDesc: 'Four of a kind plus any fifth card.',
+		rulesStraightFlushDesc: 'Five consecutive cards of one suit.',
+		rulesPassing:
+			'You cannot pass on your own lead. Once the other three players pass in a row, the trick clears and the last player to play leads anything.',
+		rulesScoring:
+			'Every loser pays remaining cards × stake × multiplier: 1–9 cards ×1, 10–12 cards ×2, 13 cards ×3. The winner collects the total. The first to empty their hand wins.',
+		rulesEntry:
+			'A stake is only offered when your balance covers 39 × the stake — the most one hand can cost.',
 	},
 	'zh-Hant': {
 		rejectNotYourTurn: '還沒到你的回合。',
@@ -141,6 +163,23 @@ export const BIG_TWO_MESSAGES = defineMessages({
 		settlementFailed: '結算失敗。請重試或重設後再開始新一局。',
 		retryingSettlement: '正在重試結算…',
 		settlementRetryFailed: '結算再次失敗。請重試或重設後再開始新一局。',
+		rulesLabel: '規則',
+		rulesTitle: '鋤大D規則',
+		rulesOpenLead: '每局由 3♦ 開出。持有 3♦ 者首先出牌，且首次出牌必須包含 3♦。',
+		rulesSuitOrder: '同點數以花色分大小：♦ ‹ ♣ ‹ ♥ ‹ ♠。2 是最大點數，比 A 還大。',
+		rulesCombosIntro: '跟牌必須張數與牌型相同，並蓋過領出的牌。',
+		rulesSingleDesc: '單張——點數較大者勝。',
+		rulesPairDesc: '同點數的兩張牌。',
+		rulesTripleDesc: '同點數的三張牌。',
+		rulesStraightDesc: '五張連續點數，由 3 連至 A。',
+		rulesFlushDesc: '五張同花色。',
+		rulesFullHouseDesc: '三條加一對，以三條的點數定勝負。',
+		rulesFourOfKindDesc: '四條加任意一張牌。',
+		rulesStraightFlushDesc: '五張同花色且點數連續。',
+		rulesPassing: '自己領出時不能過牌。其餘三家連續過牌後，該輪結束，由最後出牌者領出任意牌型。',
+		rulesScoring:
+			'每位輸家支付剩餘張數 × 注碼 × 倍數：1–9 張 ×1、10–12 張 ×2、13 張 ×3。贏家收走總和，最先出完手牌者勝。',
+		rulesEntry: '只有當餘額足以支付 39 × 注碼（單局最高損失）時，才會提供該注碼。',
 	},
 	'zh-Hans': {
 		rejectNotYourTurn: '还没到你的回合。',
@@ -204,6 +243,23 @@ export const BIG_TWO_MESSAGES = defineMessages({
 		settlementFailed: '结算失败。请重试或重置后再开始新一局。',
 		retryingSettlement: '正在重试结算…',
 		settlementRetryFailed: '结算再次失败。请重试或重置后再开始新一局。',
+		rulesLabel: '规则',
+		rulesTitle: '锄大地规则',
+		rulesOpenLead: '每局由 3♦ 开出。持有 3♦ 者首先出牌，且首次出牌必须包含 3♦。',
+		rulesSuitOrder: '同点数以花色分大小：♦ ‹ ♣ ‹ ♥ ‹ ♠。2 是最大点数，比 A 还大。',
+		rulesCombosIntro: '跟牌必须张数与牌型相同，并盖过领出的牌。',
+		rulesSingleDesc: '单张——点数较大者胜。',
+		rulesPairDesc: '同点数的两张牌。',
+		rulesTripleDesc: '同点数的三张牌。',
+		rulesStraightDesc: '五张连续点数，由 3 连至 A。',
+		rulesFlushDesc: '五张同花色。',
+		rulesFullHouseDesc: '三条加一对，以三条的点数定胜负。',
+		rulesFourOfKindDesc: '四条加任意一张牌。',
+		rulesStraightFlushDesc: '五张同花色且点数连续。',
+		rulesPassing: '自己领出时不能过牌。其余三家连续过牌后，该轮结束，由最后出牌者领出任意牌型。',
+		rulesScoring:
+			'每位输家支付剩余张数 × 注码 × 倍数：1–9 张 ×1、10–12 张 ×2、13 张 ×3。赢家收走总和，最先出完手牌者胜。',
+		rulesEntry: '只有当余额足以支付 39 × 注码（单局最高损失）时，才会提供该注码。',
 	},
 	ja: {
 		rejectNotYourTurn: 'まだあなたの番ではありません。',
@@ -269,6 +325,26 @@ export const BIG_TWO_MESSAGES = defineMessages({
 		retryingSettlement: '決済を再試行中…',
 		settlementRetryFailed:
 			'決済の再試行に失敗しました。再試行するか、リセットしてから次のラウンドを始めてください。',
+		rulesLabel: 'ルール',
+		rulesTitle: 'ビッグツーのルール',
+		rulesOpenLead:
+			'各局は 3♦ で始まります。3♦ を持つプレイヤーが最初に出し、その最初の出し札に 3♦ を含める必要があります。',
+		rulesSuitOrder: '同じ数字はスートで決まります：♦ ‹ ♣ ‹ ♥ ‹ ♠。2 は A より強い最強の数字です。',
+		rulesCombosIntro: '応答はリードと同じ枚数・同じ役で、リードを超える必要があります。',
+		rulesSingleDesc: 'カード 1 枚——数字が大きい方が勝ちます。',
+		rulesPairDesc: '同じ数字の 2 枚。',
+		rulesTripleDesc: '同じ数字の 3 枚。',
+		rulesStraightDesc: '3 から A までの 5 枚連続数字。',
+		rulesFlushDesc: '同じスートの 5 枚。',
+		rulesFullHouseDesc: 'スリーカード＋ペア。スリーカードの数字で比較します。',
+		rulesFourOfKindDesc: 'フォーカード＋キッカー 1 枚。',
+		rulesStraightFlushDesc: '同じスートの 5 枚連続数字。',
+		rulesPassing:
+			'自分のリードではパスできません。他の 3 人が続けてパスするとトリックは流れ、最後に出したプレイヤーが任意の役でリードします。',
+		rulesScoring:
+			'各敗者は残り枚数 × ステークス × 倍率を支払います：1–9 枚 ×1、10–12 枚 ×2、13 枚 ×3。勝者が合計を受け取り、最初に手札を空にした人が勝ちです。',
+		rulesEntry:
+			'残高が 39 × ステークス（1 局の最大損失）に満たない場合、そのステークスは選べません。',
 	},
 });
 

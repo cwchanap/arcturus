@@ -751,9 +751,15 @@ const comboRules = [
 		border-radius: 7px;
 		background: none;
 		cursor: pointer;
-		transition:
-			transform 0.15s,
-			box-shadow 0.15s;
+	}
+	/* Motion is opt-in: the fan never animates under prefers-reduced-motion:
+	   reduce (the global reset would crush the transition anyway). */
+	@media (prefers-reduced-motion: no-preference) {
+		.big-two-card {
+			transition:
+				translate 0.15s,
+				box-shadow 0.15s;
+		}
 	}
 	/* --bt-step is the distance between card starts, so the overlap margin is
 	   step minus card width; without flex: 0 0 auto the row shrinks instead. */
@@ -764,12 +770,14 @@ const comboRules = [
 		outline: 2px solid var(--deco-brass-bright);
 		outline-offset: 2px;
 	}
-	/* The lift rides transform alone: DOM order keeps the right neighbour
-	   painting on top, so the raised card slides up BENEATH it and never
-	   covers any neighbour's corner index (a z-index raise would). The
-	   brass ring on the exposed strip marks the selection instead. */
+	/* The lift rides the individual `translate` property: the global reduced
+	   motion reset zeroes :hover/:focus `transform`, which would cancel a
+	   transform-based lift, but never touches `translate`. DOM order keeps the
+	   right neighbour painting on top, so the raised card slides up BENEATH it
+	   and never covers any neighbour's corner index (a z-index raise would).
+	   The brass ring on the exposed strip marks the selection instead. */
 	.big-two-card[aria-pressed='true'] {
-		transform: translateY(-22px);
+		translate: 0 -22px;
 		box-shadow:
 			0 0 0 2px var(--deco-brass-bright),
 			0 10px 18px rgba(0, 0, 0, 0.55),

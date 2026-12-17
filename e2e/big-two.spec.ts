@@ -268,6 +268,49 @@ test.describe('Big Two guest', () => {
 		expect(blocked).toEqual([]);
 	});
 
+	test('reduced motion keeps the selected-card lift and leaves neighbour indices exposed', async ({
+		page,
+	}) => {
+		await page.emulateMedia({ reducedMotion: 'reduce' });
+		await installSeededDeal(page, 219);
+		await page.goto('/games/big-two', { waitUntil: 'domcontentloaded' });
+		await expect(page.locator('#big-two-root')).toHaveAttribute('data-guest-mode', 'true');
+		await chooseStakeAndDeal(page, 5);
+		await expect(page.locator('#big-two-hand button.big-two-card:visible')).toHaveCount(13);
+
+		// Seed 219 deals seat 0 the 3♦, so the dealt fan is interactive at once.
+		// Keyboard selection must still LIFT the card under reduced motion: the
+		// lift rides the `translate` property, which the global reduced-motion
+		// :hover/:focus transform reset does not touch.
+		const card = page.locator('#big-two-hand button.big-two-card:visible').nth(6);
+		await card.focus(); // may scroll the fan into view — measure after it settles
+		const before = await card.evaluate((el) => el.getBoundingClientRect().top);
+		await page.keyboard.press('Space');
+		await expect(card).toHaveAttribute('aria-pressed', 'true');
+		const after = await card.evaluate((el) => el.getBoundingClientRect().top);
+		expect(Math.round(before - after)).toBe(22);
+
+		// The right neighbour's corner index stays unobstructed: hit-testing its
+		// centre must land inside the neighbour, never on the raised card (the
+		// lift slides the card up BENEATH the DOM-later neighbour).
+		const covered = await page.evaluate(() => {
+			const cards = [
+				...document.querySelectorAll<HTMLButtonElement>('#big-two-hand button.big-two-card'),
+			].filter((el) => !el.hidden);
+			const raisedIndex = cards.findIndex((el) => el.getAttribute('aria-pressed') === 'true');
+			const neighbour = cards[raisedIndex + 1];
+			if (!neighbour) return 'no right neighbour';
+			const corner = neighbour.querySelector('.card-corner-top');
+			if (!corner) return 'no corner index';
+			const rect = corner.getBoundingClientRect();
+			const hit = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
+			return hit !== null && neighbour.contains(hit)
+				? null
+				: `covered by ${hit?.className ?? 'nothing'}`;
+		});
+		expect(covered).toBeNull();
+	});
+
 	test('a 38-chip bankroll is out of chips until the guest reset restores practice chips', async ({
 		page,
 	}) => {

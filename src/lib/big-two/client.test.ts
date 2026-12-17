@@ -1,5 +1,12 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import { Window } from 'happy-dom';
+import { getDocumentLocale } from '../i18n/locale';
+import { formatChips } from '../i18n/messages/common';
+import { canOfferGuestReset, resetGuestBankroll } from '../public-game-session';
+import {
+	createPublicGameSettlementController,
+	type PublicGameSettlementController,
+} from '../wallet';
 import { initBigTwoClient, createBigTwoClient } from './client';
 import { STAKES } from './table';
 
@@ -1008,6 +1015,466 @@ describe('createBigTwoClient — guest table flow', () => {
 			expect(maxLossEl().textContent).toBe(
 				'Chips are staked per remaining card. One hand can cost at most 390 chips.',
 			);
+		} finally {
+			root.remove();
+		}
+	});
+});
+
+// ---------------------------------------------------------------------------
+// Single settlement per hand (HPA-1064): the finished session must commit and
+// render BEFORE `completeRound(netDelta, localBalance)` runs, the call must
+// happen exactly once per completed hand and never on abandonment. All of it
+// is proven against real seeded hands through an injected recording
+// controller — the wallet's own retry/idempotency tests are not duplicated.
+// ---------------------------------------------------------------------------
+interface CompleteRoundCall {
+	netDelta: number;
+	localBalance: number;
+	/** DOM state at spy entry: proves the finished session committed first. */
+	resultHiddenAtEntry: boolean;
+	readoutAtEntry: string;
+}
+
+interface SettlementSpy {
+	createSettlement: (
+		options: Parameters<typeof createPublicGameSettlementController>[0],
+	) => PublicGameSettlementController;
+	/** The captured `options.render` — re-render without a user event. */
+	render: () => void;
+	/** The captured `options.onAdoptBalance` — adopt an authoritative balance. */
+	adopt: (balance: number) => void;
+	/** The captured `options.onResetRound` — the recovery reset path. */
+	resetRound: () => void;
+	setBlocked: (value: boolean) => void;
+}
+
+/**
+ * Recording settlement controller with the real shape. Captures the client's
+ * adoption/reset hooks, mirrors the real `syncBalance` DOM sync and gates a
+ * guest reset on the same balance rule as the real controller.
+ */
+function installSettlementSpy(
+	calls: CompleteRoundCall[],
+	options: { guestMode?: boolean; userId?: string } = {},
+): SettlementSpy {
+	const guestMode = options.guestMode ?? true;
+	const userId = options.userId ?? 'anonymous';
+	let renderHook: () => void = () => {};
+	let adoptHook: (balance: number) => void = () => {};
+	let resetHook: () => void = () => {};
+	let blocked = false;
+	const controller: PublicGameSettlementController = {
+		isGuestMode: guestMode,
+		clientUserId: userId,
+		startingBalance: 1000,
+		get isBlocked() {
+			return blocked;
+		},
+		statusMessage: null,
+		syncBalance(balance: number) {
+			const locale = getDocumentLocale(document);
+			const primary = document.getElementById('chip-balance');
+			if (primary) primary.textContent = formatChips(balance, locale);
+			document.querySelectorAll<HTMLElement>('[data-chip-balance]').forEach((el) => {
+				el.textContent = formatChips(balance, locale);
+			});
+		},
+		completeRound: async (netDelta, localBalance) => {
+			calls.push({
+				netDelta,
+				localBalance,
+				resultHiddenAtEntry: Boolean(resultEl().hidden),
+				readoutAtEntry: readoutEl().textContent ?? '',
+			});
+		},
+		resetGuestBalance(localBalance: number): boolean {
+			if (!guestMode || !canOfferGuestReset(true, localBalance)) return false;
+			adoptHook(resetGuestBankroll('big-two', userId));
+			return true;
+		},
+	};
+	return {
+		createSettlement: (creationOptions) => {
+			renderHook = creationOptions.render;
+			adoptHook = creationOptions.onAdoptBalance;
+			resetHook = creationOptions.onResetRound;
+			return controller;
+		},
+		render: () => renderHook(),
+		adopt: (balance) => adoptHook(balance),
+		resetRound: () => resetHook(),
+		setBlocked: (value) => {
+			blocked = value;
+		},
+	};
+}
+
+/** One hint-following human step: Hint, then commit its play or its pass. */
+function followHint(): void {
+	hintButton().click();
+	if (!playButton().disabled) playButton().click();
+	else if (!passButton().disabled) passButton().click();
+	else throw new Error(`Hint produced no legal move: ${readoutEl().textContent}`);
+}
+
+/** Drive an active hand to the result: the human follows Hint, bots fire. */
+function playToResult(timers: ReturnType<typeof createTimers>): void {
+	for (let steps = 0; steps < 400; steps += 1) {
+		if (!resultEl().hidden) return;
+		if (!hintButton().disabled) followHint();
+		else timers.advance(450);
+	}
+	throw new Error('Hand never finished within 400 steps');
+}
+
+/**
+ * Recorder drive for the lost-cancellation schedule: pass on the human turn,
+ * otherwise fire the next captured callback (stale ones no-op via the
+ * hand-identity guard; the newest one carries the live hand).
+ */
+function driveRecorderToResult(recorded: Array<() => void>, cursor: { index: number }): void {
+	for (let guard = 0; guard < 300; guard += 1) {
+		if (!resultEl().hidden) return;
+		if (!passButton().disabled) {
+			passButton().click();
+			continue;
+		}
+		recorded[cursor.index]?.();
+		cursor.index += 1;
+	}
+	throw new Error('Hand never finished within 300 recorder steps');
+}
+
+describe('createBigTwoClient — single settlement per hand', () => {
+	test('a human finish settles exactly once, after the finished session is committed', () => {
+		localStorage.clear();
+		const { calls } = installFetch();
+		const root = buildBigTwoDOM(1000);
+		const timers = createTimers();
+		const settlementCalls: CompleteRoundCall[] = [];
+		const spy = installSettlementSpy(settlementCalls);
+		try {
+			createBigTwoClient({
+				root,
+				createSettlement: spy.createSettlement,
+				schedule: timers.schedule,
+				cancel: timers.cancel,
+				random: makeRng(219),
+			});
+
+			// Seed 219 at stake 5: following Hint every turn, seat 0 goes out by
+			// 29 points → `netDelta = deltas[0] * stake = 145`.
+			stakeButton(5).click();
+			dealButton().click();
+			playToResult(timers);
+
+			// Exactly one call, with the committed result already on screen.
+			expect(settlementCalls).toEqual([
+				{
+					netDelta: 145,
+					localBalance: 1145,
+					resultHiddenAtEntry: false,
+					readoutAtEntry: 'Hand complete.',
+				},
+			]);
+			expect(resultPart('winner').textContent).toBe('You win the hand!');
+			expect(resultPart('delta').textContent).toBe('+145 chips');
+			expect(resultPart('balance').textContent).toBe('1,145 chips');
+			expect(balanceEl().textContent).toBe('1,145 chips'); // syncBalance ran
+			expect(readoutEl().textContent).toBe('Hand complete.');
+			expect(newHandButton().hidden).toBe(false);
+			expect(guestResetButton().hidden).toBe(true); // 1145 is no reset case
+			expect(calls).toEqual([]); // the injected controller made zero requests
+		} finally {
+			root.remove();
+		}
+	});
+
+	test('a bot finish settles exactly once, after the finished session is committed', () => {
+		localStorage.clear();
+		const { calls } = installFetch();
+		const root = buildBigTwoDOM(1000);
+		const timers = createTimers();
+		const settlementCalls: CompleteRoundCall[] = [];
+		const spy = installSettlementSpy(settlementCalls);
+		try {
+			createBigTwoClient({
+				root,
+				createSettlement: spy.createSettlement,
+				schedule: timers.schedule,
+				cancel: timers.cancel,
+				random: makeRng(2),
+			});
+
+			// Seed 2 at stake 1: the human always passes, Rock goes out → −39.
+			dealButton().click();
+			for (let step = 0; step < 51; step += 1) stepOnce(timers);
+			expect(resultEl().hidden).toBe(false);
+
+			expect(settlementCalls).toEqual([
+				{
+					netDelta: -39,
+					localBalance: 961,
+					resultHiddenAtEntry: false,
+					readoutAtEntry: 'Hand complete.',
+				},
+			]);
+			expect(resultPart('winner').textContent).toBe('Rock wins the hand.');
+			expect(resultPart('counts').textContent).toBe('You: 13 · Shark: 1 · Maniac: 2 · Rock: 0');
+			expect(resultPart('delta').textContent).toBe('−39 chips');
+			expect(resultPart('balance').textContent).toBe('961 chips');
+			expect(calls).toEqual([]);
+		} finally {
+			root.remove();
+		}
+	});
+
+	test('re-renders, repeated clicks and obsolete timers never settle twice', () => {
+		localStorage.clear();
+		installFetch();
+		const root = buildBigTwoDOM(1000);
+		const settlementCalls: CompleteRoundCall[] = [];
+		const spy = installSettlementSpy(settlementCalls);
+		const recorded: Array<() => void> = [];
+		const cursor = { index: 0 };
+		try {
+			createBigTwoClient({
+				root,
+				createSettlement: spy.createSettlement,
+				schedule: (fn) => {
+					recorded.push(fn);
+					return recorded.length;
+				},
+				cancel: () => {
+					// Lost cancellations: every captured callback stays invokable,
+					// like the obsolete-timer scenario the guard protects.
+				},
+				random: makeRng(2),
+			});
+
+			// Hand 1: Rock goes out at stake 1 — one call.
+			dealButton().click();
+			driveRecorderToResult(recorded, cursor);
+			expect(settlementCalls).toEqual([
+				{
+					netDelta: -39,
+					localBalance: 961,
+					resultHiddenAtEntry: false,
+					readoutAtEntry: 'Hand complete.',
+				},
+			]);
+
+			// Repeated clicks and several re-renders after finish: no second call.
+			for (let round = 0; round < 3; round += 1) {
+				playButton().click();
+				newHandButton().click(); // first click reopens selection, rest no-op
+				spy.render();
+			}
+			expect(settlementCalls).toHaveLength(1);
+			expect(resultEl().hidden).toBe(true); // the last New Hand took effect
+
+			// Redeal, then fire EVERY callback captured before it: the obsolete
+			// timers must neither disturb the fresh hand nor settle again.
+			dealButton().click();
+			expect(visibleCardIds()).toHaveLength(13);
+			const snapshot = {
+				ids: visibleCardIds(),
+				counts: [seatCount(1), seatCount(2), seatCount(3)],
+				author: leadAuthor(),
+				combo: leadCombo(),
+				readout: readoutEl().textContent,
+			};
+			for (let index = 0; index < cursor.index; index += 1) recorded[index]?.();
+			expect(visibleCardIds()).toEqual(snapshot.ids);
+			expect([seatCount(1), seatCount(2), seatCount(3)]).toEqual(snapshot.counts);
+			expect(leadAuthor()).toBe(snapshot.author);
+			expect(leadCombo()).toBe(snapshot.combo);
+			expect(readoutEl().textContent).toBe(snapshot.readout);
+			expect(settlementCalls).toHaveLength(1);
+
+			// Hand 2 completes: exactly one NEW call — one per completed hand.
+			driveRecorderToResult(recorded, cursor);
+			expect(settlementCalls).toEqual([
+				{
+					netDelta: -39,
+					localBalance: 961,
+					resultHiddenAtEntry: false,
+					readoutAtEntry: 'Hand complete.',
+				},
+				{
+					netDelta: -39,
+					localBalance: 922,
+					resultHiddenAtEntry: false,
+					readoutAtEntry: 'Hand complete.',
+				},
+			]);
+			expect(resultPart('winner').textContent).toBe('Shark wins the hand.');
+		} finally {
+			root.remove();
+		}
+	});
+
+	test('an abandoned or re-initialized hand never settles', () => {
+		localStorage.clear();
+		installFetch();
+		const settlementCalls: CompleteRoundCall[] = [];
+		const spy = installSettlementSpy(settlementCalls);
+		const recordedA: Array<() => void> = [];
+		const rootA = buildBigTwoDOM(1000);
+		try {
+			createBigTwoClient({
+				root: rootA,
+				createSettlement: spy.createSettlement,
+				schedule: (fn) => {
+					recordedA.push(fn);
+					return recordedA.length;
+				},
+				cancel: () => {},
+				random: makeRng(219),
+			});
+
+			// Deal and play a few bot turns, then abandon the page mid-hand.
+			stakeButton(5).click();
+			dealButton().click();
+			for (let index = 0; index < 6; index += 1) recordedA[index]?.();
+			expect(resultEl().hidden).toBe(true);
+			expect(settlementCalls).toEqual([]);
+
+			// The page is gone; any leaked timer keeps firing into the detached
+			// session — it must never settle a hand that never completed.
+			rootA.remove();
+			for (let index = 0; index < 6; index += 1) recordedA[index]?.();
+			expect(settlementCalls).toEqual([]);
+
+			// Reload-equivalent re-init: a fresh client owes nothing for hand A.
+			const rootB = buildBigTwoDOM(1000);
+			try {
+				const recordedB: Array<() => void> = [];
+				createBigTwoClient({
+					root: rootB,
+					createSettlement: spy.createSettlement,
+					schedule: (fn) => {
+						recordedB.push(fn);
+						return recordedB.length;
+					},
+					cancel: () => {},
+					random: makeRng(219),
+				});
+				stakeButton(5).click();
+				dealButton().click();
+				for (let index = 0; index < 3; index += 1) recordedB[index]?.();
+				expect(resultEl().hidden).toBe(true);
+				expect(settlementCalls).toEqual([]);
+			} finally {
+				rootB.remove();
+			}
+		} finally {
+			rootA.remove();
+		}
+	});
+
+	test('a blocked controller disables redeal; adopted balances re-validate affordability', () => {
+		localStorage.clear();
+		installFetch();
+		const root = buildBigTwoDOM(1000);
+		root.dataset.guestMode = 'false';
+		root.setAttribute('data-user-id', 'user-7');
+		const timers = createTimers();
+		const settlementCalls: CompleteRoundCall[] = [];
+		const spy = installSettlementSpy(settlementCalls, { guestMode: false, userId: 'user-7' });
+		try {
+			createBigTwoClient({
+				root,
+				createSettlement: spy.createSettlement,
+				schedule: timers.schedule,
+				cancel: timers.cancel,
+				random: makeRng(2),
+			});
+
+			// Finish hand 1 at stake 1 (Rock wins): one call.
+			dealButton().click();
+			for (let step = 0; step < 51; step += 1) stepOnce(timers);
+			expect(settlementCalls).toHaveLength(1);
+
+			// While the controller is blocked the redeal control is disabled and
+			// its handler refuses: the finished hand stays untouched.
+			spy.setBlocked(true);
+			spy.render();
+			expect(newHandButton().hidden).toBe(false);
+			expect(newHandButton().disabled).toBe(true);
+			newHandButton().click();
+			expect(resultEl().hidden).toBe(false);
+			expect(leadAuthor()).toBe('Rock');
+			expect(settlementCalls).toHaveLength(1);
+
+			// Unblock, then adopt an authoritative balance: the real controller
+			// renders right after adopting, and the finished banner re-renders
+			// with the adopted balance; New Hand re-validates affordability.
+			spy.setBlocked(false);
+			spy.adopt(100);
+			spy.render();
+			expect(resultEl().hidden).toBe(false);
+			expect(resultPart('balance').textContent).toBe('100 chips');
+			expect(resultPart('delta').textContent).toBe('−39 chips');
+			newHandButton().click();
+			expect(resultEl().hidden).toBe(true);
+			expect(balanceEl().textContent).toBe('100 chips');
+			expect(stakeButton(1).disabled).toBe(false);
+			expect(stakeButton(1).getAttribute('aria-pressed')).toBe('true');
+			for (const stake of [5, 10, 25] as const) {
+				expect(stakeButton(stake).disabled).toBe(true);
+				expect(stakeReason(stake).textContent).toBe(`Requires ${39 * stake} chips`);
+			}
+			expect(outOfChipsEl().hidden).toBe(true);
+
+			// An adopted balance below every stake shows the out-of-chips state.
+			spy.adopt(20);
+			spy.render();
+			expect(balanceEl().textContent).toBe('20 chips');
+			for (const stake of STAKES) {
+				expect(stakeButton(stake).disabled).toBe(true);
+				expect(stakeButton(stake).getAttribute('aria-pressed')).toBe('false');
+			}
+			expect(outOfChipsEl().hidden).toBe(false);
+			expect(dealButton().disabled).toBe(true);
+			expect(settlementCalls).toHaveLength(1); // adoption never settles
+		} finally {
+			root.remove();
+		}
+	});
+
+	test('a guest reset between hands adopts the default bankroll without settling', () => {
+		localStorage.clear();
+		const { calls } = installFetch();
+		const root = buildBigTwoDOM(1000);
+		const timers = createTimers();
+		const settlementCalls: CompleteRoundCall[] = [];
+		const spy = installSettlementSpy(settlementCalls);
+		try {
+			createBigTwoClient({
+				root,
+				createSettlement: spy.createSettlement,
+				schedule: timers.schedule,
+				cancel: timers.cancel,
+				random: makeRng(2),
+			});
+
+			// Finish at stake 1: 961 remains, so a guest reset is offered.
+			dealButton().click();
+			for (let step = 0; step < 51; step += 1) stepOnce(timers);
+			expect(settlementCalls).toHaveLength(1);
+			expect(guestResetButton().hidden).toBe(false);
+
+			guestResetButton().click();
+			expect(settlementCalls).toHaveLength(1); // a reset never settles
+			expect(localStorage.getItem('big-two-bankroll:anonymous')).toBe('1000');
+			expect(balanceEl().textContent).toBe('1,000 chips');
+			expect(resultEl().hidden).toBe(true);
+			expect(stakeButton(1).disabled).toBe(false);
+			expect(stakeButton(1).getAttribute('aria-pressed')).toBe('true');
+			expect(dealButton().disabled).toBe(false);
+			expect(calls).toEqual([]);
 		} finally {
 			root.remove();
 		}

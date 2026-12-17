@@ -289,7 +289,7 @@ export const BIG_TWO_MESSAGES = defineMessages({
 		stakeBoard: '1点あたりのチップ',
 		stakeReadout: '1点 {stake}',
 		stakeNeedsChips: '{amount} 必要',
-		maxLoss: 'チップは1点ごとに支払います。1 局の最大損失は {amount} です。',
+		maxLoss: 'チップは1点ごとに支払います。1局の最大損失は {amount}。',
 		outOfChips: 'チップが不足していて、選べるステークスがありません。',
 		readoutIdle: 'ステークスを選んでから配ってください。',
 		deal: '配る',

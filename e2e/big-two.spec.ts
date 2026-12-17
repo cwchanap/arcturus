@@ -315,12 +315,15 @@ test.describe('Big Two guest', () => {
 		page,
 	}) => {
 		// Seed before the first load; the sessionStorage guard keeps the reload
-		// after the reset from re-seeding the stale 38.
+		// after the reset from re-seeding the stale 38. The seed-2 shuffle is
+		// armed for the broke-hand segment below (its one-shot Deal listener
+		// stays idle until that segment's first Deal click).
 		await page.addInitScript(() => {
 			if (sessionStorage.getItem('e2e-bankroll-seeded') === '1') return;
 			localStorage.setItem('big-two-bankroll:anonymous', '38');
 			sessionStorage.setItem('e2e-bankroll-seeded', '1');
 		});
+		await installSeededDeal(page, 2);
 		await page.goto('/games/big-two', { waitUntil: 'domcontentloaded' });
 		await expect(page.locator('#big-two-root')).toHaveAttribute('data-guest-mode', 'true');
 
@@ -343,6 +346,25 @@ test.describe('Big Two guest', () => {
 		// The reset itself persisted 1,000: the reload below re-seeds nothing.
 		await page.reload({ waitUntil: 'domcontentloaded' });
 		await expect(page.getByTestId('chip-balance')).toHaveText('1,000 chips');
+
+		// A finished hand that leaves the player below the 39-chip floor keeps
+		// the out-of-chips status on screen even though the stake board is
+		// phase-hidden: seed 2 with an always-passing human at stake 25 costs
+		// 975 chips, finishing broke at 25 (the unit fixture's documented seed-2
+		// loss, driven through the real Pass button).
+		await chooseStakeAndDeal(page, 25);
+		for (let turn = 0; turn < MAX_HUMAN_TURNS; turn += 1) {
+			if (await page.locator('#big-two-result').isVisible()) break;
+			// The hand can finish between the check and the click (the last
+			// bot move lands while Pass is already disabled); the result wait
+			// below is the guard against a genuinely stuck table.
+			await page
+				.locator('#big-two-pass')
+				.click({ timeout: HUMAN_TURN_TIMEOUT })
+				.catch(() => {});
+		}
+		await page.locator('#big-two-result').waitFor({ state: 'visible', timeout: 30_000 });
+		await expect(page.locator('#big-two-out-of-chips')).toBeVisible();
 	});
 });
 

@@ -121,6 +121,21 @@ describe('big-two table page contract', () => {
 		expect(stakeButton).not.toContain('stakeNeedsChips');
 	});
 
+	test('the out-of-chips status sits outside the phase-hidden stake board', () => {
+		// The client hides [data-stakes-board] outside the selecting phase, so a
+		// status buried inside it would be masked exactly when it matters most:
+		// on a finished hand whose balance fell below the 39-chip floor.
+		const boardStart = src.indexOf('<section class="bt-stakes" data-stakes-board');
+		expect(boardStart).toBeGreaterThan(-1);
+		const board = src.slice(boardStart, src.indexOf('</section>', boardStart));
+		expect(board).toContain('id="big-two-deal"');
+		expect(board).toContain('data-max-loss');
+		expect(board).not.toContain('big-two-out-of-chips');
+		// Relocated next to the action dock with its contract hooks intact.
+		expect(src).toContain('id="big-two-out-of-chips"');
+		expect(src).toContain('data-testid="big-two-out-of-chips"');
+	});
+
 	test('fans cards without shrinking and keeps exposed corner indices legible', () => {
 		expect(src).toContain('flex: 0 0 auto');
 		expect(src).toContain(

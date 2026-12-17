@@ -103,18 +103,21 @@ export function createSynth(options: SynthOptions = {}): Synth {
 	function ensureContext(): AudioContextLike | null {
 		if (context || contextFailed) return context;
 		try {
-			context = createContext();
+			const ctx = createContext();
+			if (!ctx) throw new Error('audio unavailable');
+			const masterGain = ctx.createGain();
+			masterGain.gain.value = volume;
+			masterGain.connect(ctx.destination);
+			master = masterGain;
+			context = ctx;
+			return ctx;
 		} catch {
-			context = null;
-		}
-		if (!context) {
+			// Setup is best-effort like playback: drop the partial context, fail once,
+			// never retry — a sound effect is never worth breaking the game for.
+			master = null;
 			contextFailed = true;
 			return null;
 		}
-		master = context.createGain();
-		master.gain.value = volume;
-		master.connect(context.destination);
-		return context;
 	}
 
 	function getNoise(ctx: AudioContextLike): AudioBuffer {

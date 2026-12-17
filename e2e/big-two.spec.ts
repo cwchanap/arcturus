@@ -26,8 +26,8 @@ function parseChips(text: string | null): number {
  * 51 draws for the Fisher–Yates pass over 52 cards — and restores the
  * original `Math.random` immediately after the 51st draw.
  */
-function installSeededDeal(page: Page, seed: number): Promise<void> {
-	return page.addInitScript((seed) => {
+async function installSeededDeal(page: Page, seed: number): Promise<void> {
+	await page.addInitScript((seed) => {
 		document.addEventListener(
 			'click',
 			function handler(event) {

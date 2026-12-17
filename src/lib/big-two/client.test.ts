@@ -1465,7 +1465,7 @@ describe('createBigTwoClient — single settlement per hand', () => {
 
 			// Abandoning the page fires pagehide — the very event the client
 			// listens to — and it must cancel the pending bot timer.
-			happyWindow.dispatchEvent(new happyWindow.Event('pagehide') as unknown as Event);
+			happyWindow.dispatchEvent(new happyWindow.Event('pagehide'));
 			expect(timers.pending()).toBe(0);
 
 			// Advance past any surviving schedule and flush microtasks: nothing

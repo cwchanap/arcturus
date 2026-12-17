@@ -99,7 +99,6 @@ describe('hand picker', () => {
 		picker.toggle(HAND[4]);
 		picker.toggle(HAND[18]);
 
-		const played = HAND.slice(0, 2); // removes HAND[0]
 		const remaining = HAND.slice(2);
 		picker.reconcile(remaining);
 		expect(idsOf(picker.selected(remaining))).toEqual([idOf(HAND[4]), idOf(HAND[18])]);

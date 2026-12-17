@@ -42,6 +42,14 @@ describe('big-two table page contract', () => {
 		expect(hand).toContain(
 			'<button type="button" class="big-two-card" data-card-id="" aria-pressed="false" hidden',
 		);
+		// SSR placeholder contract: nothing is dealt server-side, so the buttons
+		// ship identity-less (empty data-card-id, no accessible name) and hidden.
+		const cardOpen = hand.match(/<button type="button" class="big-two-card"[^>]*>/)?.[0] ?? '';
+		expect(cardOpen).toContain('data-card-id=""');
+		expect(cardOpen).toContain('hidden');
+		expect(cardOpen).not.toContain('aria-label');
+		// The handoff obligation to the browser client is stated in the source.
+		expect(hand).toContain('before it removes hidden');
 		// The slot inside a button must be phrasing content, the lead slots stay default.
 		expect(
 			src.match(
@@ -63,6 +71,12 @@ describe('big-two table page contract', () => {
 		expect(src.match(/data-seat-count/g)?.length).toBe(1);
 		expect(src.match(/data-seat-pass hidden/g)?.length).toBe(1);
 		expect(src.match(/data-active="false"/g)?.length).toBe(1);
+		// Turn text rides on CSS, not the hidden attr: Tailwind preflight's
+		// layered [hidden] !important would defeat any author reveal.
+		expect(src.match(/<p class="bt-seat-turn" data-seat-turn>/g)?.length).toBe(1);
+		expect(src).toContain("t('seatToPlay')");
+		expect(src).toContain('.bt-seat-turn { display: none;');
+		expect(src).toContain(".bt-seat[data-active='true'] [data-seat-turn] { display: block; }");
 		expect(src.match(/rivals\.map/g)?.length).toBe(1);
 		expect(src).toContain('id="big-two-lead-author"');
 		expect(src).toContain('id="big-two-lead-combo"');
@@ -84,6 +98,26 @@ describe('big-two table page contract', () => {
 		expect(src).toContain('id="btn-guest-reset-caption"');
 	});
 
+	test('renders unaffordable stake reasons outside the disabled buttons', () => {
+		// Each stake button sits in its own option container next to a reason
+		// span; the reason is a sibling, never inside the disabled button.
+		expect(src.match(/class="bt-stake-option"/g)?.length).toBe(1);
+		expect(src).toContain('data-stake-reason');
+		expect(src).toContain(
+			'aria-describedby={!affordable ? `big-two-stake-reason-${stake}` : undefined}',
+		);
+		const stakeButton =
+			src.match(/<button type="button" class="deco-btn bt-stake"[^>]*>.*?<\/button>/)?.[0] ?? '';
+		expect(stakeButton).not.toContain('stakeNeedsChips');
+	});
+
+	test('fans cards without shrinking and treats step as distance between starts', () => {
+		expect(src).toContain('flex: 0 0 auto');
+		expect(src).toContain(
+			'.big-two-card + .big-two-card { margin-left: calc(var(--bt-step) - var(--bt-card-w)); }',
+		);
+	});
+
 	test('stays out of the Poker namespace and adds no dead rules button', () => {
 		expect(src).not.toContain('poker-room');
 		expect(src).not.toContain('data-cabinet-panel');
@@ -95,6 +129,8 @@ describe('big-two table page contract', () => {
 			'suitOrderLabel',
 			'suitOrderAria',
 			'stakeReadout',
+			'stakeNeedsChips',
+			'seatToPlay',
 			'maxLoss',
 			'outOfChips',
 			'readoutIdle',

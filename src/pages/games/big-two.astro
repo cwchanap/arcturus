@@ -127,20 +127,29 @@ const suitGlyphs = '♦ ‹ ♣ ‹ ♥ ‹ ♠';
 						{STAKES.map((stake) => {
 							const affordable = stakeError(stake, balance) === null;
 							return (
-								<button
-									type="button"
-									class="deco-btn bt-stake"
-									data-stake={stake}
-									aria-pressed={stake === defaultStake ? 'true' : 'false'}
-									disabled={!affordable}
-								>
-									{formatChips(stake, locale)}
+								<div class="bt-stake-option">
+									<button
+										type="button"
+										class="deco-btn bt-stake"
+										data-stake={stake}
+										aria-pressed={stake === defaultStake ? 'true' : 'false'}
+										disabled={!affordable}
+										aria-describedby={!affordable ? `big-two-stake-reason-${stake}` : undefined}
+									>
+										{formatChips(stake, locale)}
+									</button>
 									{!affordable && (
-										<span class="sr-only">
-											{t('stakeNeedsChips', { amount: formatChips(39 * stake, locale) })}
+										<span
+											id={`big-two-stake-reason-${stake}`}
+											class="bt-stake-reason"
+											data-stake-reason
+										>
+											{t('stakeNeedsChips', {
+												amount: formatChips(39 * stake, locale),
+											})}
 										</span>
 									)}
-								</button>
+								</div>
 							);
 						})}
 						<button
@@ -186,6 +195,14 @@ const suitGlyphs = '♦ ‹ ♣ ‹ ♥ ‹ ♠';
 								<span class="bt-seat-count" data-seat-count>
 									13
 								</span>
+							</p>
+							{/* Text equivalent of the active-seat glow: the client sets
+							    data-active, CSS reveals the turn text only while true.
+							    No `hidden` attr: Tailwind preflight hides [hidden] with a
+							    layered !important that no author rule can beat, so the
+							    display toggle below owns the visibility + AT exposure. */}
+							<p class="bt-seat-turn" data-seat-turn>
+								{t('seatToPlay')}
 							</p>
 							<span class="bt-pass" data-seat-pass hidden>
 								{t('pass')}
@@ -244,6 +261,13 @@ const suitGlyphs = '♦ ‹ ♣ ‹ ♥ ‹ ♠';
 						class="bt-hand"
 						aria-label={t('yourHand')}
 					>
+						{/* SSR placeholder contract: nothing is dealt server-side, so each
+						    card button stays identity-less (empty data-card-id, no
+						    accessible name) and hidden — no undealt identity is exposed
+						    to assistive tech. The browser client (next task) must assign
+						    data-card-id (`${rank}:${suit}`, e.g. "9:diamonds") and a
+						    localized accessible name before it removes hidden from a card
+						    button. */}
 						{Array.from({ length: 13 }, (_, i) => (
 							<button
 								type="button"
@@ -394,6 +418,16 @@ const suitGlyphs = '♦ ‹ ♣ ‹ ♥ ‹ ♠';
 		min-width: 64px;
 		padding: 8px 14px;
 	}
+	.bt-stake-option {
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		gap: 3px;
+	}
+	.bt-stake-reason {
+		font-size: 11px;
+		color: var(--deco-rose);
+	}
 	.bt-out-of-chips {
 		margin: 0;
 		font-size: 13px;
@@ -481,6 +515,21 @@ const suitGlyphs = '♦ ‹ ♣ ‹ ♥ ‹ ♠';
 	}
 	.bt-seat[data-active='true'] .bt-portrait img {
 		border-color: var(--deco-brass-bright);
+	}
+	/* Unlayered author CSS beats Tailwind's layered utilities for normal
+	   declarations, so this pair — not the [hidden] attribute — owns visibility:
+	   the turn text is display:none (visually and from the accessibility tree)
+	   while inactive, and rendered + exposed to assistive tech exactly while
+	   the seat is data-active="true". */
+	.bt-seat-turn {
+		display: none;
+		margin: 0;
+		font-size: 12px;
+		font-weight: 600;
+		color: var(--deco-mint);
+	}
+	.bt-seat[data-active='true'] [data-seat-turn] {
+		display: block;
 	}
 	.bt-backs {
 		display: flex;
@@ -626,6 +675,7 @@ const suitGlyphs = '♦ ‹ ♣ ‹ ♥ ‹ ♠';
 	}
 	.big-two-card {
 		position: relative;
+		flex: 0 0 auto;
 		width: var(--bt-card-w);
 		height: calc(var(--bt-card-w) * 1.5);
 		padding: 0;
@@ -637,8 +687,10 @@ const suitGlyphs = '♦ ‹ ♣ ‹ ♥ ‹ ♠';
 			transform 0.15s,
 			box-shadow 0.15s;
 	}
+	/* --bt-step is the distance between card starts, so the overlap margin is
+	   step minus card width; without flex: 0 0 auto the row shrinks instead. */
 	.big-two-card + .big-two-card {
-		margin-left: calc(-1 * var(--bt-step));
+		margin-left: calc(var(--bt-step) - var(--bt-card-w));
 	}
 	.big-two-card:focus-visible {
 		outline: 2px solid var(--deco-brass-bright);

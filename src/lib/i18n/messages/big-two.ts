@@ -48,6 +48,7 @@ export const BIG_TWO_MESSAGES = defineMessages({
 		newHand: 'New Hand',
 		currentTrick: 'Current trick',
 		yourHand: 'Your hand',
+		seatToPlay: 'To play',
 	},
 	'zh-Hant': {
 		rejectNotYourTurn: '還沒到你的回合。',
@@ -83,6 +84,7 @@ export const BIG_TWO_MESSAGES = defineMessages({
 		newHand: '新一局',
 		currentTrick: '目前的牌面',
 		yourHand: '你的手牌',
+		seatToPlay: '輪到出牌',
 	},
 	'zh-Hans': {
 		rejectNotYourTurn: '还没到你的回合。',
@@ -118,6 +120,7 @@ export const BIG_TWO_MESSAGES = defineMessages({
 		newHand: '新一局',
 		currentTrick: '当前的牌面',
 		yourHand: '你的手牌',
+		seatToPlay: '轮到出牌',
 	},
 	ja: {
 		rejectNotYourTurn: 'まだあなたの番ではありません。',
@@ -153,6 +156,7 @@ export const BIG_TWO_MESSAGES = defineMessages({
 		newHand: '次の局',
 		currentTrick: '現在のトリック',
 		yourHand: 'あなたの手札',
+		seatToPlay: '出番です',
 	},
 });
 

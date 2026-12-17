@@ -21,6 +21,7 @@ import {
 import { formatChips } from '../i18n/messages/common';
 import { getDocumentLocale } from '../i18n/locale';
 import { canOfferGuestReset } from '../public-game-session';
+import { bindSoundToggle } from '../sound-preference';
 import { createHandPicker } from '../shedding/hand-picker';
 import {
 	createPublicGameSettlementController,
@@ -46,6 +47,7 @@ import type {
 	BigTwoTurnView,
 	SeatIndex,
 } from './types';
+import { bigTwoSound, type BigTwoSound } from './sound';
 
 /** One rival action per timeout; the human never gets a timer. */
 const BOT_DELAY_MS = 450;
@@ -89,6 +91,8 @@ export interface BigTwoClientDependencies {
 	cancel?: (handle: unknown) => void;
 	/** Defaults to resolving Math.random at call time; injectable for tests. */
 	random?: () => number;
+	/** Defaults to the real table synth; injectable so tests can record cues. */
+	sound?: BigTwoSound;
 }
 
 /**
@@ -156,6 +160,7 @@ export function createBigTwoClient(deps: BigTwoClientDependencies): void {
 	const cancel: (handle: unknown) => void =
 		deps.cancel ?? ((handle) => clearTimeout(handle as ReturnType<typeof setTimeout>));
 	const random = deps.random ?? (() => Math.random());
+	const sound = deps.sound ?? bigTwoSound;
 
 	/**
 	 * Guest rounds persist locally; authenticated rounds settle through the
@@ -244,16 +249,23 @@ export function createBigTwoClient(deps: BigTwoClientDependencies): void {
 			passBubbles.clear();
 		}
 		message = null;
+		// The transition succeeded; the table hears the pass or the play.
+		sound.play(action.type === 'pass' ? 'pass' : 'play');
 		if (finished !== null) {
 			clearBotTimer();
 			render();
 			if (finished.netDelta > 0) {
-				celebrateWin({
+				const tier = celebrateWin({
 					win: finished.netDelta,
 					// A settlement implies the finished session, whose stake is always set.
 					stake: session.stake as number,
 					multiples: WIN_TIER_MULTIPLES.points,
 				});
+				// A qualifying win's celebration ships its own clips; exactly one
+				// win effect per result means the cue only fires without a tier.
+				if (tier === null) sound.play('win');
+			} else if (finished.netDelta < 0) {
+				sound.play('lose');
 			}
 			void settlement.completeRound(finished.netDelta, session.balance);
 			return;
@@ -539,6 +551,9 @@ export function createBigTwoClient(deps: BigTwoClientDependencies): void {
 		passBubbles.clear();
 		picker.clear();
 		message = null;
+		// After the shuffle has consumed the seeded randomness (the Playwright
+		// journey installs it on this very click): one cue for the dealt fan.
+		sound.play('deal');
 		render();
 		scheduleBotTurn();
 	});
@@ -623,6 +638,14 @@ export function createBigTwoClient(deps: BigTwoClientDependencies): void {
 
 	// Abandoning the page must not leave a bot timer alive.
 	root.ownerDocument.defaultView?.addEventListener('pagehide', clearBotTimer);
+
+	// The in-table mute control binds once through the shared preference, so
+	// it stays in sync with the header toggle; its labels ship localized.
+	bindSoundToggle(root.querySelector<HTMLButtonElement>('button[data-sound-toggle="big-two"]'));
+	// Browsers only start audio from a user gesture.
+	const unlockAudio = () => sound.unlock();
+	root.ownerDocument.defaultView?.addEventListener('pointerdown', unlockAudio, { once: true });
+	root.ownerDocument.defaultView?.addEventListener('keydown', unlockAudio, { once: true });
 
 	// Initialize from the controller's authoritative starting balance.
 	session = createTable(settlement.startingBalance);

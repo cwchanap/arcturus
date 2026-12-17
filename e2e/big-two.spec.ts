@@ -201,6 +201,14 @@ test.describe('Big Two guest', () => {
 		await chooseStakeAndDeal(page, 5);
 		await expect(page.locator('#big-two-hand button.big-two-card:visible')).toHaveCount(13);
 
+		// Every in-hand action must be exposed on the human's opening turn: a
+		// missing Hint/Sort/Play/Pass fails here instead of being skipped by the
+		// tap sweep below. Deal / New Hand are phase-only controls, asserted by
+		// the journey's own phase assertions.
+		for (const id of ['big-two-hint', 'big-two-sort', 'big-two-play', 'big-two-pass']) {
+			await expect(page.locator(`#${id}`)).toBeVisible();
+		}
+
 		expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
 			390,
 		);
@@ -220,9 +228,20 @@ test.describe('Big Two guest', () => {
 			];
 			for (const selector of selectors) {
 				for (const element of document.querySelectorAll<HTMLElement>(selector)) {
-					if (element.hidden || (element.checkVisibility && !element.checkVisibility())) continue;
+					const label = `${selector}${element.dataset.cardId ? `:${element.dataset.cardId}` : ''}`;
+					// No silent skips: a hidden or zero-size element is itself a
+					// failure — the assertions above already demand every action
+					// and every dealt card on screen.
+					if (element.hidden || (element.checkVisibility && !element.checkVisibility())) {
+						offenders.push(`${label} (hidden)`);
+						continue;
+					}
 					element.scrollIntoView({ block: 'nearest' });
 					const rect = element.getBoundingClientRect();
+					if (rect.width === 0 || rect.height === 0) {
+						offenders.push(`${label} (zero size)`);
+						continue;
+					}
 					// Actions must be tappable at their centre. The phone hand fan
 					// overlaps card centres by design, so a card only needs one tap
 					// that lands inside its own (exposed) area.
@@ -240,31 +259,67 @@ test.describe('Big Two guest', () => {
 						const hit = document.elementFromPoint(x, y);
 						return hit !== null && element.contains(hit);
 					});
-					if (!tappable) {
-						offenders.push(
-							`${selector}${element.dataset.cardId ? `:${element.dataset.cardId}` : ''}`,
-						);
-					}
+					if (!tappable) offenders.push(`${label} (covered)`);
 				}
 			}
 			return offenders;
 		});
 		expect(blocked).toEqual([]);
 	});
+
+	test('a 38-chip bankroll is out of chips until the guest reset restores practice chips', async ({
+		page,
+	}) => {
+		// Seed before the first load; the sessionStorage guard keeps the reload
+		// after the reset from re-seeding the stale 38.
+		await page.addInitScript(() => {
+			if (sessionStorage.getItem('e2e-bankroll-seeded') === '1') return;
+			localStorage.setItem('big-two-bankroll:anonymous', '38');
+			sessionStorage.setItem('e2e-bankroll-seeded', '1');
+		});
+		await page.goto('/games/big-two', { waitUntil: 'domcontentloaded' });
+		await expect(page.locator('#big-two-root')).toHaveAttribute('data-guest-mode', 'true');
+
+		// 38 < 39 * 1: no stake is affordable, so the whole board is the
+		// out-of-chips state — the status shows and nothing can start a hand.
+		await expect(page.locator('#big-two-out-of-chips')).toBeVisible();
+		const stakes = page.locator('button[data-stake]');
+		await expect(stakes).toHaveCount(4); // STAKES = [1, 5, 10, 25]
+		for (const stake of await stakes.all()) await expect(stake).toBeDisabled();
+		await expect(page.locator('#big-two-deal')).toBeDisabled();
+		await expect(page.locator('#btn-guest-reset')).toBeVisible();
+
+		await page.locator('#btn-guest-reset').click();
+		await expect(page.getByTestId('chip-balance')).toHaveText('1,000 chips');
+		await expect(page.locator('#big-two-out-of-chips')).toBeHidden();
+		for (const stake of await stakes.all()) await expect(stake).toBeEnabled();
+		await expect(page.locator('#big-two-deal')).toBeEnabled();
+		await expect(page.locator('#btn-guest-reset')).toBeHidden();
+
+		// The reset itself persisted 1,000: the reload below re-seeds nothing.
+		await page.reload({ waitUntil: 'domcontentloaded' });
+		await expect(page.getByTestId('chip-balance')).toHaveText('1,000 chips');
+	});
 });
 
 test.describe('Big Two signed in', () => {
-	test('settles exactly one seeded winning command and adopts the returned balance', async ({
+	test('settles exactly one seeded winning command and adopts the server balance', async ({
 		page,
 	}) => {
 		const commands: Array<Record<string, unknown>> = [];
+		// The page's view of the settlement response, used for the 2xx and
+		// balance-source checks below.
+		const settleResponsePromise = page.waitForResponse((response) =>
+			response.url().includes('/api/wallet/settle'),
+		);
 		// Let the settlement reach the local wallet, then verify what it did.
 		await page.route(SETTLE_ROUTE, async (route) => {
 			commands.push(route.request().postDataJSON() as Record<string, unknown>);
-			await route.continue();
+			const response = await route.fetch();
+			await route.fulfill({ response });
 		});
 		await installSeededDeal(page, 219);
-		const startingBalance = await playSeededWinningHand(page);
+		await playSeededWinningHand(page);
 
 		// The single finished hand sends exactly one command: one round, one
 		// win, +145 chips at stake 5.
@@ -275,9 +330,59 @@ test.describe('Big Two signed in', () => {
 			stats: { rounds: 1, wins: 1, losses: 0, biggestWin: 145 },
 		});
 
-		// The wallet's authoritative balance is adopted by header and result.
-		const adoptedBalance = `${(startingBalance + 145).toLocaleString('en-US')} chips`;
-		await expect(page.getByTestId('chip-balance')).toHaveText(adoptedBalance);
-		await expect(page.locator('#big-two-result-balance')).toHaveText(adoptedBalance);
+		// The wallet answered 2xx with an authoritative numeric balance.
+		const settleResponse = await settleResponsePromise;
+		expect(settleResponse.status()).toBeGreaterThanOrEqual(200);
+		expect(settleResponse.status()).toBeLessThan(300);
+		const serverBalance = ((await settleResponse.json()) as { balance: unknown }).balance;
+		expect(typeof serverBalance).toBe('number');
+		expect(Number.isFinite(serverBalance as number)).toBe(true);
+
+		// The table adopted the SERVER number: the header and the result banner
+		// show the response balance, not a locally computed one.
+		const serverText = `${(serverBalance as number).toLocaleString('en-US')} chips`;
+		await expect(page.getByTestId('chip-balance')).toHaveText(serverText);
+		await expect(page.locator('#big-two-result-balance')).toHaveText(serverText);
+		await expect(page.locator('#big-two-new-hand')).toBeVisible();
+
+		// No late duplicate: still exactly one command once the settled UI is
+		// up, after an extra settle window, and after New Hand — which must not
+		// settle anything.
+		expect(commands).toHaveLength(1);
+		await page.waitForTimeout(1_000);
+		expect(commands).toHaveLength(1);
+		await page.locator('#big-two-new-hand').click();
+		await expect(page.locator('#big-two-new-hand')).toBeHidden();
+		expect(commands).toHaveLength(1);
+	});
+
+	test('adopts a fulfilled authoritative balance instead of its local arithmetic', async ({
+		page,
+	}) => {
+		// Read the signed-in starting balance before the journey so the
+		// fulfilled server number can sit exactly 7 chips above the client's
+		// local expectation — a number no local arithmetic can produce.
+		await page.goto('/games/big-two', { waitUntil: 'domcontentloaded' });
+		await expect(page.locator('#big-two-root')).toHaveAttribute('data-guest-mode', 'false');
+		await expect(page.getByTestId('chip-balance')).toContainText('chips');
+		const startingBalance = parseChips(await page.getByTestId('chip-balance').textContent());
+		const authoritativeBalance = startingBalance + 145 + 7;
+
+		let commands = 0;
+		await page.route(SETTLE_ROUTE, async (route) => {
+			commands += 1;
+			await route.fulfill({
+				status: 200,
+				contentType: 'application/json',
+				body: JSON.stringify({ balance: authoritativeBalance, duplicate: false }),
+			});
+		});
+		await installSeededDeal(page, 219);
+		await playSeededWinningHand(page);
+
+		expect(commands).toBe(1);
+		const authoritativeText = `${authoritativeBalance.toLocaleString('en-US')} chips`;
+		await expect(page.getByTestId('chip-balance')).toHaveText(authoritativeText);
+		await expect(page.locator('#big-two-result-balance')).toHaveText(authoritativeText);
 	});
 });

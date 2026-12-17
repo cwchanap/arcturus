@@ -602,11 +602,13 @@ test.describe('Big Two card-back isolation', () => {
 			expect(forcedBackImage).toContain(STANDARD_BACK_IMAGE);
 			expect(forcedBackImage).not.toContain(EQUIPPED_BACK_IMAGE);
 
-			// The decorative rival backs keep the page's own gradient — no
-			// card-back image, equipped or standard.
+			// The decorative rival backs paint the STANDARD card-back artwork:
+			// Big Two never maps the shop variable, so an equipped Poker back
+			// cannot reach them — and injecting --poker-card-back-image on the
+			// root (as above) must not leak either.
 			const rivalBackImage = await computedBackgroundImage(page, '.bt-back');
-			expect(rivalBackImage).toContain('linear-gradient');
-			expect(rivalBackImage).not.toContain('card-back');
+			expect(rivalBackImage).toContain(STANDARD_BACK_IMAGE);
+			expect(rivalBackImage).not.toContain(EQUIPPED_BACK_IMAGE);
 		} finally {
 			await context.close();
 		}

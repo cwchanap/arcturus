@@ -68,15 +68,16 @@ describe('big-two table page contract', () => {
 		expect(src).toContain("{ seat: 2, key: 'rivalManiac'");
 		expect(src).toContain("{ seat: 3, key: 'rivalRock'");
 		expect(src).toContain('data-seat={rival.seat}');
-		expect(src.match(/data-seat-count/g)?.length).toBe(1);
-		expect(src.match(/data-seat-pass hidden/g)?.length).toBe(1);
-		expect(src.match(/data-active="false"/g)?.length).toBe(1);
-		// Turn text rides on CSS, not the hidden attr: Tailwind preflight's
-		// layered [hidden] !important would defeat any author reveal.
-		expect(src.match(/<p class="bt-seat-turn" data-seat-turn>/g)?.length).toBe(1);
 		expect(src).toContain("t('seatToPlay')");
 		expect(src).toContain('.bt-seat-turn { display: none;');
 		expect(src).toContain(".bt-seat[data-active='true'] [data-seat-turn] { display: block; }");
+		// Two seat families carry the count/turn hooks: the rival map and the
+		// human seat beside the hand; rivals alone carry pass bubbles.
+		expect(src.match(/data-seat-count/g)?.length).toBe(2);
+		expect(src.match(/data-active="false"/g)?.length).toBe(2);
+		expect(src.match(/<p class="bt-seat-turn" data-seat-turn>/g)?.length).toBe(2);
+		expect(src.match(/data-seat-pass hidden/g)?.length).toBe(1);
+		expect(src).toContain('data-seat="0"');
 		expect(src.match(/rivals\.map/g)?.length).toBe(1);
 		expect(src).toContain('id="big-two-lead-author"');
 		expect(src).toContain('id="big-two-lead-combo"');

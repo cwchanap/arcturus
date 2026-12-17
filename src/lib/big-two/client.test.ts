@@ -164,7 +164,12 @@ function buildBigTwoDOM(initialBalance: number): HTMLElement {
 	maxLoss.textContent = 'Chips are staked per point. Most one hand can cost: 39 chips.';
 	root.appendChild(maxLoss);
 
-	// Rival seats 1–3 with counts, turn text and pass bubbles.
+	// The whole board carries the phase hook: the client hides it outside the
+	// selecting phase (render-time toggle).
+	stakeRow.setAttribute('data-stakes-board', '');
+
+	// Rival seats 1–3 with counts, turn text and pass bubbles; the human seat
+	// 0 (beside the hand) carries a count and the same turn-text mechanism.
 	for (const seat of [1, 2, 3] as const) {
 		const section = document.createElement('section');
 		section.setAttribute('data-seat', String(seat));
@@ -182,6 +187,17 @@ function buildBigTwoDOM(initialBalance: number): HTMLElement {
 		section.appendChild(bubble);
 		root.appendChild(section);
 	}
+	const youSeat = document.createElement('section');
+	youSeat.setAttribute('data-seat', '0');
+	youSeat.setAttribute('data-active', 'false');
+	const youCount = document.createElement('span');
+	youCount.setAttribute('data-seat-count', '');
+	youCount.textContent = '13';
+	const youTurn = document.createElement('p');
+	youTurn.setAttribute('data-seat-turn', '');
+	youSeat.appendChild(youCount);
+	youSeat.appendChild(youTurn);
+	root.appendChild(youSeat);
 
 	// Lead region: author, combo, five painted slots, next-leader prompt.
 	const lead = document.createElement('div');
@@ -854,13 +870,7 @@ describe('createBigTwoClient — guest table flow', () => {
 			timers.advance(450); // Shark passes — third pass resets the trick
 			expect(leadAuthor()).toBe('—');
 			expect(leadCombo()).toBe('—');
-			expect(leadSlotStates()).toEqual([
-				'placeholder',
-				'placeholder',
-				'placeholder',
-				'placeholder',
-				'placeholder',
-			]);
+			expect(leadSlotStates()).toEqual(['hidden', 'hidden', 'hidden', 'hidden', 'hidden']);
 			expect(leadPrompt().hidden).toBe(false);
 			expect(leadPrompt().textContent).toBe('Maniac leads next.');
 			expect(seatBubbleHidden(1)).toBe(true);

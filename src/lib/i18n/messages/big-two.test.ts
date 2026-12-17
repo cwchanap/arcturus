@@ -98,23 +98,49 @@ describe('big-two table page contract', () => {
 		expect(src).toContain('id="btn-guest-reset-caption"');
 	});
 
-	test('renders unaffordable stake reasons outside the disabled buttons', () => {
+	test('renders a stable reason hook on every stake option', () => {
 		// Each stake button sits in its own option container next to a reason
 		// span; the reason is a sibling, never inside the disabled button.
 		expect(src.match(/class="bt-stake-option"/g)?.length).toBe(1);
-		expect(src).toContain('data-stake-reason');
+		// The reason span renders unconditionally — empty + hidden while
+		// affordable, filled + aria-describedby while unaffordable — so a later
+		// balance change re-syncs the same element instead of creating it.
+		expect(
+			src.match(/class="bt-stake-reason" data-stake-reason={stake} hidden={affordable}/g)?.length,
+		).toBe(1);
+		expect(src).not.toContain('{!affordable && (');
+		// Unaffordable only: the aria-describedby reference; the button stays
+		// natively disabled.
 		expect(src).toContain(
 			'aria-describedby={!affordable ? `big-two-stake-reason-${stake}` : undefined}',
 		);
+		expect(src).toContain('disabled={!affordable}');
 		const stakeButton =
 			src.match(/<button type="button" class="deco-btn bt-stake"[^>]*>.*?<\/button>/)?.[0] ?? '';
 		expect(stakeButton).not.toContain('stakeNeedsChips');
 	});
 
-	test('fans cards without shrinking and treats step as distance between starts', () => {
+	test('fans cards without shrinking and keeps exposed corner indices legible', () => {
 		expect(src).toContain('flex: 0 0 auto');
 		expect(src).toContain(
 			'.big-two-card + .big-two-card { margin-left: calc(var(--bt-step) - var(--bt-card-w)); }',
+		);
+		// Minimal fallback corner index (shared painted CSS lands later):
+		// absolute at the top-left of each hand card with legible rank/suit
+		// sizes, so the exposed index survives the fan overlap (worst rank 10).
+		expect(src).toContain(
+			'.big-two-card :global(.card-corner-top) { position: absolute; top: 3px; left: 3px;',
+		);
+		expect(src).toContain(
+			'.big-two-card :global(.card-corner-top [data-rank]) { font-size: 13px; }',
+		);
+		expect(src).toContain(
+			'.big-two-card :global(.card-corner-top [data-suit-small]) { font-size: 12px; }',
+		);
+		// Centre glyph, pips and bottom index would only add clipped glyph
+		// bands inside the overlap; each sliver shows its top-left index only.
+		expect(src).toContain(
+			'.big-two-card :global(.playing-card:not(.hidden) [data-card-detail]), .big-two-card :global(.playing-card:not(.hidden) [data-face-detail]), .big-two-card :global(.playing-card:not(.hidden) [data-suit-center]), .big-two-card :global(.card-corner-bottom) { display: none; }',
 		);
 	});
 

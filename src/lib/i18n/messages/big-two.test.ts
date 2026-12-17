@@ -138,12 +138,19 @@ describe('big-two table page contract', () => {
 		// painted-cards.css.
 		expect(src).not.toContain('.card-corner-top');
 		expect(src).not.toContain('bt-lead-cards :global(.playing-card:not(.hidden))');
-		// The selection lift rides transform alone: DOM order already paints the
-		// right neighbour on top, so a raised card slides up BENEATH it and never
-		// covers its neighbour's corner index (a z-index raise would).
+		// The selection lift rides the individual `translate` property, not
+		// `transform`: the global reduced-motion reset zeroes :hover/:focus
+		// transforms, which would cancel a transform lift, but never touches
+		// `translate`. DOM order already paints the right neighbour on top, so a
+		// raised card slides up BENEATH it and never covers its neighbour's
+		// corner index (a z-index raise would).
 		const pressed = src.match(/\.big-two-card\[aria-pressed='true'\] \{[^}]*\}/)?.[0] ?? '';
-		expect(pressed).toContain('transform: translateY(-22px)');
+		expect(pressed).toContain('translate: 0 -22px');
+		expect(pressed).not.toContain('transform:');
 		expect(pressed).not.toContain('z-index');
+		// The motion itself is opt-in: the card transition ships only under
+		// prefers-reduced-motion: no-preference.
+		expect(src).toContain('@media (prefers-reduced-motion: no-preference)');
 	});
 
 	test('stays out of the Poker namespace', () => {

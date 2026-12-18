@@ -29,6 +29,7 @@ import {
 } from '../wallet';
 import { decompose, suggestAction, type BigTwoProfileId } from './bots';
 import { analyzeTurn, checkAction, viewFor } from './game';
+import { listCombos } from './rules';
 import {
 	STAKES,
 	act,
@@ -43,6 +44,7 @@ import {
 import type {
 	BigTwoAction,
 	BigTwoCombo,
+	BigTwoComboEntry,
 	BigTwoRejection,
 	BigTwoTurnView,
 	SeatIndex,
@@ -248,7 +250,7 @@ export function createBigTwoClient(deps: BigTwoClientDependencies): void {
 		}
 		const finished = result.settlement;
 		session = result.session;
-		if (seat === 0) picker.clear();
+		if (seat === 0 || finished !== null) picker.clear();
 		// Bubble lifecycle (spec: a Pass bubble lasts until that seat next acts
 		// or the trick resets) is updated only here; render reads the set.
 		if (action.type === 'pass') passBubbles.add(seat);
@@ -354,9 +356,12 @@ export function createBigTwoClient(deps: BigTwoClientDependencies): void {
 	}
 
 	/** Cards for display: rank order is the engine order; combo order flattens decompose. */
-	function displayOrder(view: BigTwoTurnView): readonly Card[] {
+	function displayOrder(
+		view: BigTwoTurnView,
+		combos?: readonly BigTwoComboEntry[],
+	): readonly Card[] {
 		if (!sortCombo) return view.hand;
-		return decompose(analyzeTurn(view).combos, view.hand.length).flatMap((entry) => [
+		return decompose(combos ?? listCombos(view.hand), view.hand.length).flatMap((entry) => [
 			...entry.cards,
 		]);
 	}
@@ -365,7 +370,7 @@ export function createBigTwoClient(deps: BigTwoClientDependencies): void {
 		const view = session.phase === 'selecting' ? null : viewFor(session.hand, 0);
 		const analysis = view !== null && session.phase === 'playing' ? analyzeTurn(view) : null;
 		const humanTurn = analysis !== null && view!.trick.turn === 0;
-		const display = view !== null ? displayOrder(view) : [];
+		const display = view !== null ? displayOrder(view, analysis?.combos) : [];
 		const picked = view !== null ? picker.selected(display) : [];
 		const check =
 			humanTurn && picked.length > 0 ? checkAction(view!, { type: 'play', cards: picked }) : null;

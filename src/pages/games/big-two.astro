@@ -31,6 +31,9 @@ const gameSession = createPublicGameSession(user);
 const balance = gameSession.initialBalance;
 const defaultStake = STAKES[0];
 const outOfChips = stakeError(defaultStake, balance) === 'insufficient-balance';
+const defaultStakeReadout = outOfChips
+	? '—'
+	: t('stakeReadout', { stake: formatChips(defaultStake, locale) });
 const maxLossAmount = 39 * defaultStake;
 
 const rivals = [
@@ -109,9 +112,7 @@ const comboRules = [
 						<DecoIcon name="chip" size={14} />
 						{/* Mirror span so the client re-syncs every chosen-stake display
 						    (header pill and phone note) through one [data-stake-mirror] loop. */}
-						<span data-stake-mirror>
-							{t('stakeReadout', { stake: formatChips(defaultStake, locale) })}
-						</span>
+						<span data-stake-mirror>{defaultStakeReadout}</span>
 					</p>
 					<button
 						type="button"
@@ -167,7 +168,7 @@ const comboRules = [
 										type="button"
 										class="deco-btn bt-stake"
 										data-stake={stake}
-										aria-pressed={stake === defaultStake ? 'true' : 'false'}
+										aria-pressed={affordable && stake === defaultStake ? 'true' : 'false'}
 										disabled={!affordable}
 										aria-describedby={!affordable ? `big-two-stake-reason-${stake}` : undefined}
 									>
@@ -424,9 +425,7 @@ const comboRules = [
 				    #big-two-stake-readout. */}
 				<p class="bt-phone-note" data-testid="big-two-phone-note">
 					<DecoIcon name="chip" size={12} />
-					<span data-stake-mirror>
-						{t('stakeReadout', { stake: formatChips(defaultStake, locale) })}
-					</span>
+					<span data-stake-mirror>{defaultStakeReadout}</span>
 					<span aria-hidden="true">·</span>
 					<span class="sr-only">{t('suitOrderAria')}</span>
 					<span class="bt-suits-glyphs" aria-hidden="true">
@@ -552,11 +551,10 @@ const comboRules = [
 		text-align: center;
 	}
 
-	/* ---- Play surface: the textured emerald felt shared with Poker. The
-	   shop variable is only ever defined on the Poker page (#poker-root), so
-	   an equipped Poker felt never leaks into Big Two — the standard artwork
-	   is the neutral fallback. The generic striped cabinet overlay is
-	   dropped: the felt is the artwork here. */
+	/* ---- Play surface: the textured emerald felt shared with Poker. Big Two
+	   references the standard artwork directly, so an equipped Poker felt never
+	   leaks into this table. The generic striped cabinet overlay is dropped:
+	   the felt is the artwork here. */
 	.big-two-cabinet .tc-interior {
 		background:
 			radial-gradient(
@@ -565,7 +563,7 @@ const comboRules = [
 				rgba(4, 14, 10, 0.88) 62%,
 				rgba(2, 6, 4, 0.94)
 			),
-			var(--poker-felt-image, url('/images/poker/felt.webp')) center / cover no-repeat,
+			url('/images/poker/felt.webp') center / cover no-repeat,
 			#04110b;
 	}
 	.big-two-cabinet .tc-interior::before,

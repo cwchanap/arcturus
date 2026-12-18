@@ -136,7 +136,7 @@ export function createPublicGameSettlementController(options: {
 		try {
 			const { response, data } = await fetchJsonWithTimeout<{ balance?: unknown }>(
 				'/api/chips/balance',
-				{},
+				{ cache: 'no-store' },
 				ACCOUNT_BALANCE_REFRESH_TIMEOUT_MS,
 			);
 			if (!response.ok) return null;

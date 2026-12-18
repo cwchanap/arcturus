@@ -1303,7 +1303,12 @@ interface SettlementSpy {
  */
 function installSettlementSpy(
 	calls: CompleteRoundCall[],
-	options: { guestMode?: boolean; userId?: string; refreshedBalance?: number | null } = {},
+	options: {
+		guestMode?: boolean;
+		userId?: string;
+		refreshedBalance?: number | null;
+		startingBalance?: number;
+	} = {},
 ): SettlementSpy {
 	const guestMode = options.guestMode ?? true;
 	const userId = options.userId ?? 'anonymous';
@@ -1315,7 +1320,7 @@ function installSettlementSpy(
 	const controller: PublicGameSettlementController = {
 		isGuestMode: guestMode,
 		clientUserId: userId,
-		startingBalance: 1000,
+		startingBalance: options.startingBalance ?? 1000,
 		get isBlocked() {
 			return blocked;
 		},
@@ -1968,6 +1973,102 @@ describe('createBigTwoClient — bfcache restore', () => {
 		}
 	});
 
+	test('a restored finished hand refreshes affordability before redeal', async () => {
+		localStorage.clear();
+		installFetch();
+		const root = buildBigTwoDOM(79);
+		root.dataset.guestMode = 'false';
+		root.setAttribute('data-user-id', 'user-7');
+		const timers = createTimers();
+		const settlementCalls: CompleteRoundCall[] = [];
+		const spy = installSettlementSpy(settlementCalls, {
+			guestMode: false,
+			userId: 'user-7',
+			refreshedBalance: 20,
+			startingBalance: 79,
+		});
+		try {
+			createBigTwoClient({
+				root,
+				createSettlement: spy.createSettlement,
+				schedule: timers.schedule,
+				cancel: timers.cancel,
+				random: makeRng(2),
+			});
+
+			dealButton().click();
+			for (let steps = 0; steps < 400 && resultEl().hidden; steps += 1) stepOnce(timers);
+			expect(resultEl().hidden).toBe(false);
+			expect(resultPart('balance').textContent).toBe('40 chips');
+
+			fireLifecycle('pageshow', true);
+			expect(resultEl().hidden).toBe(false);
+			expect(spy.refreshAccountBalanceCalls).toEqual([]);
+
+			newHandButton().click();
+			expect(resultEl().hidden).toBe(true);
+			expect(dealButton().disabled).toBe(true);
+			forceClick(dealButton());
+			expect(visibleCardIds()).toEqual([]);
+			await flushFetch();
+
+			expect(spy.refreshAccountBalanceCalls).toEqual([1]);
+			expect(balanceEl().textContent).toBe('20 chips');
+			expect(stakeButton(1).disabled).toBe(true);
+			expect(stakeButton(1).getAttribute('aria-pressed')).toBe('false');
+			expect(outOfChipsEl().hidden).toBe(false);
+			expect(dealButton().disabled).toBe(true);
+		} finally {
+			root.remove();
+		}
+	});
+
+	test('a restored finished hand refreshes the recovery-reset balance before redeal', async () => {
+		localStorage.clear();
+		installFetch();
+		const root = buildBigTwoDOM(79);
+		root.dataset.guestMode = 'false';
+		root.setAttribute('data-user-id', 'user-7');
+		const timers = createTimers();
+		const settlementCalls: CompleteRoundCall[] = [];
+		const spy = installSettlementSpy(settlementCalls, {
+			guestMode: false,
+			userId: 'user-7',
+			refreshedBalance: 20,
+			startingBalance: 79,
+		});
+		try {
+			createBigTwoClient({
+				root,
+				createSettlement: spy.createSettlement,
+				schedule: timers.schedule,
+				cancel: timers.cancel,
+				random: makeRng(2),
+			});
+
+			dealButton().click();
+			for (let steps = 0; steps < 400 && resultEl().hidden; steps += 1) stepOnce(timers);
+			expect(resultEl().hidden).toBe(false);
+			fireLifecycle('pageshow', true);
+
+			// The real recovery reset first adopts the controller's cached baseline.
+			spy.adopt(79);
+			spy.resetRound();
+			spy.render();
+			expect(resultEl().hidden).toBe(true);
+			expect(dealButton().disabled).toBe(true);
+			forceClick(dealButton());
+			expect(visibleCardIds()).toEqual([]);
+			await flushFetch();
+
+			expect(spy.refreshAccountBalanceCalls).toEqual([1]);
+			expect(balanceEl().textContent).toBe('20 chips');
+			expect(dealButton().disabled).toBe(true);
+		} finally {
+			root.remove();
+		}
+	});
+
 	test('overlapping restored stake-selection pageshows share one balance refresh', async () => {
 		localStorage.clear();
 		installFetch();
@@ -2033,7 +2134,7 @@ describe('createBigTwoClient — bfcache restore', () => {
 		}
 	});
 
-	test('a persisted pageshow during play does not refresh or alter the locked stake', () => {
+	test('a persisted pageshow during play locks the active stake but refreshes before redeal', async () => {
 		localStorage.clear();
 		installFetch();
 		const root = buildBigTwoDOM(1000);
@@ -2041,7 +2142,11 @@ describe('createBigTwoClient — bfcache restore', () => {
 		root.setAttribute('data-user-id', 'user-7');
 		const timers = createTimers();
 		const settlementCalls: CompleteRoundCall[] = [];
-		const spy = installSettlementSpy(settlementCalls, { guestMode: false, userId: 'user-7' });
+		const spy = installSettlementSpy(settlementCalls, {
+			guestMode: false,
+			userId: 'user-7',
+			refreshedBalance: 20,
+		});
 		try {
 			createBigTwoClient({
 				root,
@@ -2051,13 +2156,24 @@ describe('createBigTwoClient — bfcache restore', () => {
 				random: makeRng(2),
 			});
 
-			stakeButton(25).click();
+			stakeButton(1).click();
 			dealButton().click();
+			fireLifecycle('pagehide');
 			fireLifecycle('pageshow', true);
 
 			expect(spy.refreshAccountBalanceCalls).toEqual([]);
 			expect(balanceEl().textContent).toBe('1,000 chips');
-			expect(stakeButton(25).getAttribute('aria-pressed')).toBe('true');
+			expect(stakeButton(1).getAttribute('aria-pressed')).toBe('true');
+
+			for (let steps = 0; steps < 400 && resultEl().hidden; steps += 1) stepOnce(timers);
+			expect(resultEl().hidden).toBe(false);
+			newHandButton().click();
+			expect(dealButton().disabled).toBe(true);
+			await flushFetch();
+
+			expect(spy.refreshAccountBalanceCalls).toEqual([1]);
+			expect(balanceEl().textContent).toBe('20 chips');
+			expect(stakeButton(1).getAttribute('aria-pressed')).toBe('false');
 		} finally {
 			root.remove();
 		}

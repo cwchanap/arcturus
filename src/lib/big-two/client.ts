@@ -319,6 +319,13 @@ export function createBigTwoClient(deps: BigTwoClientDependencies): void {
 		// hand's fan (same rule as the Deal boundary and New Hand).
 		sortCombo = false;
 		reenterSelection(stake);
+		refreshRestoredSelectionBalance();
+	}
+
+	/** Start the deferred account refresh once a stale restore reaches stake selection. */
+	function refreshRestoredSelectionBalance(): void {
+		if (!restoredBalanceStale || settlement.isGuestMode || session.phase !== 'selecting') return;
+		void refreshRestoredBalance();
 	}
 
 	/** Refresh a bfcache-restored selection before its Deal control can be used. */
@@ -602,7 +609,7 @@ export function createBigTwoClient(deps: BigTwoClientDependencies): void {
 	}
 
 	dealBtn?.addEventListener('click', () => {
-		if (session.phase !== 'selecting' || session.stake === null) return;
+		if (session.phase !== 'selecting' || session.stake === null || restoredBalanceStale) return;
 		if (stakeError(session.stake, session.balance) !== null) return;
 		// `random` resolves Math.random at call time so a seeded capture-phase
 		// listener on this click controls the shuffle.
@@ -682,6 +689,7 @@ export function createBigTwoClient(deps: BigTwoClientDependencies): void {
 		message = null;
 		sortCombo = false;
 		reenterSelection(stake);
+		refreshRestoredSelectionBalance();
 		render();
 	});
 
@@ -742,8 +750,9 @@ export function createBigTwoClient(deps: BigTwoClientDependencies): void {
 		view.addEventListener('pointerdown', unlockAudio, { passive: true });
 		view.addEventListener('keydown', unlockAudio, { passive: true });
 		if (session.phase === 'playing' && botTimer === null) scheduleBotTurn();
-		if (session.phase === 'selecting' && !settlement.isGuestMode) {
-			void refreshRestoredBalance();
+		if (!settlement.isGuestMode) {
+			restoredBalanceStale = true;
+			refreshRestoredSelectionBalance();
 		}
 	});
 

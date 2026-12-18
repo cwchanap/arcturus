@@ -1978,6 +1978,46 @@ describe('createBigTwoClient — bfcache restore', () => {
 		}
 	});
 
+	test('a persisted guest pageshow during play reloads the bankroll without replacing the active hand', () => {
+		localStorage.clear();
+		localStorage.setItem('big-two-bankroll:anonymous', '1000');
+		installFetch();
+		const root = buildBigTwoDOM(1000);
+		const timers = createTimers();
+		try {
+			createBigTwoClient({
+				root,
+				schedule: timers.schedule,
+				cancel: timers.cancel,
+				random: makeRng(2),
+			});
+
+			dealButton().click();
+			const cardsBefore = visibleCardIds();
+			expect(cardsBefore).toHaveLength(13);
+			expect(stakeMirrors()).toEqual(['1 chip / point', '1 chip / point']);
+			pressCard(cardsBefore[0]!);
+			expect(pressedCardIds()).toEqual([cardsBefore[0]]);
+
+			fireLifecycle('pagehide');
+			localStorage.setItem('big-two-bankroll:anonymous', '961');
+			fireLifecycle('pageshow', true);
+
+			expect(balanceEl().textContent).toBe('961 chips');
+			expect(visibleCardIds()).toEqual(cardsBefore);
+			expect(pressedCardIds()).toEqual([cardsBefore[0]]);
+			expect(stakeMirrors()).toEqual(['1 chip / point', '1 chip / point']);
+			expect(timers.pending()).toBe(1);
+
+			for (let step = 0; step < 51; step += 1) stepOnce(timers);
+			expect(resultEl().hidden).toBe(false);
+			expect(resultPart('balance').textContent).toBe('922 chips');
+			expect(localStorage.getItem('big-two-bankroll:anonymous')).toBe('922');
+		} finally {
+			root.remove();
+		}
+	});
+
 	test('a persisted pageshow on a bot turn re-arms gestures and schedules exactly one turn', () => {
 		localStorage.clear();
 		installFetch();

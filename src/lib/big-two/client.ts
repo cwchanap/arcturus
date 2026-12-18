@@ -757,10 +757,10 @@ export function createBigTwoClient(deps: BigTwoClientDependencies): void {
 		view.addEventListener('keydown', unlockAudio, { passive: true });
 		if (session.phase === 'playing' && botTimer === null) scheduleBotTurn();
 		if (settlement.isGuestMode) {
-			if (session.phase !== 'playing') {
-				adopt(loadGuestBankroll('big-two', settlement.clientUserId, session.balance));
-				render();
-			}
+			const bankroll = loadGuestBankroll('big-two', settlement.clientUserId, session.balance);
+			if (session.phase === 'playing') session = adoptBalance(session, bankroll);
+			else adopt(bankroll);
+			render();
 		} else {
 			restoredBalanceStale = true;
 			refreshRestoredSelectionBalance();

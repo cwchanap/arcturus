@@ -2018,6 +2018,68 @@ describe('createBigTwoClient — bfcache restore', () => {
 		}
 	});
 
+	test('a persisted guest pageshow during a stake-25 hand resumes while covered and returns to selection when uncovered', () => {
+		localStorage.clear();
+		localStorage.setItem('big-two-bankroll:anonymous', '1000');
+		installFetch();
+		const root = buildBigTwoDOM(1000);
+		const timers = createTimers();
+		let seed = makeRng(2);
+		try {
+			createBigTwoClient({
+				root,
+				schedule: timers.schedule,
+				cancel: timers.cancel,
+				random: () => seed(),
+			});
+
+			stakeButton(25).click();
+			dealButton().click();
+			const cardsBefore = visibleCardIds();
+			expect(cardsBefore).toHaveLength(13);
+			pressCard(cardsBefore[0]!);
+			expect(timers.pending()).toBe(1);
+
+			// 1,000 chips still covers 39 × 25, so the active hand resumes.
+			fireLifecycle('pagehide');
+			fireLifecycle('pageshow', true);
+			expect(balanceEl().textContent).toBe('1,000 chips');
+			expect(visibleCardIds()).toEqual(cardsBefore);
+			expect(pressedCardIds()).toEqual([cardsBefore[0]]);
+			expect(stakeMirrors()).toEqual(['25 chips / point', '25 chips / point']);
+			expect(timers.pending()).toBe(1);
+
+			// Another hand leaves 961 chips: the locked stake is no longer
+			// covered, so the resumed hand is dropped for stake selection.
+			fireLifecycle('pagehide');
+			localStorage.setItem('big-two-bankroll:anonymous', '961');
+			fireLifecycle('pageshow', true);
+			expect(balanceEl().textContent).toBe('961 chips');
+			expect(visibleCardIds()).toEqual([]);
+			expect(pressedCardIds()).toEqual([]);
+			expect(timers.pending()).toBe(0);
+			expect(resultEl().hidden).toBe(true);
+			expect(boardEl().hidden).toBe(false);
+			expect(stakeButton(25).disabled).toBe(true);
+			expect(stakeButton(25).getAttribute('aria-pressed')).toBe('false');
+			expect(stakeButton(1).disabled).toBe(false);
+			expect(stakeButton(1).getAttribute('aria-pressed')).toBe('true');
+			expect(dealButton().disabled).toBe(false);
+			expect(guestResetButton().hidden).toBe(false);
+			expect(localStorage.getItem('big-two-bankroll:anonymous')).toBe('961');
+
+			// A fresh deal at the affordable stake still settles normally.
+			seed = makeRng(2);
+			dealButton().click();
+			for (let step = 0; step < 51; step += 1) stepOnce(timers);
+			expect(resultEl().hidden).toBe(false);
+			expect(resultPart('balance').textContent).toBe('922 chips');
+			expect(localStorage.getItem('big-two-bankroll:anonymous')).toBe('922');
+		} finally {
+			root.remove();
+		}
+	});
+
 	test('a persisted pageshow on a bot turn re-arms gestures and schedules exactly one turn', () => {
 		localStorage.clear();
 		installFetch();

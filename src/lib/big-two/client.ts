@@ -160,6 +160,9 @@ export function createBigTwoClient(deps: BigTwoClientDependencies): void {
 	/** Transient readout text (hint advice, a rejected play); null = live feedback. */
 	let message: string | null = null;
 	let botTimer: unknown = null;
+	/** A bfcache-restored selection cannot deal until the account balance refresh resolves. */
+	let restoredBalanceStale = false;
+	let balanceRefreshInFlight = false;
 	/** Seats that passed and have not acted since; cleared when the trick resets. */
 	const passBubbles = new Set<SeatIndex>();
 
@@ -318,6 +321,31 @@ export function createBigTwoClient(deps: BigTwoClientDependencies): void {
 		reenterSelection(stake);
 	}
 
+	/** Refresh a bfcache-restored selection before its Deal control can be used. */
+	async function refreshRestoredBalance(): Promise<void> {
+		if (balanceRefreshInFlight) return;
+		balanceRefreshInFlight = true;
+		restoredBalanceStale = true;
+		render();
+		try {
+			const balance = await settlement.refreshAccountBalance();
+			if (session.phase !== 'selecting') {
+				restoredBalanceStale = false;
+				render();
+				return;
+			}
+			restoredBalanceStale = balance === null;
+			if (balance === null) {
+				message = t('balanceRefreshFailed');
+			} else {
+				adopt(balance);
+			}
+			render();
+		} finally {
+			balanceRefreshInFlight = false;
+		}
+	}
+
 	/** Cards for display: rank order is the engine order; combo order flattens decompose. */
 	function displayOrder(view: BigTwoTurnView): readonly Card[] {
 		if (!sortCombo) return view.hand;
@@ -375,7 +403,9 @@ export function createBigTwoClient(deps: BigTwoClientDependencies): void {
 			}
 		}
 		if (outOfChipsEl) outOfChipsEl.hidden = anyAffordable;
-		if (dealBtn) dealBtn.disabled = !selecting || session.stake === null;
+		if (dealBtn) {
+			dealBtn.disabled = !selecting || session.stake === null || restoredBalanceStale;
+		}
 		const stakeText =
 			session.stake === null
 				? '—'
@@ -671,7 +701,11 @@ export function createBigTwoClient(deps: BigTwoClientDependencies): void {
 			// Selection again: clear the sort state here too, so the (disabled)
 			// Sort button stops announcing pressed before the next deal.
 			sortCombo = false;
-			reenterSelection(stake);
+			// Adoption pre-selects the default before this handler resumes;
+			// restore the finished hand's stake when the reset makes it affordable.
+			if (stake !== null && stakeError(stake, session.balance) === null) {
+				session = selectStake(session, stake);
+			}
 			render();
 		}
 	});
@@ -708,6 +742,9 @@ export function createBigTwoClient(deps: BigTwoClientDependencies): void {
 		view.addEventListener('pointerdown', unlockAudio, { passive: true });
 		view.addEventListener('keydown', unlockAudio, { passive: true });
 		if (session.phase === 'playing' && botTimer === null) scheduleBotTurn();
+		if (session.phase === 'selecting' && !settlement.isGuestMode) {
+			void refreshRestoredBalance();
+		}
 	});
 
 	// Initialize from the controller's authoritative starting balance.

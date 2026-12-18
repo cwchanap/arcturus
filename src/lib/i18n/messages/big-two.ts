@@ -78,6 +78,7 @@ export const BIG_TWO_MESSAGES = defineMessages({
 		settlementFailed: 'Settlement failed. Retry or reset before starting another round.',
 		retryingSettlement: 'Retrying settlement...',
 		settlementRetryFailed: 'Settlement failed again. Retry or reset before starting another round.',
+		balanceRefreshFailed: 'Could not refresh your chip balance. Reload the page before dealing.',
 		rulesLabel: 'Rules',
 		rulesTitle: 'Big Two rules',
 		rulesOpenLead:
@@ -164,6 +165,7 @@ export const BIG_TWO_MESSAGES = defineMessages({
 		settlementFailed: '結算失敗。請重試或重設後再開始新一局。',
 		retryingSettlement: '正在重試結算…',
 		settlementRetryFailed: '結算再次失敗。請重試或重設後再開始新一局。',
+		balanceRefreshFailed: '無法重新整理籌碼餘額。請重新載入頁面後再發牌。',
 		rulesLabel: '規則',
 		rulesTitle: '鋤大D規則',
 		rulesOpenLead: '每局由 3♦ 開出。持有 3♦ 者首先出牌，且首次出牌必須包含 3♦。',
@@ -246,6 +248,7 @@ export const BIG_TWO_MESSAGES = defineMessages({
 		settlementFailed: '结算失败。请重试或重置后再开始新一局。',
 		retryingSettlement: '正在重试结算…',
 		settlementRetryFailed: '结算再次失败。请重试或重置后再开始新一局。',
+		balanceRefreshFailed: '无法刷新筹码余额。请重新加载页面后再发牌。',
 		rulesLabel: '规则',
 		rulesTitle: '锄大地规则',
 		rulesOpenLead: '每局由 3♦ 开出。持有 3♦ 者首先出牌，且首次出牌必须包含 3♦。',
@@ -330,6 +333,8 @@ export const BIG_TWO_MESSAGES = defineMessages({
 		retryingSettlement: '決済を再試行中…',
 		settlementRetryFailed:
 			'決済の再試行に失敗しました。再試行するか、リセットしてから次のラウンドを始めてください。',
+		balanceRefreshFailed:
+			'チップ残高を更新できませんでした。ページを再読み込みしてから配ってください。',
 		rulesLabel: 'ルール',
 		rulesTitle: 'ビッグツーのルール',
 		rulesOpenLead:

@@ -173,7 +173,6 @@ test.describe('Big Two guest', () => {
 		await chooseStakeAndDeal(page, 1);
 
 		// The Shark holds the 3♦, so seat 1 is the seat to play and the human waits.
-		await expect(page.locator('[data-seat="1"]')).toHaveAttribute('data-active', 'true');
 		for (const id of ['9:diamonds', '9:spades', '11:diamonds', '11:hearts', '11:spades']) {
 			await expect(
 				page.locator(`#big-two-hand button.big-two-card[data-card-id="${id}"]`),

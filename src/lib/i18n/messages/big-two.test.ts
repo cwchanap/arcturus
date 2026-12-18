@@ -22,7 +22,8 @@ const hand = src.slice(src.indexOf('id="big-two-hand"'), src.indexOf('<style>'))
 
 describe('big-two table page contract', () => {
 	test('carries the session, balance and stake locators', () => {
-		expect(src).toContain('id="big-two-root"');
+		expect(src).toContain('<div id="big-two-root"');
+		expect(src).not.toContain('<main id="big-two-root"');
 		expect(src).toContain('data-testid="big-two-root"');
 		expect(src).toContain('data-user-id={gameSession.clientUserId}');
 		expect(src).toContain('data-guest-mode={gameSession.guestModeValue}');
@@ -345,6 +346,7 @@ describe('big-two table page contract', () => {
 			'sort',
 			'play',
 			'newHand',
+			'balanceRefreshFailed',
 		];
 		for (const locale of SUPPORTED_LOCALES) {
 			const branch = BIG_TWO_MESSAGES[locale] as Record<string, string>;

@@ -9,6 +9,7 @@ import {
 } from '../public-game-session';
 import { getDocumentLocale } from '../i18n/locale';
 import { formatChips } from '../i18n/messages/common';
+import { fetchJsonWithTimeout } from '../fetch-with-timeout';
 import { createSettlementGate } from './settlement-gate';
 import { ensureSettlementRecoveryControls } from './settlement-recovery';
 import { newSettlementId } from './settlement-id';
@@ -48,6 +49,8 @@ export type PublicGameSettlementMessages = {
 	retryLabel: string;
 };
 
+const ACCOUNT_BALANCE_REFRESH_TIMEOUT_MS = 15_000;
+
 export interface PublicGameSettlementController {
 	readonly isGuestMode: boolean;
 	readonly clientUserId: string;
@@ -68,6 +71,11 @@ export interface PublicGameSettlementController {
 	 * round reset path, or achievement events.
 	 */
 	resetGuestBalance(localBalance: number): boolean;
+	/**
+	 * Read the current authenticated account balance and make it the recovery
+	 * baseline. Returns null for guests or a failed/invalid read.
+	 */
+	refreshAccountBalance(): Promise<number | null>;
 }
 
 export function createPublicGameSettlementController(options: {
@@ -121,6 +129,24 @@ export function createPublicGameSettlementController(options: {
 		// Rendering stays with the caller: every guest-reset caller renders after
 		// its own round cleanup, so a controller render here was always redundant.
 		return true;
+	}
+
+	async function refreshAccountBalance(): Promise<number | null> {
+		if (isGuestMode) return null;
+		try {
+			const { response, data } = await fetchJsonWithTimeout<{ balance?: unknown }>(
+				'/api/chips/balance',
+				{},
+				ACCOUNT_BALANCE_REFRESH_TIMEOUT_MS,
+			);
+			if (!response.ok) return null;
+			if (typeof data.balance !== 'number' || !Number.isFinite(data.balance)) return null;
+			const balance = Math.max(0, Math.trunc(data.balance));
+			serverSyncedBalance = balance;
+			return balance;
+		} catch {
+			return null;
+		}
 	}
 
 	function adopt(result: SettleRoundResult): void {
@@ -218,5 +244,6 @@ export function createPublicGameSettlementController(options: {
 		syncBalance,
 		completeRound,
 		resetGuestBalance,
+		refreshAccountBalance,
 	};
 }

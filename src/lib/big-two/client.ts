@@ -755,16 +755,29 @@ export function createBigTwoClient(deps: BigTwoClientDependencies): void {
 		if (!(event as PageTransitionEvent).persisted) return;
 		view.addEventListener('pointerdown', unlockAudio, { passive: true });
 		view.addEventListener('keydown', unlockAudio, { passive: true });
-		if (session.phase === 'playing' && botTimer === null) scheduleBotTurn();
 		if (settlement.isGuestMode) {
 			const bankroll = loadGuestBankroll('big-two', settlement.clientUserId, session.balance);
-			if (session.phase === 'playing') session = adoptBalance(session, bankroll);
-			else adopt(bankroll);
-			render();
+			if (session.phase === 'playing' && stakeError(session.stake, bankroll) !== null) {
+				// The refreshed bankroll no longer covers the locked stake: drop
+				// the hand instead of resuming into a balance below zero.
+				clearBotTimer();
+				session = createTable(bankroll);
+				picker.clear();
+				passBubbles.clear();
+				message = null;
+				sortCombo = false;
+				reenterSelection(null);
+			} else if (session.phase === 'playing') {
+				session = adoptBalance(session, bankroll);
+			} else {
+				adopt(bankroll);
+			}
 		} else {
 			restoredBalanceStale = true;
 			refreshRestoredSelectionBalance();
 		}
+		if (session.phase === 'playing' && botTimer === null) scheduleBotTurn();
+		render();
 	});
 
 	// Initialize from the controller's authoritative starting balance.

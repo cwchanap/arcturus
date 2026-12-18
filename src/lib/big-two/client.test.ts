@@ -609,6 +609,12 @@ function visibleCardIds(): string[] {
 		.map((button) => button.dataset.cardId ?? '');
 }
 
+function pressedCardIds(): string[] {
+	return cardButtons()
+		.filter((button) => button.getAttribute('aria-pressed') === 'true')
+		.map((button) => button.dataset.cardId ?? '');
+}
+
 function cardLabel(id: string): string | null {
 	return (
 		cardButtons()
@@ -1483,6 +1489,40 @@ describe('createBigTwoClient — single settlement per hand', () => {
 			expect(resultPart('delta').textContent).toBe('−39 chips');
 			expect(resultPart('balance').textContent).toBe('961 chips');
 			expect(calls).toEqual([]);
+		} finally {
+			root.remove();
+		}
+	});
+
+	test('a rival finish clears cards pre-selected during a rival turn', () => {
+		localStorage.clear();
+		installFetch();
+		const root = buildBigTwoDOM(1000);
+		const timers = createTimers();
+		try {
+			createBigTwoClient({
+				root,
+				schedule: timers.schedule,
+				cancel: timers.cancel,
+				random: makeRng(2),
+			});
+
+			dealButton().click();
+			pressCard(visibleCardIds()[0]!);
+			expect(pressedCardIds()).toHaveLength(1);
+
+			for (let step = 0; step < 51 && resultEl().hidden; step += 1) {
+				if (!passButton().disabled) {
+					passButton().click();
+					// Passing clears the picker; select again while a rival is acting.
+					pressCard(visibleCardIds()[0]!);
+				} else {
+					timers.advance(450);
+				}
+			}
+
+			expect(resultEl().hidden).toBe(false);
+			expect(pressedCardIds()).toEqual([]);
 		} finally {
 			root.remove();
 		}

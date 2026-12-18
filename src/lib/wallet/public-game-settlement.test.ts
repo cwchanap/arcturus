@@ -141,8 +141,13 @@ interface FetchConfig {
 }
 
 /** Records wallet settlement bodies and account-balance reads. */
-function installFetch(config: FetchConfig = {}): { commands: string[]; balanceCalls: number } {
+function installFetch(config: FetchConfig = {}): {
+	commands: string[];
+	balanceCalls: number;
+	balanceInits: Array<RequestInit | undefined>;
+} {
 	const commands: string[] = [];
+	const balanceInits: Array<RequestInit | undefined> = [];
 	let balanceCalls = 0;
 	let call = 0;
 	(globalThis as typeof globalThis & { fetch: typeof fetch }).fetch = (async (
@@ -158,12 +163,14 @@ function installFetch(config: FetchConfig = {}): { commands: string[]; balanceCa
 		}
 		if (String(url) === '/api/chips/balance') {
 			balanceCalls += 1;
+			balanceInits.push(init);
 			return config.balance ?? makeResponse(200, { balance: 1000 });
 		}
 		return makeResponse(404, {});
 	}) as unknown as typeof fetch;
 	return {
 		commands,
+		balanceInits,
 		get balanceCalls() {
 			return balanceCalls;
 		},
@@ -496,6 +503,7 @@ describe('createPublicGameSettlementController', () => {
 			expect(typeof settlement.refreshAccountBalance).toBe('function');
 			await expect(settlement.refreshAccountBalance()).resolves.toBe(20);
 			expect(fetchMock.balanceCalls).toBe(1);
+			expect(fetchMock.balanceInits[0]?.cache).toBe('no-store');
 
 			resetButton()!.click();
 			expect(adopted).toEqual([20]);

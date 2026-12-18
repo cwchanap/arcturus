@@ -37,6 +37,16 @@ describe('big-two table page contract', () => {
 		expect(src).toContain('id="big-two-out-of-chips"');
 	});
 
+	test('ships SSR stake state matching affordability before hydration', () => {
+		expect(src).toContain("aria-pressed={affordable && stake === defaultStake ? 'true' : 'false'}");
+		expect(src).toContain(
+			"const defaultStakeReadout = outOfChips ? '—' : t('stakeReadout', { stake: formatChips(defaultStake, locale) });",
+		);
+		expect(
+			src.match(/<span data-stake-mirror>\s*\{defaultStakeReadout\}\s*<\/span>/g)?.length,
+		).toBe(2);
+	});
+
 	test('renders 13 hand card buttons via a loop, each wrapping one span slot', () => {
 		expect(hand).toContain('Array.from({ length: 13 }');
 		expect(hand.match(/<button type="button" class="big-two-card"/g)?.length).toBe(1);
@@ -174,6 +184,12 @@ describe('big-two table page contract', () => {
 
 	test('stays out of the Poker namespace', () => {
 		expect(src).not.toContain('poker-room');
+	});
+
+	test('keeps the table felt on the standard artwork instead of the Poker cosmetic variable', () => {
+		const interior = src.match(/\.big-two-cabinet \.tc-interior \{.*?\}/)?.[0] ?? '';
+		expect(interior).toContain("url('/images/poker/felt.webp') center / cover no-repeat");
+		expect(interior).not.toContain('var(--poker-felt-image');
 	});
 
 	test('wires the header rules button to the big-two-rules drawer', () => {

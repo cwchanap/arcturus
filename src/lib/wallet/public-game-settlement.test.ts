@@ -137,11 +137,13 @@ function makeResponse(status: number, body: unknown): MockResponse {
 
 interface FetchConfig {
 	settlement?: MockResponse | ((call: number) => MockResponse);
+	balance?: MockResponse;
 }
 
-/** Records the raw request bodies sent to /api/wallet/settle. */
-function installFetch(config: FetchConfig = {}): { commands: string[] } {
+/** Records wallet settlement bodies and account-balance reads. */
+function installFetch(config: FetchConfig = {}): { commands: string[]; balanceCalls: number } {
 	const commands: string[] = [];
+	let balanceCalls = 0;
 	let call = 0;
 	(globalThis as typeof globalThis & { fetch: typeof fetch }).fetch = (async (
 		url: string | URL | Request,
@@ -154,9 +156,18 @@ function installFetch(config: FetchConfig = {}): { commands: string[] } {
 			if (typeof settlement === 'function') return settlement(call);
 			return settlement ?? makeResponse(200, { balance: 1000, duplicate: false });
 		}
+		if (String(url) === '/api/chips/balance') {
+			balanceCalls += 1;
+			return config.balance ?? makeResponse(200, { balance: 1000 });
+		}
 		return makeResponse(404, {});
 	}) as unknown as typeof fetch;
-	return { commands };
+	return {
+		commands,
+		get balanceCalls() {
+			return balanceCalls;
+		},
+	};
 }
 
 function installDeferredSettlement(fail: boolean): {
@@ -467,6 +478,47 @@ describe('createPublicGameSettlementController', () => {
 				onResetRound: () => {},
 			});
 			expect(retryButton()?.textContent).toBe('Try again');
+		} finally {
+			root.remove();
+		}
+	});
+
+	test('auth refreshAccountBalance reads the account balance and updates the recovery baseline', async () => {
+		localStorage.clear();
+		const fetchMock = installFetch({ balance: makeResponse(200, { balance: 20 }) });
+		const adopted: number[] = [];
+		const root = buildRoot({ guestMode: false, userId: 'u_vp', initialBalance: 1000 });
+		try {
+			const settlement = makeController(root, {
+				onAdoptBalance: (balance) => adopted.push(balance),
+			});
+
+			expect(typeof settlement.refreshAccountBalance).toBe('function');
+			await expect(settlement.refreshAccountBalance()).resolves.toBe(20);
+			expect(fetchMock.balanceCalls).toBe(1);
+
+			resetButton()!.click();
+			expect(adopted).toEqual([20]);
+		} finally {
+			root.remove();
+		}
+	});
+
+	test('a failed refreshAccountBalance read keeps the prior recovery baseline', async () => {
+		localStorage.clear();
+		installFetch({ balance: makeResponse(500, { error: 'INTERNAL_ERROR' }) });
+		const adopted: number[] = [];
+		const root = buildRoot({ guestMode: false, userId: 'u_vp', initialBalance: 1000 });
+		try {
+			const settlement = makeController(root, {
+				onAdoptBalance: (balance) => adopted.push(balance),
+			});
+
+			expect(typeof settlement.refreshAccountBalance).toBe('function');
+			await expect(settlement.refreshAccountBalance()).resolves.toBe(null);
+
+			resetButton()!.click();
+			expect(adopted).toEqual([1000]);
 		} finally {
 			root.remove();
 		}

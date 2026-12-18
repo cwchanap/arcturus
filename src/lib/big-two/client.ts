@@ -20,7 +20,7 @@ import {
 } from '../i18n/messages/big-two';
 import { formatChips } from '../i18n/messages/common';
 import { getDocumentLocale } from '../i18n/locale';
-import { canOfferGuestReset } from '../public-game-session';
+import { canOfferGuestReset, loadGuestBankroll } from '../public-game-session';
 import { bindSoundToggle } from '../sound-preference';
 import { createHandPicker } from '../shedding/hand-picker';
 import {
@@ -437,6 +437,7 @@ export function createBigTwoClient(deps: BigTwoClientDependencies): void {
 			const button = cardButtons[index]!;
 			const card = display[index];
 			const slot = button.querySelector('.card-slot');
+			button.disabled = !card || session.phase !== 'playing';
 			if (!card) {
 				button.hidden = true;
 				button.dataset.cardId = '';
@@ -755,7 +756,12 @@ export function createBigTwoClient(deps: BigTwoClientDependencies): void {
 		view.addEventListener('pointerdown', unlockAudio, { passive: true });
 		view.addEventListener('keydown', unlockAudio, { passive: true });
 		if (session.phase === 'playing' && botTimer === null) scheduleBotTurn();
-		if (!settlement.isGuestMode) {
+		if (settlement.isGuestMode) {
+			if (session.phase !== 'playing') {
+				adopt(loadGuestBankroll('big-two', settlement.clientUserId, session.balance));
+				render();
+			}
+		} else {
 			restoredBalanceStale = true;
 			refreshRestoredSelectionBalance();
 		}

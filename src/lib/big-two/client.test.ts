@@ -1528,6 +1528,36 @@ describe('createBigTwoClient — single settlement per hand', () => {
 		}
 	});
 
+	test('a rival finish disables the remaining card buttons until the next deal', () => {
+		localStorage.clear();
+		installFetch();
+		const root = buildBigTwoDOM(1000);
+		const timers = createTimers();
+		try {
+			createBigTwoClient({
+				root,
+				schedule: timers.schedule,
+				cancel: timers.cancel,
+				random: makeRng(2),
+			});
+
+			dealButton().click();
+			for (let step = 0; step < 51; step += 1) stepOnce(timers);
+			expect(resultEl().hidden).toBe(false);
+			const remaining = cardButtons().filter((button) => !button.hidden);
+			expect(remaining).toHaveLength(13);
+			for (const button of remaining) expect(button.disabled).toBe(true);
+
+			newHandButton().click();
+			dealButton().click();
+			for (const button of cardButtons().filter((candidate) => !candidate.hidden)) {
+				expect(button.disabled).toBe(false);
+			}
+		} finally {
+			root.remove();
+		}
+	});
+
 	test('re-renders, repeated clicks and obsolete timers never settle twice', () => {
 		localStorage.clear();
 		installFetch();
@@ -1916,6 +1946,38 @@ function fireLifecycle(type: 'pagehide' | 'pageshow', persisted = false): void {
 // sits on a bot's turn, schedule exactly one bot turn — never on a human turn.
 // ---------------------------------------------------------------------------
 describe('createBigTwoClient — bfcache restore', () => {
+	test('a persisted guest pageshow between hands reloads the bankroll before the next result persists', () => {
+		localStorage.clear();
+		localStorage.setItem('big-two-bankroll:anonymous', '20');
+		installFetch();
+		const root = buildBigTwoDOM(20);
+		const timers = createTimers();
+		try {
+			createBigTwoClient({
+				root,
+				schedule: timers.schedule,
+				cancel: timers.cancel,
+				random: makeRng(2),
+			});
+			expect(dealButton().disabled).toBe(true);
+
+			localStorage.setItem('big-two-bankroll:anonymous', '1145');
+			fireLifecycle('pageshow', true);
+
+			expect(balanceEl().textContent).toBe('1,145 chips');
+			expect(stakeButton(25).disabled).toBe(false);
+			expect(dealButton().disabled).toBe(false);
+
+			dealButton().click();
+			for (let step = 0; step < 51; step += 1) stepOnce(timers);
+			expect(resultEl().hidden).toBe(false);
+			expect(resultPart('balance').textContent).toBe('1,106 chips');
+			expect(localStorage.getItem('big-two-bankroll:anonymous')).toBe('1106');
+		} finally {
+			root.remove();
+		}
+	});
+
 	test('a persisted pageshow on a bot turn re-arms gestures and schedules exactly one turn', () => {
 		localStorage.clear();
 		installFetch();

@@ -435,7 +435,8 @@ describe('constants', () => {
 		expect(GAME_TYPES).toContain('three-card-showdown');
 		expect(GAME_TYPES).toContain('pai-gow-poker');
 		expect(GAME_TYPES).toContain('big-two');
-		expect(GAME_TYPES.length).toBe(12);
+		expect(GAME_TYPES).toContain('fight-the-landlord');
+		expect(GAME_TYPES.length).toBe(13);
 	});
 
 	test('RANKING_METRICS contains expected values', () => {
@@ -457,6 +458,7 @@ describe('constants', () => {
 		expect(isValidGameType('three-card-showdown')).toBe(true);
 		expect(isValidGameType('pai-gow-poker')).toBe(true);
 		expect(isValidGameType('big-two')).toBe(true);
+		expect(isValidGameType('fight-the-landlord')).toBe(true);
 		expect(isValidGameType('')).toBe(false);
 		expect(isValidGameType(null as unknown as string)).toBe(false);
 	});
@@ -474,6 +476,14 @@ describe('constants', () => {
 		for (const gameType of GAME_TYPES) {
 			expect(GAME_TYPE_LABELS[gameType]).toBeDefined();
 			expect(typeof GAME_TYPE_LABELS[gameType]).toBe('string');
+		}
+	});
+
+	test('Fight the Landlord is registered with its label and icon', () => {
+		expect(GAME_TYPE_LABELS['fight-the-landlord']).toBe('Fight the Landlord');
+		expect(GAME_TYPE_ICONS['fight-the-landlord']).toBe('👑');
+		for (const gameType of GAME_TYPES) {
+			expect(GAME_TYPE_ICONS[gameType]).toBeDefined();
 		}
 	});
 });

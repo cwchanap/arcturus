@@ -127,6 +127,16 @@ describe('landlord message catalog', () => {
 		expect(en('rulesCombosIntro')).toContain('only a higher bomb or the rocket beats a bomb');
 		expect(en('rulesSpring')).toContain('Spring');
 		expect(en('rulesSpring')).toContain('Anti-spring');
+		// Fix round 1: the wording matches the engine — accepted plays, not
+		// cards; no strength order between ordinary categories; bombs double m.
+		expect(en('rulesSpring')).toContain('never made a play');
+		expect(en('rulesSpring')).toContain('only one play (the opening lead)');
+		expect(en('rulesSpring')).not.toContain('opening card');
+		expect(en('rulesCombosOrder')).not.toContain('weakest to strongest');
+		expect(en('rulesCombosOrder')).toContain('reference list');
+		expect(en('rulesCombosOrder')).toContain('only bombs and the rocket');
+		expect(en('rulesScoring')).toContain('doubles for each bomb or rocket');
+		expect(en('rulesScoring')).toContain('2 × 32 × base');
 	});
 
 	test('table UI keys are non-empty in every locale', () => {

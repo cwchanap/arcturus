@@ -21,13 +21,22 @@ describe('card-format', () => {
 			expect(getSuitSymbol('')).toBe('');
 		});
 
-		test('SUIT_SYMBOLS exposes the four canonical glyphs', () => {
+		test('SUIT_SYMBOLS exposes the canonical glyphs plus the blank joker glyphs', () => {
 			expect(SUIT_SYMBOLS).toEqual({
 				hearts: '♥',
 				diamonds: '♦',
 				clubs: '♣',
 				spades: '♠',
+				'joker-red': '',
+				'joker-black': '',
 			});
+		});
+
+		test('maps both jokers to the empty glyph', () => {
+			// The painted jokers carry no corner suit; the raw suit string must
+			// never fall through into DOM text.
+			expect(getSuitSymbol('joker-red')).toBe('');
+			expect(getSuitSymbol('joker-black')).toBe('');
 		});
 	});
 
@@ -53,6 +62,14 @@ describe('card-format', () => {
 		test('returns true for hearts and diamonds', () => {
 			expect(isRedSuit('hearts')).toBe(true);
 			expect(isRedSuit('diamonds')).toBe(true);
+		});
+
+		test('is true for the red joker', () => {
+			expect(isRedSuit('joker-red')).toBe(true);
+		});
+
+		test('is false for the black joker', () => {
+			expect(isRedSuit('joker-black')).toBe(false);
 		});
 
 		test('returns false for clubs, spades, and unknown suits', () => {

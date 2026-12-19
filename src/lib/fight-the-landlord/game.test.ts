@@ -3,6 +3,7 @@ import type { Rank, Suit } from '../cards';
 import {
 	SEATS,
 	applyOk,
+	cappedSpringFixture,
 	driveToResult,
 	makeRandom,
 	scenarioSearch,
@@ -743,40 +744,13 @@ describe('counters, multiplier and terminal scoring', () => {
 	});
 
 	test('spring double is capped at 32 even after bomb/rocket doublings', () => {
-		const found = scenarioSearch(
-			'capped spring with three doublings',
-			(seedValue) => {
-				const dealt = createLandlordHand(makeRandom(seedValue));
-				const seat = SEATS.find((candidate) => {
-					const counts = rankCountsOf(dealt.hands[candidate]);
-					return (
-						counts.filter((count) => count === 4).length >= 2 &&
-						counts[13] === 1 &&
-						counts[14] === 1
-					);
-				});
-				if (seat === undefined) return null;
-				const playing = toPlaying(dealt, seat, 3);
-				const quads = rankCountsOf(playing.hands[seat]).filter((count) => count === 4).length;
-				const protectedStrengths = new Set<number>([16, 17]);
-				rankCountsOf(playing.hands[seat]).forEach((count, index) => {
-					if (count === 4) protectedStrengths.add(index + 3);
-				});
-				const driven = driveToResult(playing, seat, sweepChoose(protectedStrengths));
-				// Every protected quad plus the rocket doubles; nothing else can.
-				if (driven.state.result.bombCount !== quads + 1) return null;
-				if (driven.state.result.springKind !== 'spring') return null;
-				if (driven.state.trick.lead?.play.combo.category !== 'rocket') return null;
-				return driven;
-			},
-			20000,
-		);
-		const result = found.value.state.result;
+		const driven = cappedSpringFixture();
+		const result = driven.state.result;
 		// 3 -> 6 -> 12 -> 24 (three doublings) -> 48 -> cap 32 (spring).
 		expect(result.finalMultiplier).toBe(32);
 		// The terminal winning play is the rocket: its doubling is included before the spring
 		// double, and the ×32 cap still holds (3 * 2^4 * 2 = 96 would exceed it).
-		expect(found.value.state.trick.lead?.play.combo.category).toBe('rocket');
+		expect(driven.state.trick.lead?.play.combo.category).toBe('rocket');
 		expect([...result.deltas]).toEqual(expectedDeltas(result.landlordSeat, 32, true));
 		expect(Math.max(...result.deltas.map(Math.abs))).toBe(64);
 	});

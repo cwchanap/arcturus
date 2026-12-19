@@ -18,6 +18,7 @@ export default tseslint.config(
 			'.astro/**',
 			'.wrangler/**',
 			'node_modules/**',
+			'.superpowers/**',
 			'drizzle/**/*.sql',
 			'**/*.d.ts',
 		],

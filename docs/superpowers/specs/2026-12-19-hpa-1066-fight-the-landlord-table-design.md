@@ -16,6 +16,7 @@ Guests and signed-in players open Fight the Landlord from the lobby. They choose
 - The multiplier box shows the engine's total. It has no separate "capped" tag when bombs push past ×32.
 - No missions, achievements or guest-bankroll hardening.
 - No shared JavaScript table controller (see Trade-offs).
+- No manual redeal button. The all-pass redeal is automatic, including after a back/forward-cache restore.
 
 ## Product and UI
 
@@ -36,9 +37,21 @@ References: `ddz-bid.jpg`, `ddz-play.jpg` and views 2–3 of `shedding-games-moc
   | Playing | `multiplier × (you are Landlord ? 2 : 1)` | 🔔 bid, 💣 ×2ⁿ (n = `bombCount`, shown when n > 0), 👑 ×2 (only when you are Landlord) |
   | Result | `result.finalMultiplier × (you are Landlord ? 2 : 1)` | as Playing, plus 🌸 ×2 for a spring or anti-spring |
 
-  The total always comes from engine fields and is never multiplied out from the chips. For example, ×12 is bid 3 × one bomb ×2 × Landlord ×2. The caption reads "bid × bombs × Landlord (pays or collects from both Farmers)".
-- **Centre.** The play to beat, with its author and combo tag, and a prompt for the next lead when the trick clears. A bomb or rocket adds a one-shot CSS burst on the lead. The burst is skipped under `prefers-reduced-motion`.
-- **Hand.** Up to 20 cards, strongest first (jokers left, as in the mockup), which is the reverse of the engine's canonical order. Selection uses `createHandPicker(cardId)` from `src/lib/shedding/hand-picker.ts`. Each card is a button with `aria-pressed`. Rival cards and the hidden kitty never reach the DOM.
+  The total always comes from engine fields and is never multiplied out from the chips. For example, ×12 is bid 3 × one bomb ×2 × Landlord ×2. The caption depends on phase and role:
+
+  | When | Caption |
+  | --- | --- |
+  | Bidding | "bid × bombs · the Landlord pays or collects double" |
+  | You are Landlord | "bid × bombs × Landlord (pays or collects from both Farmers)" |
+  | You are a Farmer | "bid × bombs (you pay or collect from the Landlord)" |
+- **Centre.** The play to beat, with its author and combo tag, and a prompt for the next lead when the trick clears.
+  - A play can be 1 to 20 cards (straights up to 12, pair runs and airplanes up to 20), so the lead band pre-renders 20 `PaintedCardSlot`s and hides the unused ones.
+  - Up to 5 cards sit side by side. Beyond 5, the cards overlap, and the step shrinks so any legal play fits inside the band with no horizontal overflow at 1280 px and at 390 px.
+  - A bomb or rocket adds a one-shot CSS burst on the lead, skipped under `prefers-reduced-motion`.
+- **Hand.** Up to 20 cards, strongest first (jokers left, as in the mockup), which is the reverse of the engine's canonical order.
+  - Selection uses `createHandPicker(cardId)` from `src/lib/shedding/hand-picker.ts`. Each card is a button with `aria-pressed`.
+  - Card buttons are enabled only while the engine phase is `playing`. During bidding, after an all-pass and at the result, they are disabled. Before the award, your 17 cards cannot be lifted, and the 3 kitty cards are not yet in your hand.
+  - Rival cards and the hidden kitty never reach the DOM.
 - **Bidding bar.** While bidding, Pass, 1, 2 and 3 replace the play buttons. A button is enabled only on your turn and only when `analyzeTurn(view).bids` includes it, so bids at or below the current high bid are disabled. Caption: "Highest bid becomes Landlord and takes the kitty · bid 3 ends bidding".
 - **Play bar.** As at Big Two:
   - Pass is disabled when you lead.
@@ -55,7 +68,8 @@ References: `ddz-bid.jpg`, `ddz-play.jpg` and views 2–3 of `shedding-games-moc
   A qualifying win triggers the big-win celebration.
 - **Phone (≤ 700 px, portrait).**
   - Rivals sit in a compact top row with badges and counts. The kitty and multiplier box share one row, with the lead in the centre.
-  - With more than 10 cards, the hand overlaps in two rows. Every card keeps its corner index visible and at least 24 px of exposed width to tap.
+  - The hand renders as two explicit row containers: cards 1–10 in the top row and 11–20 in the bottom row. The bottom row is hidden at 10 cards or fewer. The first card of each row has no negative margin.
+  - Every card keeps its corner index visible and at least 24 px of exposed width to tap. The gap between rows makes room for the 22 px lift, so a lifted bottom-row card never covers the top row's corner indices.
   - Bidding and play controls are full width.
   - No horizontal overflow at 360–390 px.
 
@@ -69,8 +83,9 @@ The layout mirrors `src/lib/big-two/`. Each file has one job, and none touches r
 | `src/lib/fight-the-landlord/client.ts` | `createLandlordClient(deps)` / `initLandlordClient()`: rendering, selection, bot and redeal pacing, sound, settlement wiring. |
 | `src/lib/fight-the-landlord/sound.ts` | `createLandlordSound` recipes on `src/lib/sound/synth.ts`. |
 | `src/lib/i18n/messages/fight-the-landlord.ts` | Table strings in en, zh-Hant, zh-Hans and ja. |
-| `src/pages/games/fight-the-landlord.astro` | Composes `CasinoLayout`, `createPublicGameSession`, `PaintedCardSlot` (hand, lead, kitty) and `CabinetDrawer` (rules). Only the page-specific grid is scoped here. |
-| `src/styles/shedding-table.css` | Shared table component styles moved out of `big-two.astro`. |
+| `src/pages/games/fight-the-landlord.astro` | Composes `CasinoLayout`, `createPublicGameSession`, `PaintedCardSlot` (hand, lead, kitty) and `CabinetDrawer` (rules). Owns its grid, seat positions, lead band and hand layout in scoped CSS. |
+| `src/styles/shedding-table.css` | Shared component styles moved out of `big-two.astro` (see Shared CSS). |
+| `src/lib/card-format.ts` | Gains two joker suit entries (see Client behaviour). |
 
 ### Table transitions (`table.ts`)
 
@@ -107,16 +122,26 @@ The engine's `scoreRound` gives the Landlord ±2m points and each Farmer ∓m, w
 ### Client behaviour (`client.ts`)
 
 - The client takes the same injectable dependencies as Big Two: `createSettlement`, `schedule`, `cancel`, `random`, `sound` and `celebrate`.
-- **Bots.** The Shark uses the `tight-aggressive` profile and the Maniac `loose-aggressive`. Your Hint uses `'hint'`. Each bot turn gets one 450 ms timeout, in bidding and in play. The callback first checks that the hand object is still the one it captured and that the phase is still active. It is cleared on finish, reset and `pagehide`.
-- **All-pass redeal.** It uses one guarded timeout with the same reference check. Rendering alone never schedules a turn, settles or plays a sound.
-- **Joker faces.** The client renders a joker by passing `{ rank: 'JOKER', suit: 'joker-red' | 'joker-black' }` to `setSlotState`. `painted-cards.css` gains joker rules:
-  - `--court-art` is set from `joker-red.webp` or `joker-black.webp`;
-  - `JOKER` joins the court-art selector;
-  - the small suit glyph is hidden;
-  - the corner shows a vertical red or black "JOKER".
+- **Bots.** The Shark uses the `tight-aggressive` profile and the Maniac `loose-aggressive`. Your Hint uses `'hint'`.
+- **One scheduler, `scheduleNextStep()`.** Inside an active hand (`session.phase === 'playing'`) it arms at most one timeout:
+  - on a bot's turn while bidding or playing: that bot's action after 450 ms;
+  - after an all-pass: the redeal after 1.2 s;
+  - on your turn: nothing (your time is unlimited).
 
-  `setSlotState` itself does not change.
-- **Sound.** Recipes are `deal`, `play`, `pass`, `bomb`, `rocket`, `win` and `lose`. A positive bid plays `play` and a bid pass plays `pass`. A bomb or rocket plays its own cue instead of `play`. The table button is bound with `bindSoundToggle`.
+  Each callback first checks that the hand object is still the one it captured and that the phase is unchanged. The client calls `scheduleNextStep()` after every successful transition, after a redeal, and on a persisted `pageshow`, so a back/forward-cache restore during the all-pass pause still redeals. Timers are cleared on finish, reset and `pagehide`. Rendering alone never schedules a step, settles or plays a sound.
+- **Bomb and rocket effects.** `applyAction` triggers these on the successful transition: it plays the `bomb` or `rocket` cue and sets the lead's burst attribute, which is removed on `animationend`. `render()` never sets it, so re-rendering or tapping a card cannot replay the burst.
+- **Joker faces.** The client renders a joker by passing `{ rank: 'JOKER', suit: 'joker-red' | 'joker-black' }` to `setSlotState`, which does not change. Two small shared additions:
+  - `src/lib/card-format.ts` adds `'joker-red': ''` and `'joker-black': ''` to `SUIT_SYMBOLS` and `'joker-red'` to `RED_SUITS`. The red joker then gets `.card-red` natively, and the raw suit string never lands in DOM text (`getSuitSymbol` otherwise falls back to it).
+  - `painted-cards.css` sets `--court-art` from `joker-red.webp` or `joker-black.webp`, adds `JOKER` to the court-art selector and shows the corner "JOKER" vertically.
+- **Sound.** Recipes are `deal`, `play`, `pass`, `bomb`, `rocket`, `win` and `lose`. A positive bid plays `play` and a bid pass plays `pass`. The table button is bound with `bindSoundToggle`.
+- **Guest bankroll on restore.** On a persisted `pageshow`, the Big Two path applies unchanged: if the refreshed guest bankroll no longer covers the locked stake, the hand is dropped back to stake selection. This includes bidding and all-passed hands.
+
+### Shared CSS (`shedding-table.css`)
+
+- **Moves:** seats, portraits, card backs and counts, bubbles, pills, stake board, readout, action buttons, result banner, guest reset and sound toggle. The `bt-` prefix becomes `shed-`.
+- **Stays page-scoped:** each page's grid and seat positions, the lead band and the hand fan, including the phone hand. Big Two keeps its one-row, 13-card `+` sibling overlap. Landlord uses two explicit row containers and an overlapping 20-slot lead.
+- **Import order:** `table-cabinet.css` → `shedding-table.css` → `painted-cards.css`.
+- **Specificity:** moved rules lose Astro's scoped `[data-astro-cid-*]` attribute and their `:global(...)` wrappers. Where a scoped rule beat `table-cabinet.css` only through that attribute (the pills over `.tc-top { display: none }`), the shared rule gets an explicit `.shed-table` parent selector instead.
 
 ### Registration
 
@@ -127,11 +152,9 @@ The engine's `scoreRound` gives the Landlord ±2m points and each Farmer ∓m, w
 
 ## Trade-offs
 
-- **The client copies Big Two's wiring instead of extracting a shared controller.** About 150 lines of settlement, back/forward-cache and guest-reset glue are repeated. Extracting them would mean redesigning Big Two's single 680-line client closure and its 2,700-line test suite, which expands this ticket's risk.
-
-  > `ponytail:` extract a shared shedding-table controller when a third shedding table lands, or when a fix has to be made in both clients.
-- **Shared CSS is extracted.** Both tables render the same seats, stake board, hand fan, lead, readout, buttons, result and phone hand. Moving those rules (renaming `bt-` to `shed-`) avoids about 600 duplicated lines. Big Two before/after screenshots check the move is pixel-safe, so the risk is visual, not logic.
-- **Jokers are CSS-only.** The joker art matches the court art's 256×384 format, so a CSS selector does the work and the shared slot renderer stays unchanged.
+- **Two clients, by design.** About 150 lines of settlement, back/forward-cache and guest-reset glue are repeated in the Landlord client. The two games have different phase graphs (bidding, all-pass and redeal here; combo sort at Big Two), so a shared controller for two callers would become a bag of callbacks. Keeping two clients is the lasting decision, not a deferred refactor.
+- **Shared CSS covers only identical components.** Seats, stake board, readout, buttons and result look the same on both tables, so they move to one sheet. Lead and hand layouts differ (5 vs 20 lead cards, one vs two phone rows), so each page keeps its own. Big Two before/after screenshots and its source-text CSS test check the move.
+- **Jokers need no renderer branch.** The joker art matches the court art's 256×384 format, so two `card-format.ts` entries and a CSS selector do the work. `setSlotState` stays untouched.
 
 ## Acceptance
 
@@ -140,7 +163,7 @@ The [implementation plan](../plans/2026-12-19-hpa-1066-fight-the-landlord-table.
 - seeded guest (Landlord) and signed-in (Farmer) hands from the lobby;
 - exactly one settlement with the role-correct amount, and none on redeal or abandonment;
 - the kitty, role badges and multiplier at each phase;
-- mockup parity on desktop and screenshots of the 390×844 phone layout;
+- mockup parity on desktop and screenshots of the 390×844 phone layout, including a lead of 6+ cards and the two-row hand;
 - all four locales;
 - Big Two visual and test regression.
 

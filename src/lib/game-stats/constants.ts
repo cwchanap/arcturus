@@ -18,6 +18,7 @@ export const GAME_TYPES = [
 	'three-card-showdown',
 	'pai-gow-poker',
 	'big-two',
+	'fight-the-landlord',
 ] as const;
 
 /**
@@ -41,6 +42,7 @@ export const GAME_TYPE_LABELS: Record<(typeof GAME_TYPES)[number], string> = {
 	'three-card-showdown': 'Three-Card Showdown',
 	'pai-gow-poker': 'Pai Gow Poker',
 	'big-two': 'Big Two',
+	'fight-the-landlord': 'Fight the Landlord',
 };
 
 /**
@@ -59,6 +61,7 @@ export const GAME_TYPE_ICONS: Record<(typeof GAME_TYPES)[number], string> = {
 	'three-card-showdown': '♠️',
 	'pai-gow-poker': '☯️',
 	'big-two': '♦️',
+	'fight-the-landlord': '👑',
 };
 
 /**

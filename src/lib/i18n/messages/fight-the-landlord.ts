@@ -104,7 +104,7 @@ export const LANDLORD_MESSAGES = defineMessages({
 		rulesCombosIntro:
 			'A response must use the same number of cards and a higher main strength in the same category. A bomb beats every non-bomb play; only a higher bomb or the rocket beats a bomb.',
 		rulesCombosOrder:
-			'The categories below are listed weakest to strongest; bombs and the rocket outrank them all.',
+			'The categories below are a reference list, not a ranking — ordinary categories never beat one another; only bombs and the rocket rise above them.',
 		rulesSingleDesc:
 			'One card — a higher strength wins; the 2 sits above the ace and the Red Joker is highest.',
 		rulesPairDesc: 'Two cards of one rank — a higher rank wins.',
@@ -127,9 +127,9 @@ export const LANDLORD_MESSAGES = defineMessages({
 		rulesPassing:
 			'You cannot pass on your own lead. When the other two seats pass in a row the trick clears, and the last player to play leads anything.',
 		rulesSpring:
-			'Spring: the Landlord wins while the Farmers never played a single card — the multiplier doubles. Anti-spring: the Landlord loses having played only the opening card — the multiplier doubles too.',
+			'Spring: the Landlord wins and the Farmers never made a play — the multiplier doubles. Anti-spring: the Landlord loses having made only one play (the opening lead) — the multiplier doubles too.',
 		rulesScoring:
-			'The Landlord plays alone against the two Farmers. The Landlord wins or loses 2 × base × m and each Farmer loses or wins 1 × base × m, where m is the hand multiplier, capped at ×32.',
+			'The Landlord plays alone against the two Farmers. The multiplier m starts at the winning bid and doubles for each bomb or rocket played and for a spring or anti-spring, capped at ×32. The Landlord wins or loses 2 × base × m and each Farmer loses or wins 1 × base × m the other way. Stakes require 64 × base: a capped Landlord can lose 2 × 32 × base.',
 		rulesEntry:
 			'Only stakes your balance covers at 64 × base are offered: a Landlord at the ×32 cap loses 64 points.',
 		rankJack: 'Jack',
@@ -225,7 +225,7 @@ export const LANDLORD_MESSAGES = defineMessages({
 			'三家輪流叫分 1–3 或過牌，正面叫分必須高於目前最高叫分。叫 3 立即結束叫分；否則三家叫完後，出價最高者成為地主，取走三張底牌並首先出牌。若三家皆過牌，本局作廢，以相同注碼另開一局。',
 		rulesCombosIntro:
 			'跟牌必須使用相同張數，並以同牌型中更高的主體點數蓋過領出。炸彈可蓋過任何非炸彈牌型；只有更大的炸彈或火箭能蓋過炸彈。',
-		rulesCombosOrder: '下列牌型由弱到強排列；炸彈與火箭勝過所有其他牌型。',
+		rulesCombosOrder: '下列牌型僅為一覽，彼此不分強弱；只有炸彈與火箭能勝過它們。',
 		rulesSingleDesc: '單張——點數較大者勝；2 大於 A，紅色鬼牌最大。',
 		rulesPairDesc: '同點數的兩張牌——點數較大者勝。',
 		rulesTripleDesc: '同點數的三張牌。',
@@ -242,9 +242,9 @@ export const LANDLORD_MESSAGES = defineMessages({
 		rulesRocketDesc: '黑鬼牌加紅鬼牌——勝過一切，包括炸彈。',
 		rulesPassing: '自己領出時不能過牌。其餘兩家連續過牌後，該輪結束，由最後出牌者領出任意牌型。',
 		rulesSpring:
-			'春天：地主獲勝且農民一張未出——倍數加倍。反春天：地主僅出首張牌即落敗——倍數同樣加倍。',
+			'春天：地主獲勝且農民從未出牌——倍數加倍。反春天：地主僅出過一次牌（開局領出）即落敗——倍數同樣加倍。',
 		rulesScoring:
-			'地主一人對抗兩位農民。地主贏或輸 2 × 底注 × m，每位農民輸或贏 1 × 底注 × m，其中 m 為一手倍數，封頂 ×32。',
+			'地主一人對抗兩位農民。倍數 m 以叫分起算，每出一次炸彈或火箭加倍，春天或反春天再加倍，封頂 ×32。地主贏或輸 2 × 底注 × m，每位農民反方向輸或贏 1 × 底注 × m。注碼需 64 × 底注：封頂的地主可能輸 2 × 32 × 底注。',
 		rulesEntry: '只有餘額足以支付 64 × 底注時才會提供該注碼：×32 封頂的地主最多輸 64 分。',
 		rankJack: '傑克',
 		rankQueen: '皇后',
@@ -339,7 +339,7 @@ export const LANDLORD_MESSAGES = defineMessages({
 			'三家轮流叫分 1–3 或过牌，正面叫分必须高于目前最高叫分。叫 3 立即结束叫分；否则三家叫完后，出价最高者成为地主，取走三张底牌并首先出牌。若三家皆过牌，本局作废，以相同注码另开一局。',
 		rulesCombosIntro:
 			'跟牌必须使用相同张数，并以同牌型中更高的主体点数盖过领出。炸弹可盖过任何非炸弹牌型；只有更大的炸弹或火箭能盖过炸弹。',
-		rulesCombosOrder: '下列牌型由弱到强排列；炸弹与火箭胜过所有其他牌型。',
+		rulesCombosOrder: '下列牌型仅为一览，彼此不分强弱；只有炸弹与火箭能胜过它们。',
 		rulesSingleDesc: '单张——点数较大者胜；2 大于 A，红色鬼牌最大。',
 		rulesPairDesc: '同点数的两张牌——点数较大者胜。',
 		rulesTripleDesc: '同点数的三张牌。',
@@ -356,9 +356,9 @@ export const LANDLORD_MESSAGES = defineMessages({
 		rulesRocketDesc: '黑鬼牌加红鬼牌——胜过一切，包括炸弹。',
 		rulesPassing: '自己领出时不能过牌。其余两家连续过牌后，该轮结束，由最后出牌者领出任意牌型。',
 		rulesSpring:
-			'春天：地主获胜且农民一张未出——倍数加倍。反春天：地主仅出首张牌即落败——倍数同样加倍。',
+			'春天：地主获胜且农民从未出牌——倍数加倍。反春天：地主仅出过一次牌（开局领出）即落败——倍数同样加倍。',
 		rulesScoring:
-			'地主一人对抗两位农民。地主赢或输 2 × 底注 × m，每位农民输或赢 1 × 底注 × m，其中 m 为一手倍数，封顶 ×32。',
+			'地主一人对抗两位农民。倍数 m 以叫分起算，每出一次炸弹或火箭加倍，春天或反春天再加倍，封顶 ×32。地主赢或输 2 × 底注 × m，每位农民反方向输或赢 1 × 底注 × m。注码需 64 × 底注：封顶的地主可能输 2 × 32 × 底注。',
 		rulesEntry: '只有余额足以支付 64 × 底注时才会提供该注码：×32 封顶的地主最多输 64 分。',
 		rankJack: '杰克',
 		rankQueen: '皇后',
@@ -456,7 +456,8 @@ export const LANDLORD_MESSAGES = defineMessages({
 			'各プレイヤーは順に 1–3 を入札するかパスします。正の入札は現在の最高入札を超える必要があります。3 の入札で即終了し、それ以外は 3 人の入札が終わった時点で最高入札者が地主になり、底札 3 枚を取って最初に出します。全員がパスした場合はこの局を流し、同じステークスで配り直します。',
 		rulesCombosIntro:
 			'応答はリードと同じ枚数で、同じ役の中でより強い主数字を超える必要があります。ボムはボム以外のすべての役を超え、ボムを超えられるのはより強いボムかロケットだけです。',
-		rulesCombosOrder: '以下の役は弱い順に並んでいます。ボムとロケットはこれらすべての上です。',
+		rulesCombosOrder:
+			'以下の役は一覧であり、互いに強弱の順序はありません。ボムとロケットだけがこれらすべての上です。',
 		rulesSingleDesc:
 			'カード 1 枚——強い数字が勝ちます。2 はエースより強く、赤のジョーカーが最強です。',
 		rulesPairDesc: '同じ数字の 2 枚——強い数字が勝ちます。',
@@ -478,9 +479,9 @@ export const LANDLORD_MESSAGES = defineMessages({
 		rulesPassing:
 			'自分のリードではパスできません。他の 2 人が続けてパスするとトリックは流れ、最後に出したプレイヤーが任意の役でリードします。',
 		rulesSpring:
-			'春：地主が勝ち、農民が 1 枚も出していない——倍率が2倍。反春：地主が最初の 1 枚しか出さずに負け——倍率も2倍。',
+			'春：地主が勝ち、農民は一度もプレイしていない——倍率が2倍。反春：地主が最初のリードの 1 回きりで負け——倍率も2倍。',
 		rulesScoring:
-			'地主は 2 人の農民と1対2で戦います。地主は 2 × ベース × m を勝ち負けし、各農民は 1 × ベース × m を負け勝ちします。m は倍率で、×32 が上限です。',
+			'地主は 2 人の農民と1対2で戦います。倍率 m は入札値から始まり、ボムかロケットが出るごとに2倍になり、春・反春でもさらに2倍、上限は ×32 です。地主は 2 × ベース × m を勝ち負けし、各農民は 1 × ベース × m を逆に勝ち負けします。ステークスには 64 × ベースが必要です：上限の地主は 2 × 32 × ベースを失うことがあります。',
 		rulesEntry:
 			'残高が 64 × ベースに満たないステークスは選べません：×32 の上限の地主は最大 64 点を失います。',
 		rankJack: 'ジャック',

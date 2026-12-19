@@ -14,11 +14,15 @@ import { BIG_TWO_MESSAGES, bigTwoTranslator } from './big-two';
 import type { MessageKey } from '../translate';
 
 const projectRoot = join(import.meta.dir, '../../../..');
-const src = readFileSync(join(projectRoot, 'src/pages/games/big-two.astro'), 'utf8').replace(
-	/\s+/g,
-	' ',
-);
+const normalize = (text: string) => text.replace(/\s+/g, ' ');
+const src = normalize(readFileSync(join(projectRoot, 'src/pages/games/big-two.astro'), 'utf8'));
 const hand = src.slice(src.indexOf('id="big-two-hand"'), src.indexOf('<style>'));
+// The shared shedding-table components (seats, pills, stake board, readout,
+// buttons, result, guest reset, sound) moved out of the page with the bt-
+// prefix renamed to shed-; their rules are asserted against that sheet.
+const sheddingCss = normalize(
+	readFileSync(join(projectRoot, 'src/styles/shedding-table.css'), 'utf8'),
+);
 
 describe('big-two table page contract', () => {
 	test('carries the session, balance and stake locators', () => {
@@ -78,13 +82,15 @@ describe('big-two table page contract', () => {
 		expect(src).toContain("{ seat: 3, key: 'rivalRock'");
 		expect(src).toContain('data-seat={rival.seat}');
 		expect(src).toContain("t('seatToPlay')");
-		expect(src).toContain('.bt-seat-turn { display: none;');
-		expect(src).toContain(".bt-seat[data-active='true'] [data-seat-turn] { display: block; }");
+		expect(sheddingCss).toContain('.shed-seat-turn { display: none;');
+		expect(sheddingCss).toContain(
+			".shed-seat[data-active='true'] [data-seat-turn] { display: block; }",
+		);
 		// Two seat families carry the count/turn hooks: the rival map and the
 		// human seat beside the hand; rivals alone carry pass bubbles.
 		expect(src.match(/data-seat-count/g)?.length).toBe(2);
 		expect(src.match(/data-active="false"/g)?.length).toBe(2);
-		expect(src.match(/<p class="bt-seat-turn" data-seat-turn>/g)?.length).toBe(2);
+		expect(src.match(/<p class="shed-seat-turn" data-seat-turn>/g)?.length).toBe(2);
 		expect(src.match(/data-seat-pass hidden/g)?.length).toBe(1);
 		expect(src).toContain('data-seat="0"');
 		expect(src.match(/rivals\.map/g)?.length).toBe(1);
@@ -92,7 +98,7 @@ describe('big-two table page contract', () => {
 		expect(src).toContain('id="big-two-lead-combo"');
 		expect(src).toContain('id="big-two-lead-prompt"');
 		expect(src).toContain(
-			'id="big-two-readout" data-testid="big-two-readout" class="bt-readout" role="status" aria-live="polite"',
+			'id="big-two-readout" data-testid="big-two-readout" class="shed-readout" role="status" aria-live="polite"',
 		);
 		expect(src).toContain('id="big-two-pass"');
 		expect(src).toContain('id="big-two-hint"');
@@ -111,12 +117,12 @@ describe('big-two table page contract', () => {
 	test('renders a stable reason hook on every stake option', () => {
 		// Each stake button sits in its own option container next to a reason
 		// span; the reason is a sibling, never inside the disabled button.
-		expect(src.match(/class="bt-stake-option"/g)?.length).toBe(1);
+		expect(src.match(/class="shed-stake-option"/g)?.length).toBe(1);
 		// The reason span renders unconditionally — empty + hidden while
 		// affordable, filled + aria-describedby while unaffordable — so a later
 		// balance change re-syncs the same element instead of creating it.
 		expect(
-			src.match(/class="bt-stake-reason" data-stake-reason={stake} hidden={affordable}/g)?.length,
+			src.match(/class="shed-stake-reason" data-stake-reason={stake} hidden={affordable}/g)?.length,
 		).toBe(1);
 		expect(src).not.toContain('{!affordable && (');
 		// Unaffordable only: the aria-describedby reference; the button stays
@@ -126,7 +132,7 @@ describe('big-two table page contract', () => {
 		);
 		expect(src).toContain('disabled={!affordable}');
 		const stakeButton =
-			src.match(/<button type="button" class="deco-btn bt-stake"[^>]*>.*?<\/button>/)?.[0] ?? '';
+			src.match(/<button type="button" class="deco-btn shed-stake"[^>]*>.*?<\/button>/)?.[0] ?? '';
 		expect(stakeButton).not.toContain('stakeNeedsChips');
 	});
 
@@ -134,7 +140,7 @@ describe('big-two table page contract', () => {
 		// The client hides [data-stakes-board] outside the selecting phase, so a
 		// status buried inside it would be masked exactly when it matters most:
 		// on a finished hand whose balance fell below the 39-chip floor.
-		const boardStart = src.indexOf('<section class="bt-stakes" data-stakes-board');
+		const boardStart = src.indexOf('<section class="shed-stakes" data-stakes-board');
 		expect(boardStart).toBeGreaterThan(-1);
 		const board = src.slice(boardStart, src.indexOf('</section>', boardStart));
 		expect(board).toContain('id="big-two-deal"');
@@ -154,8 +160,9 @@ describe('big-two table page contract', () => {
 		// stylesheet (imported after the cabinet CSS, opt-in class on the root);
 		// the page only sizes each slot to its hand card so the fan never
 		// shrinks and the painted top-left index stays legible in the overlap.
+		expect(src).toContain("import '../../styles/shedding-table.css';");
 		expect(src).toContain("import '../../styles/painted-cards.css';");
-		expect(src).toContain('class="table-cabinet big-two-cabinet painted-cards"');
+		expect(src).toContain('class="table-cabinet big-two-cabinet painted-cards shed-table"');
 		expect(src).toContain(
 			'.big-two-card :global(.card-slot), .big-two-card :global(.playing-card) { width: 100%; height: 100%; }',
 		);

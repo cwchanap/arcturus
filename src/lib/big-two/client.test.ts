@@ -124,7 +124,7 @@ function buildBigTwoDOM(initialBalance: number): HTMLElement {
 	// painted unmuted, localized labels, hidden until the binder marks it.
 	const soundToggle = document.createElement('button');
 	soundToggle.type = 'button';
-	soundToggle.className = 'tc-icon bt-sound';
+	soundToggle.className = 'tc-icon shed-sound';
 	soundToggle.setAttribute('data-sound-toggle', 'big-two');
 	soundToggle.setAttribute('data-sound-label-on', 'Sound on');
 	soundToggle.setAttribute('data-sound-label-off', 'Sound off');
@@ -161,7 +161,7 @@ function buildBigTwoDOM(initialBalance: number): HTMLElement {
 	// Max-loss explainer with the stable hook the client re-renders (SSR text
 	// mirrors the real page's default-stake copy).
 	const maxLoss = document.createElement('p');
-	maxLoss.className = 'bt-max-loss';
+	maxLoss.className = 'shed-max-loss';
 	maxLoss.setAttribute('data-max-loss', '');
 	maxLoss.textContent = 'Chips are staked per point. Most one hand can cost: 39 chips.';
 	root.appendChild(maxLoss);
@@ -260,7 +260,7 @@ function buildBigTwoDOM(initialBalance: number): HTMLElement {
 	root.appendChild(outOfChips);
 
 	const actions = document.createElement('div');
-	actions.className = 'bt-actions';
+	actions.className = 'shed-actions';
 	for (const id of [
 		'big-two-pass',
 		'big-two-hint',

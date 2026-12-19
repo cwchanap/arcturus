@@ -156,7 +156,7 @@ function playToFinish(seed: number, stake: number, balance: number): FinishedRun
 	if (!started.ok || started.session.phase !== 'playing') {
 		throw new Error(`seeded deal failed: ${started.ok ? 'wrong phase' : started.reason}`);
 	}
-	let session = started.session;
+	let session: TableSession = started.session;
 	const opener = session.hand;
 	if (opener.phase !== 'bidding') throw new Error('expected bidding after the deal');
 	const bid = act(session, opener.turn, { type: 'bid', value: 3 });
@@ -211,9 +211,17 @@ function allPassedSession(seed: number, stake = 1, balance = 64): TableSession {
 		const result = act(session, state.turn, { type: 'bid', value: 0 });
 		if (!result.ok) throw new Error(`pass rejected: ${result.reason}`);
 		expect(result.settlement).toBeNull();
-		session = result.session;
+		session = asPlaying(result.session);
 	}
 	if (session.hand.phase !== 'all-passed') throw new Error('expected all-passed after 3 passes');
+	return session;
+}
+
+/** Narrow to the playing variant: fixtures and accepted moves never leave play. */
+function asPlaying(session: TableSession): Extract<TableSession, { phase: 'playing' }> {
+	if (session.phase !== 'playing') {
+		throw new Error(`expected a playing session, got ${session.phase}`);
+	}
 	return session;
 }
 
@@ -376,19 +384,19 @@ describe('act while bidding', () => {
 
 describe('act into all-passed and redeal', () => {
 	test('three passes end the deal with settlement null', () => {
-		const session = allPassedSession(4);
+		const session = asPlaying(allPassedSession(4));
 		expect(session.hand.phase).toBe('all-passed');
 		expect(session.balance).toBe(64);
 		expect(session.stake).toBe(1);
 	});
 
 	test('redeal deals the next deal number at the same stake and balance', () => {
-		const passed = allPassedSession(4);
+		const passed = asPlaying(allPassedSession(4));
 		const before = passed.hand;
 		if (before.phase !== 'all-passed') throw new Error('fixture must be all-passed');
 		const result = redeal(passed, makeRandom(9));
 		if (!result.ok) throw new Error(`redeal should succeed: ${result.reason}`);
-		const session = result.session;
+		const session = asPlaying(result.session);
 		expect(session.phase).toBe('playing');
 		expect(session.balance).toBe(passed.balance);
 		expect(session.stake).toBe(passed.stake);
@@ -421,7 +429,7 @@ describe('act into all-passed and redeal', () => {
 
 describe('act during trick play', () => {
 	test('rejects out-of-turn actions and leaves the hand untouched', () => {
-		const session = awardedSession(16);
+		const session = asPlaying(awardedSession(16));
 		const state = session.hand;
 		if (state.phase !== 'playing') throw new Error('expected trick play');
 		const nextSeat = ((state.trick.turn + 1) % 3) as LandlordSeat;
@@ -451,7 +459,7 @@ describe('act during trick play', () => {
 		readonly landlordSeat: LandlordSeat;
 		readonly moves: readonly Move[];
 		readonly winningSide: 'landlord' | 'farmers';
-		readonly deltas: readonly number[];
+		readonly deltas: number[];
 		readonly netDelta: number;
 	}
 
@@ -649,7 +657,7 @@ describe('multiplierBreakdown', () => {
 	});
 
 	test('is null after an all-pass', () => {
-		const passed = allPassedSession(4);
+		const passed = asPlaying(allPassedSession(4));
 		expect(multiplierBreakdown(viewFor(passed.hand, 0))).toBeNull();
 	});
 

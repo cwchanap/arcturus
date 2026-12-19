@@ -160,6 +160,12 @@
 .painted-cards .card-slot[data-card-rank='K'] {
 	--court-art: url('/images/poker/cards/court-king.webp');
 }
+.painted-cards .card-slot[data-card-suit='joker-red'] {
+	--court-art: url('/images/poker/cards/joker-red.webp');
+}
+.painted-cards .card-slot[data-card-suit='joker-black'] {
+	--court-art: url('/images/poker/cards/joker-black.webp');
+}
 .painted-cards [data-detailed='true'] [data-card-detail],
 .painted-cards [data-detailed='true'] [data-face-detail],
 .painted-cards [data-detailed='true'] .card-corner-bottom {
@@ -177,7 +183,12 @@
 	background-size: 74% auto;
 }
 .painted-cards
-	[data-detailed='true']:is([data-card-rank='J'], [data-card-rank='Q'], [data-card-rank='K'])
+	[data-detailed='true']:is(
+		[data-card-rank='J'],
+		[data-card-rank='Q'],
+		[data-card-rank='K'],
+		[data-card-rank='JOKER']
+	)
 	.playing-card-inner::before {
 	inset: 7%;
 	background: var(--court-art) 50% 18% / cover no-repeat;
@@ -193,4 +204,9 @@
 	text-shadow:
 		0 0 3px #f6efe0,
 		0 0 6px #f6efe0;
+}
+/* Jokers: the painted art carries the figure, so the live corner shows only
+   the rank, rotated to read down the card's edge. */
+.painted-cards [data-detailed='true'][data-card-rank='JOKER'] .card-corner-top .card-rank {
+	writing-mode: vertical-rl;
 }

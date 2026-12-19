@@ -10,9 +10,12 @@ export const SUIT_SYMBOLS: Record<string, string> = {
 	diamonds: '♦',
 	clubs: '♣',
 	spades: '♠',
+	// Jokers render through painted court art; their corner suit stays blank.
+	'joker-red': '',
+	'joker-black': '',
 };
 
-const RED_SUITS = new Set(['hearts', 'diamonds']);
+const RED_SUITS = new Set(['hearts', 'diamonds', 'joker-red']);
 
 /** Map a suit name to its display glyph, falling back to the raw suit. */
 export function getSuitSymbol(suit: string): string {
@@ -31,7 +34,7 @@ export function getSuitGlyph(suit: string): string {
 	return SUIT_SYMBOLS[suit] === undefined ? '?' : SUIT_SYMBOLS[suit];
 }
 
-/** Whether a suit renders in red (hearts / diamonds). */
+/** Whether a suit renders in red (hearts / diamonds / red joker). */
 export function isRedSuit(suit: string): boolean {
 	return RED_SUITS.has(suit);
 }

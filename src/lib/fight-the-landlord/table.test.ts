@@ -5,15 +5,24 @@
  * the finished transition is additionally scripted through deterministic
  * engine states so each role/outcome row of the settlement table is asserted
  * verbatim at base stake 5, and the capped-spring multiplier reuses the
- * engine fixture from game.test.ts.
+ * shared engine fixture from fixtures.ts.
  */
 
 import { describe, expect, test } from 'bun:test';
 import type { Rank, Suit } from '../cards';
 import { createTrick } from '../shedding/trick';
 import { suggestAction } from './bots';
-import { analyzeTurn, applyAction, checkAction, createLandlordHand, viewFor } from './game';
-import { LANDLORD_DECK, cardStrength, evaluateCombo, rankCountsOf } from './rules';
+import {
+	driveToResult,
+	makeRandom,
+	scenarioSearch,
+	springFixture,
+	sweepChoose,
+	toPlaying,
+	type DrivenResult,
+} from './fixtures';
+import { analyzeTurn, applyAction, createLandlordHand, viewFor } from './game';
+import { LANDLORD_DECK, rankCountsOf } from './rules';
 import {
 	STAKES,
 	act,
@@ -31,24 +40,11 @@ import {
 import type {
 	LandlordAction,
 	LandlordBidRecord,
-	LandlordBiddingState,
 	LandlordCard,
-	LandlordComboEntry,
-	LandlordHandState,
 	LandlordPlay,
 	LandlordPlayingState,
-	LandlordResultState,
 	LandlordSeat,
 } from './types';
-
-/** Zero-argument LCG so fixtures stay reproducible (as in game.test.ts). */
-function makeRandom(seed = 42): () => number {
-	let state = seed;
-	return () => {
-		state = (state * 1103515245 + 12345) % 2147483648;
-		return state / 2147483648;
-	};
-}
 
 const SUIT_OF_GLYPH: Record<string, Suit> = {
 	'♦': 'diamonds',
@@ -65,145 +61,6 @@ function card(spec: string): LandlordCard {
 const hand = (specs: string): LandlordCard[] => specs.split(' ').map(card);
 const play = (specs: string) => ({ type: 'play', cards: hand(specs) }) as const;
 const PASS = { type: 'pass' } as const;
-
-function applyOk(
-	state: LandlordHandState,
-	seat: LandlordSeat,
-	action: LandlordAction,
-): LandlordHandState {
-	const result = applyAction(state, seat, action);
-	if (!result.ok) throw new Error(`fixture action rejected: ${result.reason}`);
-	return result.state;
-}
-
-/**
- * Drive bidding so `landlordSeat` wins with `bid`: every earlier seat passes,
- * the landlord bids (verbatim from game.test.ts).
- */
-function toPlaying(
-	state: LandlordBiddingState,
-	landlordSeat: LandlordSeat,
-	bid: 1 | 2 | 3,
-): LandlordPlayingState {
-	let current: LandlordHandState = state;
-	for (let offset = 0; offset < 3; offset += 1) {
-		if (current.phase !== 'bidding') break;
-		const seat = ((state.startingSeat + offset) % 3) as LandlordSeat;
-		current = applyOk(
-			current,
-			seat,
-			seat === landlordSeat ? { type: 'bid', value: bid } : { type: 'bid', value: 0 },
-		);
-	}
-	if (current.phase !== 'playing') throw new Error('fixture did not reach the playing phase');
-	return current;
-}
-
-type ChooseEntry = (entries: readonly LandlordComboEntry[]) => LandlordComboEntry;
-
-/**
- * Sweep chooser (verbatim from game.test.ts): while non-protected cards
- * remain, play the biggest entry that avoids them; once only protected cards
- * remain, spend bombs and the rocket.
- */
-function sweepChoose(protectedStrengths: ReadonlySet<number>): ChooseEntry {
-	return (entries) => {
-		const clean = entries.filter((entry) =>
-			entry.cards.every((card) => !protectedStrengths.has(cardStrength(card))),
-		);
-		const pool =
-			clean.length > 0
-				? [...clean]
-				: entries.filter(
-						(entry) => entry.combo.category === 'bomb' || entry.combo.category === 'rocket',
-					);
-		if (pool.length === 0) throw new Error('sweep stuck: no playable entry');
-		pool.sort((a, b) => b.cards.length - a.cards.length);
-		return pool[0];
-	};
-}
-
-interface DrivenResult {
-	state: LandlordResultState;
-	bombPlays: number;
-	plays: number;
-}
-
-/**
- * Drive a finished game (verbatim from game.test.ts): `actor` plays (chosen
- * on free leads) and passes otherwise; every other seat always passes.
- */
-function driveToResult(
-	playing: LandlordPlayingState,
-	actor: LandlordSeat,
-	choose: ChooseEntry,
-): DrivenResult {
-	let state: LandlordHandState = playing;
-	let bombPlays = 0;
-	let plays = 0;
-	for (let guard = 0; guard < 400 && state.phase === 'playing'; guard += 1) {
-		const seat = (state as LandlordPlayingState).trick.turn as LandlordSeat;
-		const view = viewFor(state, seat);
-		let action: LandlordAction;
-		if (seat === actor && (view.phase === 'playing' ? view.trick.lead : null) === null) {
-			const analysis = analyzeTurn(view);
-			if (analysis.phase !== 'playing') throw new Error('driver: actor has no analysis');
-			action = { type: 'play', cards: choose(analysis.legal).cards };
-		} else {
-			action = { type: 'pass' };
-		}
-		const checked = checkAction(view, action);
-		if (!checked.ok) throw new Error(`driver action rejected: ${checked.reason}`);
-		if (action.type === 'play') {
-			plays += 1;
-			const played = evaluateCombo(action.cards);
-			if (played && (played.combo.category === 'bomb' || played.combo.category === 'rocket')) {
-				bombPlays += 1;
-			}
-		}
-		state = applyOk(state, seat, action);
-	}
-	if (state.phase !== 'result') throw new Error('driver did not reach the result');
-	return { state, bombPlays, plays };
-}
-
-/** Deterministic scenario search (verbatim from game.test.ts). */
-function scenarioSearch<T>(
-	label: string,
-	run: (seed: number) => T | null,
-	maxSeeds = 6000,
-): { seed: number; value: T } {
-	for (let seed = 1; seed <= maxSeeds; seed += 1) {
-		const value = run(seed);
-		if (value !== null) return { seed, value };
-	}
-	throw new Error(`scenario seed not found: ${label}`);
-}
-
-/**
- * Deterministic landlord spring fixture (verbatim from game.test.ts): a seat
- * holding exactly one quad plus both jokers bids 3 and sweeps while both
- * farmers pass, so a bomb and the rocket double (bid 3 -> 12) before the
- * spring double (24).
- */
-function springFixture(): { landlordSeat: LandlordSeat; driven: DrivenResult } {
-	return scenarioSearch('landlord spring with bomb and rocket', (seedValue) => {
-		const dealt = createLandlordHand(makeRandom(seedValue));
-		const seat = ([0, 1, 2] as const).find((candidate) => {
-			const counts = rankCountsOf(dealt.hands[candidate]);
-			return (
-				counts.filter((count) => count === 4).length === 1 && counts[13] === 1 && counts[14] === 1
-			);
-		});
-		if (seat === undefined) return null;
-		const playing = toPlaying(dealt, seat, 3);
-		const quadStrength = rankCountsOf(playing.hands[seat]).indexOf(4) + 3;
-		const driven = driveToResult(playing, seat, sweepChoose(new Set([quadStrength, 16, 17])));
-		if (driven.state.result.bombCount !== 2) return null;
-		if (driven.state.result.springKind !== 'spring') return null;
-		return { landlordSeat: seat, driven };
-	}).value;
-}
 
 /**
  * Deterministic capped-spring fixture (the game.test.ts scenario "spring
@@ -475,7 +332,7 @@ describe('deal', () => {
 		expect(session.stake).toBe(5);
 		expect(session.hand.phase).toBe('bidding');
 		expect(session.hand.dealNumber).toBe(1);
-		// An active hand carries no settlement: abandonment debits nothing.
+		// An active hand carries no settlement field: only finishing settles.
 		expect('netDelta' in session).toBe(false);
 		// The stake locks at Deal: later selection cannot change it.
 		expect(selectStake(session, 10)).toBe(session);
@@ -740,13 +597,23 @@ describe('newHand', () => {
 		expect(result.session.balance).toBe(660);
 	});
 
-	test('abandoning a mid-hand deal keeps the balance and settles nothing', () => {
-		const expected = { phase: 'selecting', balance: 640, stake: null };
+	test('leaves active hands alone (bidding, trick play, all-passed)', () => {
 		const bidding = deal(selectStake(createTable(640), 5), makeRandom(21));
 		if (!bidding.ok || bidding.session.phase !== 'playing') throw new Error('deal should succeed');
-		expect(newHand(bidding.session)).toEqual(expected);
-		expect(newHand(awardedSession(22))).toEqual(expected);
-		expect(newHand(allPassedSession(23, 5, 640))).toEqual(expected);
+		const playing = awardedSession(22);
+		const allPassed = allPassedSession(23, 5, 640);
+		// Big Two semantics: only a finished session moves on, so an active deal
+		// cannot be discarded — every active session returns as itself.
+		expect(newHand(bidding.session)).toBe(bidding.session);
+		expect(newHand(playing)).toBe(playing);
+		expect(newHand(allPassed)).toBe(allPassed);
+		// Active sessions carry the pre-deal balance and no settlement.
+		expect(bidding.session.balance).toBe(640);
+		expect(playing.balance).toBe(640);
+		expect(allPassed.balance).toBe(640);
+		expect('netDelta' in bidding.session).toBe(false);
+		expect('netDelta' in playing).toBe(false);
+		expect('netDelta' in allPassed).toBe(false);
 	});
 
 	test('leaves stake selection alone', () => {

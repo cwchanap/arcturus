@@ -1,10 +1,10 @@
 /**
  * Pure Fight the Landlord table transitions (HPA-1066). Stake selection, an
  * active hand and a finished result are distinct phases carrying one numeric
- * balance; the chosen stake locks at Deal, a mid-hand abandonment returns to
- * stake selection with the balance unchanged, an all-passed deal redeals at
- * the same stake, and only the single transition into finished produces a
- * settlement. `multiplierBreakdown` projects the engine's multiplier fields
+ * balance; the chosen stake locks at Deal, an all-passed deal redeals at
+ * the same stake, only the single transition into finished produces a
+ * settlement, and `newHand` moves on from a finished hand exactly as at
+ * Big Two. `multiplierBreakdown` projects the engine's multiplier fields
  * into the per-seat chips the multiplier box displays. No DOM, timers,
  * storage or wallet calls — the browser client drives these transitions and
  * owns persistence, bot pacing and settlement wiring.
@@ -169,13 +169,9 @@ export function act(session: TableSession, seat: LandlordSeat, action: LandlordA
 	};
 }
 
-/**
- * After a finished hand, or on abandoning a mid-hand deal (bidding, trick
- * play or all-passed), start a new stake selection carrying the balance; no
- * settlement is produced either way.
- */
+/** After a finished hand, start a new stake selection carrying the post-hand balance. */
 export function newHand(session: TableSession): TableSession {
-	if (session.phase === 'selecting') return session;
+	if (session.phase !== 'finished') return session;
 	return { phase: 'selecting', balance: session.balance, stake: null };
 }
 

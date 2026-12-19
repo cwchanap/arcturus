@@ -627,7 +627,7 @@ test.describe('Big Two card-back isolation', () => {
 			// Big Two never maps the shop variable, so an equipped Poker back
 			// cannot reach them — and injecting --poker-card-back-image on the
 			// root (as above) must not leak either.
-			const rivalBackImage = await computedBackgroundImage(page, '.bt-back');
+			const rivalBackImage = await computedBackgroundImage(page, '.shed-back');
 			expect(rivalBackImage).toContain(STANDARD_BACK_IMAGE);
 			expect(rivalBackImage).not.toContain(EQUIPPED_BACK_IMAGE);
 		} finally {

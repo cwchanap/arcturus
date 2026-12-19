@@ -168,3 +168,38 @@ export function springFixture(): { landlordSeat: LandlordSeat; driven: DrivenRes
 		return { landlordSeat: seat, driven };
 	}).value;
 }
+
+/**
+ * Deterministic capped-spring fixture (the game.test.ts scenario "spring
+ * double is capped at 32 even after bomb/rocket doublings"): a seat with at
+ * least two quads plus both jokers bids 3 and sweeps, so three doublings and
+ * the spring would multiply past the ×32 cap.
+ */
+export function cappedSpringFixture(): DrivenResult {
+	return scenarioSearch(
+		'capped spring with three doublings',
+		(seedValue) => {
+			const dealt = createLandlordHand(makeRandom(seedValue));
+			const seat = SEATS.find((candidate) => {
+				const counts = rankCountsOf(dealt.hands[candidate]);
+				return (
+					counts.filter((count) => count === 4).length >= 2 && counts[13] === 1 && counts[14] === 1
+				);
+			});
+			if (seat === undefined) return null;
+			const playing = toPlaying(dealt, seat, 3);
+			const quads = rankCountsOf(playing.hands[seat]).filter((count) => count === 4).length;
+			const protectedStrengths = new Set<number>([16, 17]);
+			rankCountsOf(playing.hands[seat]).forEach((count, index) => {
+				if (count === 4) protectedStrengths.add(index + 3);
+			});
+			const driven = driveToResult(playing, seat, sweepChoose(protectedStrengths));
+			// Every protected quad plus the rocket doubles; nothing else can.
+			if (driven.state.result.bombCount !== quads + 1) return null;
+			if (driven.state.result.springKind !== 'spring') return null;
+			if (driven.state.trick.lead?.play.combo.category !== 'rocket') return null;
+			return driven;
+		},
+		20000,
+	).value;
+}

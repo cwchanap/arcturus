@@ -13,7 +13,7 @@ Guests and signed-in players open Fight the Landlord from the lobby. They choose
 - No new API, D1 migration, persistence, media files or multiplayer.
 - No Sort button and no Hint during bidding. The ticket and mockups show only Pass/1/2/3 while bidding and Pass/Hint/Play during play.
 - Reloading mid-hand abandons the hand with no debit, as at the Big Two table. There is no mid-hand restore.
-- The multiplier box shows the engine's total. It has no separate "capped" tag when bombs push past ×32.
+- The multiplier box shows the engine's total and adds no separate "capped" chip. The caption explains the ×32 cap when it applies.
 - No missions, achievements or guest-bankroll hardening.
 - No shared JavaScript table controller (see Trade-offs).
 - No manual redeal button. The all-pass redeal is automatic, including after a back/forward-cache restore.
@@ -44,12 +44,15 @@ References: `ddz-bid.jpg`, `ddz-play.jpg` and views 2–3 of `shedding-games-moc
   | Bidding | "bid × bombs · the Landlord pays or collects double" |
   | You are Landlord | "bid × bombs × Landlord (pays or collects from both Farmers)" |
   | You are a Farmer | "bid × bombs (you pay or collect from the Landlord)" |
+
+  The engine caps the hand multiplier at ×32 before the Landlord ×2 applies, so the chips can multiply out to more than the total. Example: bid 3, three bombs and a spring give chips of 3 × 8 × 2 × 2 = 96, but the correct total is ×64. Whenever `bid × bombFactor × springFactor` exceeds the engine's hand multiplier, the caption starts with "Hand capped at ×32", for example "Hand capped at ×32 · Landlord ×2". The total stays the engine's.
 - **Centre.** The play to beat, with its author and combo tag, and a prompt for the next lead when the trick clears.
   - A play can be 1 to 20 cards (straights up to 12, pair runs and airplanes up to 20), so the lead band pre-renders 20 `PaintedCardSlot`s and hides the unused ones.
   - Up to 5 cards sit side by side. Beyond 5, the cards overlap, and the step shrinks so any legal play fits inside the band with no horizontal overflow at 1280 px and at 390 px.
   - A bomb or rocket adds a one-shot CSS burst on the lead, skipped under `prefers-reduced-motion`.
 - **Hand.** Up to 20 cards, strongest first (jokers left, as in the mockup), which is the reverse of the engine's canonical order.
-  - Selection uses `createHandPicker(cardId)` from `src/lib/shedding/hand-picker.ts`. Each card is a button with `aria-pressed`.
+  - Selection uses `createHandPicker(landlordCardId)` from `src/lib/shedding/hand-picker.ts`, which stays unchanged. The engine's `cardId` validator returns `string | null`, but the picker's `CardId<Card>` needs a `string`. So the client defines a local `landlordCardId(card: LandlordCard): string` that calls `cardId` and throws on an impossible `null`, like `idOf` in `hand-picker.test.ts`. Button ids use the same function.
+  - Each card is a button with `aria-pressed` and a localized `aria-label` card name, such as "Red Joker" or "Black Joker".
   - Card buttons are enabled only while the engine phase is `playing`. During bidding, after an all-pass and at the result, they are disabled. Before the award, your 17 cards cannot be lifted, and the 3 kitty cards are not yet in your hand.
   - Rival cards and the hidden kitty never reach the DOM.
 - **Bidding bar.** While bidding, Pass, 1, 2 and 3 replace the play buttons. A button is enabled only on your turn and only when `analyzeTurn(view).bids` includes it, so bids at or below the current high bid are disabled. Caption: "Highest bid becomes Landlord and takes the kitty · bid 3 ends bidding".
@@ -100,7 +103,7 @@ The layout mirrors `src/lib/big-two/`. Each file has one job, and none touches r
   - Only the move into `result` returns `{ netDelta: result.deltas[0] * stake, balance }`, and it happens once. A finished session rejects further actions.
 - `redeal(session, rng)` works only on an `all-passed` hand. It calls `createLandlordHand(rng, hand.dealNumber + 1)`, keeps the stake and balance, and never settles.
 - `newHand` and `adoptBalance` behave exactly as at Big Two.
-- `multiplierBreakdown(view)` returns `{ total, bid, bombFactor, landlordFactor, springFactor } | null` from seat 0's view, using the rules in the table above. It returns `null` while bidding with no positive bid and after an all-pass.
+- `multiplierBreakdown(view)` returns `{ total, bid, bombFactor, landlordFactor, springFactor, capped } | null` from seat 0's view, using the rules in the table above. It returns `null` while bidding with no positive bid and after an all-pass. `capped` is `bid × bombFactor × springFactor` greater than the engine's hand multiplier (`multiplier` while playing, `result.finalMultiplier` at the result).
 
 ### Settlement and celebration
 
@@ -133,6 +136,11 @@ The engine's `scoreRound` gives the Landlord ±2m points and each Farmer ∓m, w
 - **Joker faces.** The client renders a joker by passing `{ rank: 'JOKER', suit: 'joker-red' | 'joker-black' }` to `setSlotState`, which does not change. Two small shared additions:
   - `src/lib/card-format.ts` adds `'joker-red': ''` and `'joker-black': ''` to `SUIT_SYMBOLS` and `'joker-red'` to `RED_SUITS`. The red joker then gets `.card-red` natively, and the raw suit string never lands in DOM text (`getSuitSymbol` otherwise falls back to it).
   - `painted-cards.css` sets `--court-art` from `joker-red.webp` or `joker-black.webp`, adds `JOKER` to the court-art selector and shows the corner "JOKER" vertically.
+- **Painted slots.** The art applies only to detailed slots under a `.painted-cards` ancestor. So, following `big-two.astro`:
+  - the page root carries `painted-cards`;
+  - every hand, lead and kitty `PaintedCardSlot` is `detailed` with `showPlaceholders={false}`;
+  - hand slots use `as="span"` inside their buttons.
+- **Public card names.** With both glyphs empty, the two jokers in the lead or the revealed kitty would otherwise read as the same "JOKER" text. Each visible lead and kitty slot therefore gets the same localized `aria-label` as the hand buttons ("Red Joker", "7 of Hearts"). The label is removed when the slot is hidden or face down, so the hidden kitty stays anonymous.
 - **Sound.** Recipes are `deal`, `play`, `pass`, `bomb`, `rocket`, `win` and `lose`. A positive bid plays `play` and a bid pass plays `pass`. The table button is bound with `bindSoundToggle`.
 - **Guest bankroll on restore.** On a persisted `pageshow`, the Big Two path applies unchanged: if the refreshed guest bankroll no longer covers the locked stake, the hand is dropped back to stake selection. This includes bidding and all-passed hands.
 

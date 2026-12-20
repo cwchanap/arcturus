@@ -2,12 +2,15 @@
  * Fight the Landlord table messages: key parity across the four supported
  * locales (the compiler also enforces it), exhaustive rejection/combo/rule
  * description key maps over the closed engine unions, per-locale amount
- * formatting, card and rival naming, and the rules-sheet topic coverage.
- * Page-source assertions arrive with the rules-drawer task; there is no
- * page yet.
+ * formatting, card and rival naming, the rules-sheet topic coverage, and
+ * the table-page source contract for the rules drawer (mirrors the Big
+ * Two approach: bun cannot render Astro, so the page is read as source
+ * text with normalized whitespace).
  */
 
 import { describe, expect, test } from 'bun:test';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import type { Card } from '../../cards';
 import type { LandlordComboCategory, LandlordRejection } from '../../fight-the-landlord/types';
 import { formatWholeNumber } from '../../formatting';
@@ -249,5 +252,50 @@ describe('landlord message catalog', () => {
 		expect(getLandlordRivalName('zh-Hant', 'rivalShark')).toBe('鯊魚');
 		expect(getLandlordRivalName('zh-Hans', 'rivalManiac')).toBe('疯子');
 		expect(getLandlordRivalName('ja', 'rivalManiac')).toBe('マニアック');
+	});
+});
+
+describe('fight-the-landlord table page contract', () => {
+	const projectRoot = join(import.meta.dir, '../../../..');
+	const pageSrc = readFileSync(
+		join(projectRoot, 'src/pages/games/fight-the-landlord.astro'),
+		'utf8',
+	).replace(/\s+/g, ' ');
+
+	test('wires the header rules button to the fight-the-landlord-rules drawer', () => {
+		// CabinetDrawer silently skips a panel id that does not match, so this
+		// source contract is the only guard against a dead "?" button.
+		const button = pageSrc.match(
+			/<button type="button" class="tc-icon" data-cabinet-panel="fight-the-landlord-rules"[^>]*>/,
+		)?.[0];
+		// The CabinetDrawer script wires [data-cabinet-panel] → showModal() and
+		// keeps aria-expanded in sync, so the button only needs the hook + ARIA.
+		expect(button).toContain('aria-haspopup="dialog"');
+		expect(button).toContain('aria-expanded="false"');
+		expect(button).toContain(`aria-label={t('rulesLabel')}`);
+		expect(button).toContain(`title={t('rulesLabel')}`);
+		// The drawer id matches the button's panel; the title and close label
+		// are the shared rules/cabinet messages, as on the Big Two table.
+		const drawer = pageSrc.match(/<CabinetDrawer id="fight-the-landlord-rules"[^>]*>/)?.[0];
+		expect(drawer).toContain(`title={t('rulesTitle')}`);
+		expect(drawer).toContain(`closeLabel={cabinet('close')}`);
+		// Every rules topic renders through its localized key: bidding, roles
+		// and the kitty; passing and leading; spring and anti-spring; scoring
+		// and the 64 × base entry rule.
+		expect(pageSrc).toContain(`{t('rulesBidding')}`);
+		expect(pageSrc).toContain(`{t('rulesCombosIntro')}`);
+		expect(pageSrc).toContain(`{t('rulesCombosOrder')}`);
+		expect(pageSrc).toContain(`{t('rulesPassing')}`);
+		expect(pageSrc).toContain(`{t('rulesSpring')}`);
+		expect(pageSrc).toContain(`{t('rulesScoring')}`);
+		expect(pageSrc).toContain(`{t('rulesEntry')}`);
+		// The 14 combo rows pair the shared combo names with drawer-only
+		// descriptions, in engine category order.
+		expect(pageSrc.match(/rules[A-Za-z]+Desc/g)?.length).toBe(14);
+		expect(
+			(pageSrc.match(/descKey: 'rules[A-Za-z]+'/g) ?? []).map((entry) =>
+				entry.slice("descKey: '".length, -1),
+			),
+		).toEqual(ALL_CATEGORIES.map((category) => LANDLORD_RULE_DESC_KEYS[category]));
 	});
 });

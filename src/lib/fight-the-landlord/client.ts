@@ -134,8 +134,13 @@ export interface LandlordClientDependencies {
  * authenticated rounds settle through
  * {@link createPublicGameSettlementController}. The settlement controller is
  * injectable so tests can spy on `completeRound`.
+ *
+ * Returns a dispose function that drops every window-level listener and any
+ * armed timer. Browsers never need it (the document dies with the page), but
+ * test fixtures that remove their root must dispose so a stale client cannot
+ * react to a later `pagehide`/`pageshow` fired for a newer document.
  */
-export function createLandlordClient(deps: LandlordClientDependencies): void {
+export function createLandlordClient(deps: LandlordClientDependencies): () => void {
 	const root = deps.root;
 	const locale = getDocumentLocale(root.ownerDocument);
 	const t = landlordTranslator(locale);
@@ -175,6 +180,7 @@ export function createLandlordClient(deps: LandlordClientDependencies): void {
 	const resultCountsEl = document.getElementById('fight-the-landlord-result-counts');
 	const resultDeltaEl = document.getElementById('fight-the-landlord-result-delta');
 	const resultBalanceEl = document.getElementById('fight-the-landlord-result-balance');
+	const handBottomEl = document.getElementById('fight-the-landlord-hand-bottom');
 	const recoveryHost = document.getElementById('fight-the-landlord-recovery-host');
 	const guestResetBtn = document.getElementById('btn-guest-reset') as HTMLButtonElement | null;
 	const guestResetCaption = document.getElementById('btn-guest-reset-caption');
@@ -386,9 +392,13 @@ export function createLandlordClient(deps: LandlordClientDependencies): void {
 		scheduleNextStep();
 	}
 
-	/** One-shot bomb/rocket burst on the lead band; render() never touches it. */
+	/** One-shot bomb/rocket burst on the lead band; render() never touches it.
+	    A second burst inside a still-running animation must restart, not no-op:
+	    drop the attribute, force a reflow, then set it fresh. */
 	function setLeadBurst(): void {
 		if (!leadCardsEl) return;
+		leadCardsEl.removeAttribute('data-burst');
+		void leadCardsEl.offsetWidth;
 		leadCardsEl.setAttribute('data-burst', '');
 	}
 
@@ -569,6 +579,9 @@ export function createLandlordClient(deps: LandlordClientDependencies): void {
 			button.setAttribute('aria-pressed', String(picked.includes(card)));
 			if (slot) setSlotState(slot, 'card', toSlotCard(card));
 		}
+		// Two explicit rows (cards 1–10 top, 11–20 bottom): the bottom row is
+		// hidden at 10 cards or fewer, so no empty row or row gap remains.
+		if (handBottomEl) handBottomEl.hidden = display.length <= 10;
 	}
 
 	function renderLead(view: LandlordTurnView | null): void {
@@ -578,6 +591,18 @@ export function createLandlordClient(deps: LandlordClientDependencies): void {
 				: null;
 		if (leadAuthorEl) leadAuthorEl.textContent = lead ? seatName(lead.seat as LandlordSeat) : '—';
 		if (leadComboEl) leadComboEl.textContent = lead ? comboLabel(lead.play.combo.category) : '—';
+		// The visible lead count feeds the CSS overlap step: with it the band
+		// computes `cardWidth + (count - 1) × step == band content width`, so
+		// any legal play fits with no horizontal overflow at 1280 px or 390 px.
+		// data-lead-overlap switches the band to the overlap regime (every gap
+		// uses the formula); at five cards or fewer all gaps stay at 8 px.
+		const leadCount = lead ? lead.play.cards.length : 0;
+		if (leadCardsEl) {
+			leadCardsEl.setAttribute('data-lead-count', String(leadCount));
+			leadCardsEl.style.setProperty('--ll-lead-count', String(leadCount));
+			if (leadCount > 5) leadCardsEl.setAttribute('data-lead-overlap', '');
+			else leadCardsEl.removeAttribute('data-lead-overlap');
+		}
 		for (let index = 0; index < leadSlots.length; index += 1) {
 			const slot = leadSlots[index]!;
 			const card = lead?.play.cards[index];
@@ -739,8 +764,12 @@ export function createLandlordClient(deps: LandlordClientDependencies): void {
 			const isLandlord = landlordSeat === seat;
 			badge.hidden = false;
 			badge.setAttribute('data-role', isLandlord ? 'landlord' : 'farmer');
-			const glyph = badge.querySelector<HTMLElement>('[data-badge-glyph]');
-			if (glyph) glyph.textContent = isLandlord ? '👑' : '🌾';
+			const art = badge.querySelector<HTMLImageElement>('[data-badge-art]');
+			if (art) {
+				art.src = isLandlord
+					? '/images/fight-the-landlord/badge-landlord.webp'
+					: '/images/fight-the-landlord/badge-farmer.webp';
+			}
 			const label = badge.querySelector<HTMLElement>('[data-badge-label]');
 			if (label) label.textContent = isLandlord ? t('badgeLandlord') : t('badgeFarmer');
 		}
@@ -1033,31 +1062,30 @@ export function createLandlordClient(deps: LandlordClientDependencies): void {
 			if (!muted) sound.unlock();
 		},
 	);
-	// Browsers only start audio from a user gesture. The listeners persist:
-	// `unlock()` is cheap while muted or already running, and a player who
-	// starts muted must keep an unlock path for after they unmute.
-	const unlockAudio = () => sound.unlock();
-	const view = root.ownerDocument.defaultView;
 	// The burst attribute is cleared by the CSS animation's own end event, so
 	// re-renders and card toggles can never replay it.
 	leadCardsEl?.addEventListener('animationend', () => leadCardsEl.removeAttribute('data-burst'));
+	// Browsers only start audio from a user gesture; unlock() is cheap while
+	// muted or already running, so the gesture listeners stay (re-)armed.
+	const unlockAudio = () => sound.unlock();
+	const view = root.ownerDocument.defaultView;
 	view?.addEventListener('pointerdown', unlockAudio, { passive: true });
 	view?.addEventListener('keydown', unlockAudio, { passive: true });
 	// Abandoning the page must not leave a bot timer or a gesture listener alive.
-	view?.addEventListener('pagehide', () => {
+	const onPageHide = (): void => {
 		clearBotTimer();
-		view.removeEventListener('pointerdown', unlockAudio);
-		view.removeEventListener('keydown', unlockAudio);
-	});
+		view?.removeEventListener('pointerdown', unlockAudio);
+		view?.removeEventListener('keydown', unlockAudio);
+	};
 	// A back/forward-cache restore resurrects the playing session: re-arm the
 	// gesture listeners the pagehide teardown removed, and if the restored
 	// session sits on a bot's turn or the all-pass pause with no timer,
 	// schedule exactly ONE next step (a human turn never needs one — human
 	// time is unlimited).
-	view?.addEventListener('pageshow', (event) => {
+	const onPageShow = (event: Event): void => {
 		if (!(event as PageTransitionEvent).persisted) return;
-		view.addEventListener('pointerdown', unlockAudio, { passive: true });
-		view.addEventListener('keydown', unlockAudio, { passive: true });
+		view?.addEventListener('pointerdown', unlockAudio, { passive: true });
+		view?.addEventListener('keydown', unlockAudio, { passive: true });
 		if (settlement.isGuestMode) {
 			const bankroll = loadGuestBankroll(
 				'fight-the-landlord',
@@ -1084,12 +1112,25 @@ export function createLandlordClient(deps: LandlordClientDependencies): void {
 		}
 		if (session.phase === 'playing' && botTimer === null) scheduleNextStep();
 		render();
-	});
+	};
+	view?.addEventListener('pagehide', onPageHide);
+	view?.addEventListener('pageshow', onPageShow);
 
 	// Initialize from the controller's authoritative starting balance.
 	session = createTable(settlement.startingBalance);
 	reenterSelection(null);
 	render();
+
+	// Dispose: drop the window-level listeners (and any armed timer) so a
+	// removed fixture's client can never react to a later pagehide/pageshow.
+	return () => {
+		clearBotTimer();
+		if (!view) return;
+		view.removeEventListener('pointerdown', unlockAudio);
+		view.removeEventListener('keydown', unlockAudio);
+		view.removeEventListener('pagehide', onPageHide);
+		view.removeEventListener('pageshow', onPageShow);
+	};
 }
 
 /**

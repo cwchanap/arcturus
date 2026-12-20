@@ -197,13 +197,23 @@ const rivals = [
 							>
 								<div class="shed-portrait" aria-hidden="true">
 									<img src={rival.portrait} alt="" width="104" height="104" loading="lazy" />
-									{/* Role badge: shown from the award until the next stake
-									    board; the client fills glyph and label per role. */}
-									<span class="ll-badge" data-seat-badge hidden>
-										<span class="ll-badge-glyph" data-badge-glyph aria-hidden="true"></span>
-										<span class="ll-badge-label" data-badge-label></span>
-									</span>
 								</div>
+								{/* Role badge, shown from the award until the next stake board:
+									    the client swaps the webp artwork and label per role. It
+									    stays OUTSIDE the aria-hidden portrait so the text label
+									    remains reachable by assistive technology. */}
+								<span class="ll-badge" data-seat-badge hidden>
+									<img
+										class="ll-badge-art"
+										data-badge-art
+										src="/images/fight-the-landlord/badge-landlord.webp"
+										alt=""
+										width="44"
+										height="44"
+										loading="lazy"
+									/>
+									<span class="ll-badge-label" data-badge-label></span>
+								</span>
 								<p class="shed-seat-meta">
 									<span class="shed-backs" aria-hidden="true">
 										<span class="shed-back"></span>
@@ -367,12 +377,21 @@ const rivals = [
 							<span class="shed-you-badge" aria-hidden="true">
 								{t('you')}
 							</span>
-							<div class="shed-portrait ll-you-portrait" aria-hidden="true">
-								<span class="ll-badge" data-seat-badge hidden>
-									<span class="ll-badge-glyph" data-badge-glyph aria-hidden="true"></span>
-									<span class="ll-badge-label" data-badge-label></span>
-								</span>
-							</div>
+							<div class="shed-portrait ll-you-portrait" aria-hidden="true"></div>
+							{/* Role badge outside the aria-hidden portrait (same contract as
+							    the rival seats): webp artwork + reachable text label. */}
+							<span class="ll-badge" data-seat-badge hidden>
+								<img
+									class="ll-badge-art"
+									data-badge-art
+									src="/images/fight-the-landlord/badge-landlord.webp"
+									alt=""
+									width="44"
+									height="44"
+									loading="lazy"
+								/>
+								<span class="ll-badge-label" data-badge-label></span>
+							</span>
 							<p class="shed-seat-meta">
 								<span class="shed-seat-count" data-seat-count>
 									17
@@ -622,31 +641,30 @@ const rivals = [
 		color: var(--deco-brass-bright);
 	}
 
-	/* ---- Role badges: a round disc over the portrait, glyph + text label. */
+	/* ---- Role badges: the specified webp artwork over the portrait plus a
+	   text label. The badge is a direct child of the seat section (never
+	   inside the aria-hidden portrait), so the label stays reachable by
+	   assistive technology; the section anchors the absolute position. ---- */
+	.ll-rivals .shed-seat,
+	.ll-hand-row .shed-seat {
+		position: relative;
+	}
 	.ll-badge {
 		position: absolute;
-		top: -12px;
-		right: -12px;
+		top: -10px;
+		right: -10px;
 		display: flex;
 		flex-direction: column;
 		align-items: center;
-		justify-content: center;
+		line-height: 1;
+	}
+	.ll-badge-art {
 		width: 44px;
 		height: 44px;
 		border-radius: 50%;
 		border: 2px solid #fff3c9;
 		box-shadow: 0 4px 12px rgba(0, 0, 0, 0.6);
-		line-height: 1;
-	}
-	.ll-badge[data-role='landlord'] {
-		background: radial-gradient(circle at 35% 30%, #ffe9a8, #c8a55c 55%, #7a5d22);
-	}
-	.ll-badge[data-role='farmer'] {
-		background: radial-gradient(circle at 35% 30%, #bfe8cf, #2f9e6f 60%, #14583a);
-		border-color: #d6f5e3;
-	}
-	.ll-badge-glyph {
-		font-size: 18px;
+		background: #0a1410;
 	}
 	.ll-badge-label {
 		margin-top: 2px;
@@ -654,7 +672,8 @@ const rivals = [
 		font-weight: 700;
 		letter-spacing: 0.06em;
 		text-transform: uppercase;
-		color: rgba(8, 14, 10, 0.85);
+		color: #fff3c9;
+		text-shadow: 0 1px 2px rgba(0, 0, 0, 0.8);
 	}
 
 	/* ---- Centre band: kitty · lead · multiplier on one row (phone shares
@@ -731,13 +750,18 @@ const rivals = [
 		height: calc(var(--ll-lead-w) * 1.5);
 		flex: 0 0 auto;
 	}
-	/* Overlap: the first five cards keep a small gap; every slot beyond the
-	   fifth pulls left so 20 faces collapse into the band. */
+	/* Overlap: at five cards or fewer all gaps stay at 8 px. Beyond five the
+	   client writes the visible lead count and data-lead-overlap, and every
+	   gap becomes the step derived from the band's available width, so
+	   cardWidth + (count - 1) × step equals the band's content width — any
+	   legal play fits with no horizontal overflow at 1280 px and 390 px. */
 	.ll-lead-cards :global(.card-slot + .card-slot) {
 		margin-left: 8px;
 	}
-	.ll-lead-cards :global(.card-slot:nth-child(n + 6)) {
-		margin-left: calc(var(--ll-lead-w) * -0.72);
+	.ll-lead-cards[data-lead-overlap] :global(.card-slot + .card-slot) {
+		margin-left: calc(
+			(100% - var(--ll-lead-w)) / (var(--ll-lead-count, 20) - 1) - var(--ll-lead-w)
+		);
 	}
 	/* One-shot bomb/rocket burst on the lead, opt-in under reduced motion:
 	   render() never sets the attribute, only a successful bomb/rocket

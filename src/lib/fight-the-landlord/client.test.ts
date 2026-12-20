@@ -12,7 +12,6 @@ import {
 } from '../wallet';
 import { LANDLORD_DECK, cardStrength } from './rules';
 import { createLandlordClient, initLandlordClient, landlordCardId, toSlotCard } from './client';
-import { createHandPicker } from '../shedding/hand-picker';
 import { STAKES } from './table';
 import { analyzeTurn, createLandlordHand, viewFor } from './game';
 import { suggestAction as suggestHint } from './bots';
@@ -130,14 +129,18 @@ function makeSeatSection(seat: number): HTMLElement {
 	section.appendChild(count);
 	section.appendChild(turn);
 	section.appendChild(bubble);
+	// The badge mirrors the page contract: the webp artwork img + a text
+	// label, and the badge itself is a DIRECT child of the seat section —
+	// never inside the aria-hidden portrait (finding 4).
 	const badge = document.createElement('span');
 	badge.setAttribute('data-seat-badge', '');
 	badge.hidden = true;
-	const glyph = document.createElement('span');
-	glyph.setAttribute('data-badge-glyph', '');
+	const art = document.createElement('img');
+	art.setAttribute('data-badge-art', '');
+	art.alt = '';
 	const label = document.createElement('span');
 	label.setAttribute('data-badge-label', '');
-	badge.appendChild(glyph);
+	badge.appendChild(art);
 	badge.appendChild(label);
 	section.appendChild(badge);
 	return section;
@@ -693,6 +696,28 @@ function seatBadge(seat: number): HTMLElement {
 	return seatSection(seat).querySelector<HTMLElement>('[data-seat-badge]')!;
 }
 
+function seatBadgeArt(seat: number): string {
+	return (
+		seatBadge(seat).querySelector<HTMLImageElement>('[data-badge-art]')?.getAttribute('src') ?? ''
+	);
+}
+
+function handRowEl(rowId: string): HTMLElement {
+	return document.getElementById(rowId) as HTMLElement;
+}
+
+function leadCountAttr(): string {
+	return leadCardsEl().getAttribute('data-lead-count') ?? '';
+}
+
+function leadCountVar(): string {
+	return leadCardsEl().style.getPropertyValue('--ll-lead-count');
+}
+
+function leadOverlap(): boolean {
+	return leadCardsEl().hasAttribute('data-lead-overlap');
+}
+
 function cardButtons(): HTMLButtonElement[] {
 	return [
 		...document.querySelectorAll<HTMLButtonElement>('#fight-the-landlord-hand .landlord-card'),
@@ -1053,16 +1078,39 @@ describe('fight-the-landlord client — card mapping', () => {
 		expect(() => landlordCardId({ joker: 'green' } as unknown as LandlordCard)).toThrow();
 	});
 
-	test('the picker keeps both jokers selected across a re-render order change', () => {
-		const picker = createHandPicker(landlordCardId);
-		const hand = [...LANDLORD_DECK];
-		picker.toggle({ joker: 'red' });
-		picker.toggle({ joker: 'black' });
-		// A re-render re-projects the same picked ids over a fresh display order.
-		const first = picker.selected(hand);
-		const second = picker.selected([...hand].reverse());
-		expect(first.map(landlordCardId)).toEqual(['joker:black', 'joker:red']);
-		expect(second.map(landlordCardId)).toEqual(['joker:red', 'joker:black']);
+	test('the client keeps both jokers selected across a re-render', () => {
+		localStorage.clear();
+		installFetch();
+		const root = buildLandlordDOM(1000);
+		const timers = createTimers();
+		const settlementCalls: CompleteRoundCall[] = [];
+		const spy = installSettlementSpy(settlementCalls);
+		try {
+			createLandlordClient({
+				root,
+				createSettlement: spy.createSettlement,
+				schedule: timers.schedule,
+				cancel: timers.cancel,
+				random: dealRngFor(CAPPED_SPRING_DEAL.deck),
+			});
+			dealButton().click();
+			// Seat 0 opens with bid 3: the 20-card hand holds both jokers.
+			bidButton(3).click();
+			// Both jokers are clicked through the page's card buttons.
+			pressCard('joker:red');
+			pressCard('joker:black');
+			expect(pressedCardIds()).toEqual(['joker:red', 'joker:black']);
+			// A client re-render (not a click) re-projects the same selection:
+			// both stay pressed, still with their distinct ids.
+			spy.render();
+			const pressed = cardButtons().filter(
+				(button) => button.getAttribute('aria-pressed') === 'true',
+			);
+			expect(pressed.map((button) => button.dataset.cardId)).toEqual(['joker:red', 'joker:black']);
+			expect(new Set(pressed.map((button) => button.dataset.cardId)).size).toBe(2);
+		} finally {
+			root.remove();
+		}
 	});
 });
 
@@ -1259,6 +1307,15 @@ describe('fight-the-landlord client — kitty and badges', () => {
 			expect(seatBadge(1).textContent).toContain('Farmer');
 			expect(seatBadge(2).hidden).toBe(false);
 			expect(seatBadge(2).getAttribute('data-role')).toBe('farmer');
+			// The badge shows the specified artwork, not a glyph.
+			expect(seatBadgeArt(0)).toContain('badge-landlord.webp');
+			expect(seatBadgeArt(1)).toContain('badge-farmer.webp');
+			expect(seatBadgeArt(2)).toContain('badge-farmer.webp');
+			// Badge and label live OUTSIDE every aria-hidden subtree.
+			for (const seat of [0, 1, 2] as const) {
+				expect(seatBadge(seat).closest('[aria-hidden="true"]')).toBe(null);
+				expect(seatBadge(seat).querySelector('[data-badge-label]')!.textContent).not.toBe('');
+			}
 		} finally {
 			root.remove();
 		}
@@ -1460,13 +1517,28 @@ describe('fight-the-landlord client — lead band', () => {
 				random: makeRng(SEED_STRAIGHT12),
 			});
 			dealButton().click();
+			// 17 bidding cards: both rows show (7 cards in the bottom row).
+			expect(handRowEl('fight-the-landlord-hand-bottom').hidden).toBe(false);
+			// No lead yet: the count hook reads 0, gaps stay side by side.
+			expect(leadCountAttr()).toBe('0');
+			expect(leadCountVar()).toBe('0');
+			expect(leadOverlap()).toBe(false);
 			bidButton(3).click();
+			// 20 cards after the award: the bottom row still shows.
+			expect(handRowEl('fight-the-landlord-hand-bottom').hidden).toBe(false);
 			for (const id of STRAIGHT12_IDS) pressCard(id);
 			expect(pressedCardIds()).toEqual([...STRAIGHT12_IDS].reverse());
 			playButton().click();
 			const states = leadSlotStates();
 			expect(states.filter((state) => state === 'card')).toHaveLength(12);
 			expect(states.filter((state) => state === 'hidden')).toHaveLength(8);
+			// The client writes the visible lead count for the CSS overlap step
+			// and switches the band to the overlap regime.
+			expect(leadCountAttr()).toBe('12');
+			expect(leadCountVar()).toBe('12');
+			expect(leadOverlap()).toBe(true);
+			// 8 cards remain: the bottom row is hidden at 10 cards or fewer.
+			expect(handRowEl('fight-the-landlord-hand-bottom').hidden).toBe(true);
 			// Face-up lead slots carry the same localized names as hand buttons;
 			// the eight unused slots stay anonymous.
 			const labels = leadLabels();
@@ -1503,6 +1575,12 @@ describe('fight-the-landlord client — lead band', () => {
 			expect(states.filter((state) => state === 'card')).toHaveLength(20);
 			expect(states.filter((state) => state === 'hidden')).toHaveLength(0);
 			expect(leadCombo()).toBe('Pair Run');
+			// A 20-card play pins the widest overlap step input; the emptied hand
+			// hides the bottom row.
+			expect(leadCountAttr()).toBe('20');
+			expect(leadCountVar()).toBe('20');
+			expect(leadOverlap()).toBe(true);
+			expect(handRowEl('fight-the-landlord-hand-bottom').hidden).toBe(true);
 		} finally {
 			root.remove();
 		}
@@ -1687,8 +1765,9 @@ describe('fight-the-landlord client — back/forward cache', () => {
 		const root = buildLandlordDOM(1000);
 		const timers = createTimers();
 		const sim = simulateClientHand(SEED_BOT_BID, alwaysPass)!;
+		let disposeClient: () => void = () => {};
 		try {
-			createLandlordClient({
+			disposeClient = createLandlordClient({
 				root,
 				schedule: timers.schedule,
 				cancel: timers.cancel,
@@ -1716,6 +1795,7 @@ describe('fight-the-landlord client — back/forward cache', () => {
 			fireLifecycle('pageshow', true);
 			expect(timers.pending()).toBe(0);
 		} finally {
+			disposeClient();
 			root.remove();
 		}
 	});
@@ -1726,8 +1806,9 @@ describe('fight-the-landlord client — back/forward cache', () => {
 		const root = buildLandlordDOM(1000);
 		const timers = createTimers();
 		const passSim = simulateClientHand(SEED_ALL_PASS, alwaysPass)!;
+		let disposeClient: () => void = () => {};
 		try {
-			createLandlordClient({
+			disposeClient = createLandlordClient({
 				root,
 				schedule: timers.schedule,
 				cancel: timers.cancel,
@@ -1744,6 +1825,7 @@ describe('fight-the-landlord client — back/forward cache', () => {
 			timers.advance(1200);
 			expect(readoutEl().textContent).not.toContain('passed');
 		} finally {
+			disposeClient();
 			root.remove();
 		}
 	});
@@ -1754,8 +1836,9 @@ describe('fight-the-landlord client — back/forward cache', () => {
 		installFetch();
 		const root = buildLandlordDOM(1000);
 		const timers = createTimers();
+		let disposeClient: () => void = () => {};
 		try {
-			createLandlordClient({
+			disposeClient = createLandlordClient({
 				root,
 				schedule: timers.schedule,
 				cancel: timers.cancel,
@@ -1775,7 +1858,58 @@ describe('fight-the-landlord client — back/forward cache', () => {
 			expect(outOfChipsEl().hidden).toBe(false);
 			expect(balanceEl().textContent).toBe('63 chips');
 		} finally {
+			disposeClient();
 			root.remove();
+		}
+	});
+
+	test('a removed fixture client no longer reacts to pagehide or pageshow', async () => {
+		localStorage.clear();
+		installFetch();
+		// Stale client A: signed-out spy so a pageshow restore would trigger the
+		// async account refresh that writes AFTER the live client's synchronous
+		// render — the observable corruption the finding describes.
+		const staleCalls: CompleteRoundCall[] = [];
+		const staleSpy = installSettlementSpy(staleCalls, {
+			guestMode: false,
+			userId: 'stale-user',
+			refreshedBalance: 500,
+		});
+		const rootA = buildLandlordDOM(1000);
+		let disposeA: () => void = () => {};
+		try {
+			disposeA = createLandlordClient({
+				root: rootA,
+				createSettlement: staleSpy.createSettlement,
+				random: makeRng(SEED_YOUR_TURN),
+			});
+		} finally {
+			// Removing the fixture must also drop its lifecycle listeners.
+			disposeA();
+			rootA.remove();
+		}
+
+		// Live client B on a fresh fixture keeps reacting normally.
+		const rootB = buildLandlordDOM(777);
+		const timers = createTimers();
+		const liveCalls: CompleteRoundCall[] = [];
+		const liveSpy = installSettlementSpy(liveCalls, { startingBalance: 777 });
+		try {
+			createLandlordClient({
+				root: rootB,
+				createSettlement: liveSpy.createSettlement,
+				schedule: timers.schedule,
+				cancel: timers.cancel,
+				random: makeRng(SEED_YOUR_TURN),
+			});
+			expect(balanceEl().textContent).toBe('777 chips');
+			fireLifecycle('pageshow', true);
+			await flushFetch();
+			// The removed fixture's client never refreshed or re-wrote the balance.
+			expect(staleSpy.refreshAccountBalanceCalls).toEqual([]);
+			expect(balanceEl().textContent).toBe('777 chips');
+		} finally {
+			rootB.remove();
 		}
 	});
 });
@@ -1820,15 +1954,93 @@ describe('fight-the-landlord client — bomb and rocket', () => {
 		}
 	});
 
-	test('a rocket lead plays the rocket cue in the capped-spring run', () => {
+	test('consecutive bombs restart the burst before the previous animation ends', () => {
+		localStorage.clear();
+		installFetch();
+		const root = buildLandlordDOM(1000);
+		const timers = createTimers();
+		const settlementCalls: CompleteRoundCall[] = [];
+		const spy = installSettlementSpy(settlementCalls);
+		const sim = simulateClientHand(dealRngFor(CAPPED_SPRING_DEAL.deck), springChooser)!;
+		try {
+			createLandlordClient({
+				root,
+				createSettlement: spy.createSettlement,
+				schedule: timers.schedule,
+				cancel: timers.cancel,
+				random: dealRngFor(CAPPED_SPRING_DEAL.deck),
+			});
+			dealButton().click();
+			bidButton(3).click();
+			// Record every data-burst mutation on the lead band. The patch keeps
+			// happy-dom's own method bodies — only data-burst ops are recorded.
+			const leadEl = leadCardsEl();
+			const burstTarget = leadEl as unknown as {
+				setAttribute: (name: string, value: string) => void;
+				removeAttribute: (name: string) => void;
+			};
+			const burstOps: Array<{ op: 'set' | 'remove'; changed: boolean }> = [];
+			const realSet = burstTarget.setAttribute.bind(leadEl);
+			const realRemove = burstTarget.removeAttribute.bind(leadEl);
+			burstTarget.setAttribute = (name: string, value: string): void => {
+				if (name === 'data-burst') {
+					burstOps.push({ op: 'set', changed: leadEl.getAttribute(name) !== value });
+				}
+				realSet(name, value);
+			};
+			burstTarget.removeAttribute = (name: string): void => {
+				if (name === 'data-burst') {
+					burstOps.push({ op: 'remove', changed: leadEl.hasAttribute(name) });
+				}
+				realRemove(name);
+			};
+			// Replay up to the SECOND bomb lead. No animationend is dispatched in
+			// between: bot actions land 450 ms apart while the burst animation
+			// runs 550 ms, so the second transition hits a live burst.
+			let bombs = 0;
+			for (const step of sim.steps) {
+				playSimStep(step, timers);
+				if (step.seat === 0 && step.action.type === 'play' && step.action.cards.length === 4) {
+					bombs += 1;
+					if (bombs === 2) break;
+				}
+			}
+			expect(bombs).toBe(2);
+			expect(leadEl.hasAttribute('data-burst')).toBe(true);
+			const sets = burstOps.filter((entry) => entry.op === 'set');
+			const removes = burstOps.filter((entry) => entry.op === 'remove');
+			// Both transitions STARTED a fresh burst — the second one restarted
+			// the still-running first (a real removal preceded the final set).
+			expect(sets.length).toBeGreaterThanOrEqual(2);
+			expect(sets[sets.length - 1]!.changed).toBe(true);
+			expect(removes.length).toBeGreaterThanOrEqual(1);
+			expect(removes[removes.length - 1]!.changed).toBe(true);
+			// A re-render and a card toggle still never set the burst.
+			burstOps.length = 0;
+			spy.render();
+			pressCard(visibleCardIds()[0]!);
+			expect(burstOps).toEqual([]);
+			// The animation's own end event clears the one-shot attribute.
+			leadEl.dispatchEvent(new happyWindow.Event('animationend') as unknown as Event);
+			expect(leadEl.hasAttribute('data-burst')).toBe(false);
+		} finally {
+			root.remove();
+		}
+	});
+
+	test('the rocket transition plays one rocket cue, bursts and never replays', () => {
 		localStorage.clear();
 		installFetch();
 		const root = buildLandlordDOM(1000);
 		const timers = createTimers();
 		const sound = soundSpy();
+		const settlementCalls: CompleteRoundCall[] = [];
+		const spy = installSettlementSpy(settlementCalls);
+		const sim = simulateClientHand(dealRngFor(CAPPED_SPRING_DEAL.deck), springChooser)!;
 		try {
 			createLandlordClient({
 				root,
+				createSettlement: spy.createSettlement,
 				sound: sound.player,
 				schedule: timers.schedule,
 				cancel: timers.cancel,
@@ -1836,11 +2048,35 @@ describe('fight-the-landlord client — bomb and rocket', () => {
 			});
 			dealButton().click();
 			bidButton(3).click();
-			const sim = simulateClientHand(dealRngFor(CAPPED_SPRING_DEAL.deck), springChooser)!;
-			replaySim(sim, timers);
-			expect(sound.plays[0]).toBe('deal');
-			expect(sound.plays).toContain('rocket');
-			expect(sound.plays).toContain('bomb');
+			// Replay up to (not including) the rocket lead: both jokers together.
+			const rocketIndex = sim.steps.findIndex(
+				(step) =>
+					step.seat === 0 &&
+					step.action.type === 'play' &&
+					step.action.cards.length === 2 &&
+					step.action.cards.every((card) => 'joker' in card),
+			);
+			expect(rocketIndex).toBeGreaterThan(0);
+			for (let index = 0; index < rocketIndex; index += 1) {
+				playSimStep(sim.steps[index]!, timers);
+			}
+			// In a real browser the earlier bomb's 550 ms animation has ended by
+			// the time the rocket lands; mirror it with the animationend event.
+			leadCardsEl().dispatchEvent(new happyWindow.Event('animationend') as unknown as Event);
+			const cuesBefore = sound.plays.length;
+			playSimStep(sim.steps[rocketIndex]!, timers);
+			// Exactly one cue for the transition, and it is rocket — never the
+			// ordinary play cue.
+			expect(sound.plays.slice(cuesBefore)).toEqual(['rocket']);
+			expect(leadCardsEl().hasAttribute('data-burst')).toBe(true);
+			// animationend clears the one-shot burst; a re-render and a card
+			// toggle never set it again.
+			leadCardsEl().dispatchEvent(new happyWindow.Event('animationend') as unknown as Event);
+			expect(leadCardsEl().hasAttribute('data-burst')).toBe(false);
+			spy.render();
+			expect(leadCardsEl().hasAttribute('data-burst')).toBe(false);
+			pressCard(visibleCardIds()[0]!);
+			expect(leadCardsEl().hasAttribute('data-burst')).toBe(false);
 		} finally {
 			root.remove();
 		}
@@ -2270,8 +2506,9 @@ describe('fight-the-landlord client — guest and wallet glue', () => {
 			userId: 'user-7',
 			refreshedBalance: 100,
 		});
+		let disposeClient: () => void = () => {};
 		try {
-			createLandlordClient({
+			disposeClient = createLandlordClient({
 				root,
 				createSettlement: spy.createSettlement,
 				schedule: timers.schedule,
@@ -2295,6 +2532,7 @@ describe('fight-the-landlord client — guest and wallet glue', () => {
 			expect(outOfChipsEl().hidden).toBe(true);
 			expect(dealButton().disabled).toBe(false);
 		} finally {
+			disposeClient();
 			root.remove();
 		}
 	});

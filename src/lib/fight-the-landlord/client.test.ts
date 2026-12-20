@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
+import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import { Window } from 'happy-dom';
 import { WIN_TIER_MULTIPLES, winTier, type WinTier, type celebrateWin } from '../celebration/index';
 import { getDocumentLocale } from '../i18n/locale';
@@ -26,34 +26,36 @@ import {
 import type { LandlordAction, LandlordCard, LandlordTurnView } from './types';
 
 // ---------------------------------------------------------------------------
-// happy-dom globals (same pattern as big-two/client.test.ts)
+// happy-dom globals — a FRESH Window per test (mechanics mirror
+// big-two/client.test.ts): every pagehide/pageshow/gesture listener a test's
+// client attaches lives on that test's own window, so a client can never
+// receive a lifecycle event fired after its fixture is gone.
 // ---------------------------------------------------------------------------
 const origWindow = Object.getOwnPropertyDescriptor(globalThis, 'window');
 const origDocument = Object.getOwnPropertyDescriptor(globalThis, 'document');
 const origFetch = Object.getOwnPropertyDescriptor(globalThis, 'fetch');
 const origLocalStorage = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
-const happyWindow = new Window();
+let happyWindow: Window;
 
-beforeAll(() => {
+function installHappyWindow(window: Window): void {
 	Object.defineProperty(globalThis, 'window', {
 		configurable: true,
 		writable: true,
-		value: happyWindow,
+		value: window,
 	});
 	Object.defineProperty(globalThis, 'document', {
 		configurable: true,
 		writable: true,
-		value: happyWindow.document,
+		value: window.document,
 	});
 	Object.defineProperty(globalThis, 'localStorage', {
 		configurable: true,
 		writable: true,
-		value: happyWindow.localStorage,
+		value: window.localStorage,
 	});
-});
+}
 
-afterAll(() => {
-	happyWindow.close();
+function restoreHappyGlobals(): void {
 	// Restore every captured original; a property the fixture INTRODUCED (no
 	// original descriptor existed) is deleted outright, so this suite never
 	// leaves globals it added behind.
@@ -65,6 +67,16 @@ afterAll(() => {
 	restore('document', origDocument);
 	restore('fetch', origFetch);
 	restore('localStorage', origLocalStorage);
+}
+
+beforeEach(() => {
+	happyWindow = new Window();
+	installHappyWindow(happyWindow);
+});
+
+afterEach(() => {
+	happyWindow.close();
+	restoreHappyGlobals();
 });
 
 // ---------------------------------------------------------------------------
@@ -750,10 +762,14 @@ function cardLabel(id: string): string | null {
 	);
 }
 
+/** Press one visible hand card. Throws when no VISIBLE card matches, so a
+    silent no-op can never stand in for a real toggle. */
 function pressCard(id: string): void {
-	cardButtons()
-		.find((button) => button.dataset.cardId === id)
-		?.click();
+	const button = cardButtons().find(
+		(candidate) => candidate.dataset.cardId === id && !candidate.hidden,
+	);
+	if (!button) throw new Error(`pressCard: no visible card matches ${id}`);
+	button.click();
 }
 
 function stakeMirrors(): string[] {
@@ -829,6 +845,39 @@ function springChooser(view: LandlordTurnView): LandlordAction | null {
 	);
 	straights.sort((a, b) => b.combo.count - a.combo.count);
 	if (straights.length > 0) return { type: 'play', cards: straights[0]!.cards };
+	const pairRuns = analysis.legal.filter(
+		(entry) => entry.combo.category === 'pair-run' && entry.combo.coreRank === 14,
+	);
+	pairRuns.sort((a, b) => b.combo.count - a.combo.count);
+	if (pairRuns.length > 0) return { type: 'play', cards: pairRuns[0]!.cards };
+	const rocket = analysis.legal.find((entry) => entry.combo.category === 'rocket');
+	if (rocket) return { type: 'play', cards: rocket.cards };
+	const pairOf2s = analysis.legal.find(
+		(entry) => entry.combo.category === 'pair' && entry.combo.coreRank === 15,
+	);
+	if (pairOf2s) return { type: 'play', cards: pairOf2s.cards };
+	return null;
+}
+
+/** Rocket-mid variant of the capped-spring script: bombs, then the A-high
+    pair-run, then the ROCKET, and only then the pair of 2s — unlike
+    {@link springChooser}, the rocket is not the final play, so a visible
+    card remains in hand to toggle after the rocket's transition. */
+function rocketMidChooser(view: LandlordTurnView): LandlordAction | null {
+	if (view.phase === 'bidding') {
+		const analysis = analyzeTurn(view);
+		if (analysis.phase !== 'bidding' || !analysis.bids.includes(3)) return null;
+		return { type: 'bid', value: 3 };
+	}
+	if (view.phase !== 'playing') return null;
+	if (view.trick.lead !== null) return { type: 'pass' };
+	const analysis = analyzeTurn(view);
+	if (analysis.phase !== 'playing') return null;
+	const bombs = analysis.legal.filter((entry) => entry.combo.category === 'bomb');
+	if (bombs.length > 0) {
+		bombs.sort((a, b) => a.combo.coreRank - b.combo.coreRank);
+		return { type: 'play', cards: bombs[0]!.cards };
+	}
 	const pairRuns = analysis.legal.filter(
 		(entry) => entry.combo.category === 'pair-run' && entry.combo.coreRank === 14,
 	);
@@ -1807,9 +1856,8 @@ describe('fight-the-landlord client — back/forward cache', () => {
 		const root = buildLandlordDOM(1000);
 		const timers = createTimers();
 		const sim = simulateClientHand(SEED_BOT_BID, alwaysPass)!;
-		let disposeClient: () => void = () => {};
 		try {
-			disposeClient = createLandlordClient({
+			createLandlordClient({
 				root,
 				schedule: timers.schedule,
 				cancel: timers.cancel,
@@ -1837,7 +1885,6 @@ describe('fight-the-landlord client — back/forward cache', () => {
 			fireLifecycle('pageshow', true);
 			expect(timers.pending()).toBe(0);
 		} finally {
-			disposeClient();
 			root.remove();
 		}
 	});
@@ -1848,9 +1895,8 @@ describe('fight-the-landlord client — back/forward cache', () => {
 		const root = buildLandlordDOM(1000);
 		const timers = createTimers();
 		const passSim = simulateClientHand(SEED_ALL_PASS, alwaysPass)!;
-		let disposeClient: () => void = () => {};
 		try {
-			disposeClient = createLandlordClient({
+			createLandlordClient({
 				root,
 				schedule: timers.schedule,
 				cancel: timers.cancel,
@@ -1867,7 +1913,6 @@ describe('fight-the-landlord client — back/forward cache', () => {
 			timers.advance(1200);
 			expect(readoutEl().textContent).not.toContain('passed');
 		} finally {
-			disposeClient();
 			root.remove();
 		}
 	});
@@ -1878,9 +1923,8 @@ describe('fight-the-landlord client — back/forward cache', () => {
 		installFetch();
 		const root = buildLandlordDOM(1000);
 		const timers = createTimers();
-		let disposeClient: () => void = () => {};
 		try {
-			disposeClient = createLandlordClient({
+			createLandlordClient({
 				root,
 				schedule: timers.schedule,
 				cancel: timers.cancel,
@@ -1900,58 +1944,64 @@ describe('fight-the-landlord client — back/forward cache', () => {
 			expect(outOfChipsEl().hidden).toBe(false);
 			expect(balanceEl().textContent).toBe('63 chips');
 		} finally {
-			disposeClient();
 			root.remove();
 		}
 	});
 
-	test('a removed fixture client no longer reacts to pagehide or pageshow', async () => {
+	test("a removed fixture client never hears the next window's lifecycle events", () => {
 		localStorage.clear();
-		installFetch();
-		// Stale client A: signed-out spy so a pageshow restore would trigger the
-		// async account refresh that writes AFTER the live client's synchronous
-		// render — the observable corruption the finding describes.
-		const staleCalls: CompleteRoundCall[] = [];
-		const staleSpy = installSettlementSpy(staleCalls, {
-			guestMode: false,
-			userId: 'stale-user',
-			refreshedBalance: 500,
-		});
-		const rootA = buildLandlordDOM(1000);
-		let disposeA: () => void = () => {};
-		try {
-			disposeA = createLandlordClient({
-				root: rootA,
-				createSettlement: staleSpy.createSettlement,
-				random: makeRng(SEED_YOUR_TURN),
-			});
-		} finally {
-			// Removing the fixture must also drop its lifecycle listeners.
-			disposeA();
-			rootA.remove();
-		}
-
-		// Live client B on a fresh fixture keeps reacting normally.
-		const rootB = buildLandlordDOM(777);
+		// Spy deps for every observable reaction: schedule/cancel (timers),
+		// completeRound (settlement), sound and celebrate.
 		const timers = createTimers();
-		const liveCalls: CompleteRoundCall[] = [];
-		const liveSpy = installSettlementSpy(liveCalls, { startingBalance: 777 });
+		const cancelCalls: unknown[] = [];
+		const sound = soundSpy();
+		const celebrate = celebrateSpy();
+		const settlementCalls: CompleteRoundCall[] = [];
+		const spy = installSettlementSpy(settlementCalls);
+		const root = buildLandlordDOM(1000);
 		try {
 			createLandlordClient({
-				root: rootB,
-				createSettlement: liveSpy.createSettlement,
+				root,
+				createSettlement: spy.createSettlement,
+				sound: sound.player,
+				celebrate: celebrate.celebrate,
 				schedule: timers.schedule,
-				cancel: timers.cancel,
+				cancel: (handle) => {
+					cancelCalls.push(handle);
+					timers.cancel(handle);
+				},
 				random: makeRng(SEED_YOUR_TURN),
 			});
-			expect(balanceEl().textContent).toBe('777 chips');
+			// Baseline: the selection phase armed no timer and played nothing.
+			expect(timers.pending()).toBe(0);
+			expect(cancelCalls).toEqual([]);
+			expect(sound.plays).toEqual([]);
+			expect(settlementCalls).toEqual([]);
+			expect(celebrate.calls).toEqual([]);
+			root.remove();
+			const innerHTMLBefore = root.innerHTML;
+
+			// The fixture dies WITH its window — exactly what the harness does
+			// between tests. Install a fresh current window, then fire BOTH
+			// lifecycle events there: the stale client's listeners live on the
+			// closed window and must never hear them.
+			happyWindow.close();
+			happyWindow = new Window();
+			installHappyWindow(happyWindow);
+			fireLifecycle('pagehide');
 			fireLifecycle('pageshow', true);
-			await flushFetch();
-			// The removed fixture's client never refreshed or re-wrote the balance.
-			expect(staleSpy.refreshAccountBalanceCalls).toEqual([]);
-			expect(balanceEl().textContent).toBe('777 chips');
+			// Even a stale timer, had one been armed, would now fire — nothing.
+			timers.advance(10 * 1200);
+
+			expect(timers.pending()).toBe(0);
+			expect(cancelCalls).toEqual([]);
+			expect(sound.plays).toEqual([]);
+			expect(settlementCalls).toEqual([]);
+			expect(celebrate.calls).toEqual([]);
+			// The removed root was never re-rendered.
+			expect(root.innerHTML).toBe(innerHTMLBefore);
 		} finally {
-			rootB.remove();
+			root.remove();
 		}
 	});
 });
@@ -2078,7 +2128,7 @@ describe('fight-the-landlord client — bomb and rocket', () => {
 		const sound = soundSpy();
 		const settlementCalls: CompleteRoundCall[] = [];
 		const spy = installSettlementSpy(settlementCalls);
-		const sim = simulateClientHand(dealRngFor(CAPPED_SPRING_DEAL.deck), springChooser)!;
+		const sim = simulateClientHand(dealRngFor(CAPPED_SPRING_DEAL.deck), rocketMidChooser)!;
 		try {
 			createLandlordClient({
 				root,
@@ -2091,6 +2141,9 @@ describe('fight-the-landlord client — bomb and rocket', () => {
 			dealButton().click();
 			bidButton(3).click();
 			// Replay up to (not including) the rocket lead: both jokers together.
+			// rocketMidChooser plays bombs, the pair-run, the rocket and only then
+			// the pair of 2s, so the rocket is NOT the hand's final play and two
+			// visible cards remain to toggle afterwards.
 			const rocketIndex = sim.steps.findIndex(
 				(step) =>
 					step.seat === 0 &&
@@ -2117,7 +2170,11 @@ describe('fight-the-landlord client — bomb and rocket', () => {
 			expect(leadCardsEl().hasAttribute('data-burst')).toBe(false);
 			spy.render();
 			expect(leadCardsEl().hasAttribute('data-burst')).toBe(false);
-			pressCard(visibleCardIds()[0]!);
+			// A card toggle on a REAL visible card (the pair of 2s still in hand)
+			// leaves the burst unset — and the toggle itself must take effect.
+			const toggleId = visibleCardIds()[0]!;
+			pressCard(toggleId);
+			expect(pressedCardIds()).toContain(toggleId);
 			expect(leadCardsEl().hasAttribute('data-burst')).toBe(false);
 		} finally {
 			root.remove();
@@ -2548,9 +2605,8 @@ describe('fight-the-landlord client — guest and wallet glue', () => {
 			userId: 'user-7',
 			refreshedBalance: 100,
 		});
-		let disposeClient: () => void = () => {};
 		try {
-			disposeClient = createLandlordClient({
+			createLandlordClient({
 				root,
 				createSettlement: spy.createSettlement,
 				schedule: timers.schedule,
@@ -2574,7 +2630,6 @@ describe('fight-the-landlord client — guest and wallet glue', () => {
 			expect(outOfChipsEl().hidden).toBe(true);
 			expect(dealButton().disabled).toBe(false);
 		} finally {
-			disposeClient();
 			root.remove();
 		}
 	});

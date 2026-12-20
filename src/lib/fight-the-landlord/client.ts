@@ -134,13 +134,8 @@ export interface LandlordClientDependencies {
  * authenticated rounds settle through
  * {@link createPublicGameSettlementController}. The settlement controller is
  * injectable so tests can spy on `completeRound`.
- *
- * Returns a dispose function that drops every window-level listener and any
- * armed timer. Browsers never need it (the document dies with the page), but
- * test fixtures that remove their root must dispose so a stale client cannot
- * react to a later `pagehide`/`pageshow` fired for a newer document.
  */
-export function createLandlordClient(deps: LandlordClientDependencies): () => void {
+export function createLandlordClient(deps: LandlordClientDependencies): void {
 	const root = deps.root;
 	const locale = getDocumentLocale(root.ownerDocument);
 	const t = landlordTranslator(locale);
@@ -1120,17 +1115,6 @@ export function createLandlordClient(deps: LandlordClientDependencies): () => vo
 	session = createTable(settlement.startingBalance);
 	reenterSelection(null);
 	render();
-
-	// Dispose: drop the window-level listeners (and any armed timer) so a
-	// removed fixture's client can never react to a later pagehide/pageshow.
-	return () => {
-		clearBotTimer();
-		if (!view) return;
-		view.removeEventListener('pointerdown', unlockAudio);
-		view.removeEventListener('keydown', unlockAudio);
-		view.removeEventListener('pagehide', onPageHide);
-		view.removeEventListener('pageshow', onPageShow);
-	};
 }
 
 /**

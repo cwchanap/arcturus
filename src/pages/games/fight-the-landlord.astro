@@ -750,20 +750,18 @@ const rivals = [
 		height: calc(var(--ll-lead-w) * 1.5);
 		flex: 0 0 auto;
 	}
-	/* Overlap: at five cards or fewer all gaps stay at 8 px. Beyond five the
-	   client writes the visible lead count and data-lead-overlap, and every
-	   gap becomes the step derived from the band's available width, so
-	   cardWidth + (count - 1) × step equals the band's content width — any
-	   legal play fits with no horizontal overflow at 1280 px and at 390 px.
-	   The floor keeps a few px of the newest card visible: if the band were
-	   ever narrower than the formula needs, the worst case is a few px of
-	   overflow, never a fully hidden card. */
+	/* Overlap: at five cards or fewer all gaps stay at 8 px. Beyond five
+	   the client writes the visible lead count and data-lead-overlap, and
+	   every gap becomes min(−0.72 × cardWidth, exact-fit margin) — the ruling's
+	   heavy default overlap of 0.28 × cardWidth per step, which only shrinks
+	   further (exact fit) when the band is too narrow for it. Six cards
+	   overlap at every width, and no legal play can overflow the band. */
 	.ll-lead-cards :global(.card-slot + .card-slot) {
 		margin-left: 8px;
 	}
 	.ll-lead-cards[data-lead-overlap] :global(.card-slot + .card-slot) {
-		margin-left: max(
-			calc(4px - var(--ll-lead-w)),
+		margin-left: min(
+			calc(var(--ll-lead-w) * -0.72),
 			calc((100% - var(--ll-lead-w)) / (var(--ll-lead-count, 20) - 1) - var(--ll-lead-w))
 		);
 	}

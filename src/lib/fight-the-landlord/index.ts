@@ -21,6 +21,7 @@ export {
 } from './rules';
 export { analyzeTurn, applyAction, checkAction, createLandlordHand, viewFor } from './game';
 export { TUNING, suggestAction } from './bots';
+export { createLandlordClient, initLandlordClient, landlordCardId, toSlotCard } from './client';
 export type { LandlordProfileId, LandlordTuning } from './bots';
 export type {
 	LandlordAction,

@@ -6,19 +6,29 @@
  */
 
 import { analyzeTurn, applyAction, checkAction, createLandlordHand, viewFor } from './game';
-import { cardStrength, evaluateCombo, rankCountsOf } from './rules';
+import { suggestAction, type LandlordProfileId } from './bots';
+import { LANDLORD_DECK, cardStrength, evaluateCombo, rankCountsOf } from './rules';
 import type {
 	LandlordAction,
 	LandlordBiddingState,
+	LandlordCard,
+	LandlordHands,
 	LandlordComboEntry,
 	LandlordHandState,
 	LandlordPlayingState,
 	LandlordPlayingView,
 	LandlordResultState,
 	LandlordSeat,
+	LandlordTurnView,
 } from './types';
 
 export const SEATS: readonly LandlordSeat[] = [0, 1, 2];
+
+/** The rival profiles the table client pins, mirrored for scripted sims. */
+export const CLIENT_BOT_PROFILES: Readonly<Record<Exclude<LandlordSeat, 0>, LandlordProfileId>> = {
+	1: 'tight-aggressive',
+	2: 'loose-aggressive',
+};
 
 /** Zero-argument LCG so fixtures stay reproducible. */
 export function makeRandom(seed = 42): () => number {
@@ -28,6 +38,89 @@ export function makeRandom(seed = 42): () => number {
 		return state / 2147483648;
 	};
 }
+
+const byCanonicalIndex = (a: LandlordCard, b: LandlordCard): number =>
+	LANDLORD_DECK.indexOf(a) - LANDLORD_DECK.indexOf(b);
+
+/**
+ * An RNG closure whose first 53 draws make the engine's Fisher–Yates shuffle
+ * produce exactly `target`, whose 54th draw picks startingSeat 0, and which
+ * then falls back to a plain LCG so any later redeal stays deterministic.
+ * The draws are computed by forward simulation (ruling R12): for i from the
+ * last index down, j is where the card that must land at final position i
+ * currently sits, the draw is (j + 0.5) / (i + 1), then the swap runs. Throws
+ * when `target` is not a reachable permutation under the shuffle's draw order,
+ * so an engine shuffle change fails loudly instead of drifting.
+ */
+export function dealRngFor(target: readonly LandlordCard[]): () => number {
+	if (target.length !== LANDLORD_DECK.length) {
+		throw new RangeError('dealRngFor: target must hold exactly 54 cards');
+	}
+	const arr = [...LANDLORD_DECK];
+	const draws: number[] = [];
+	for (let i = arr.length - 1; i >= 1; i -= 1) {
+		const j = arr.indexOf(target[i]!);
+		if (j < 0 || j > i) throw new Error('dealRngFor: target is not a reachable permutation');
+		draws.push((j + 0.5) / (i + 1));
+		[arr[i], arr[j]] = [arr[j], arr[i]];
+	}
+	draws.push(1 / 6); // floor(1/6 × 3) = 0 → startingSeat 0
+	const lcg = makeRandom(97);
+	let index = 0;
+	return () => (index < draws.length ? draws[index++]! : lcg());
+}
+
+/** The constructed capped-spring deal (ruling R12): seat 0's 17 cards plus
+ *  the kitty hold both jokers, the 3 and 4 quads, a pair of 2s and the
+ *  J-Q-K-A pair-run, while each Farmer's 17 cards hold no quad and no joker,
+ *  so every seat-0 lead is unanswerable and the Farmers pass every trick.
+ *  `deck` is the exact permutation `shuffleLandlordDeck` must produce:
+ *  slices [0,17) seat 0, [17,34) farmer 1, [34,51) farmer 2, [51,54) kitty;
+ *  `hands`/`kitty` are the canonical-sorted results the engine must return. */
+export const CAPPED_SPRING_DEAL: {
+	readonly deck: readonly LandlordCard[];
+	readonly hands: LandlordHands;
+	readonly kitty: readonly LandlordCard[];
+} = (() => {
+	const atStrength = (strength: number): readonly LandlordCard[] =>
+		LANDLORD_DECK.filter((card) => cardStrength(card) === strength);
+	// Landlord's 20 cards: two quads, pairs J Q K A, a pair of 2s, the jokers.
+	const landlordSet = [
+		...atStrength(3),
+		...atStrength(4),
+		...atStrength(11).slice(0, 2),
+		...atStrength(12).slice(0, 2),
+		...atStrength(13).slice(0, 2),
+		...atStrength(14).slice(0, 2),
+		...atStrength(15).slice(0, 2),
+		atStrength(16)[0]!,
+		atStrength(17)[0]!,
+	];
+	const landlordSetIds = new Set(landlordSet);
+	const rest = LANDLORD_DECK.filter((card) => !landlordSetIds.has(card));
+	const farmer1: LandlordCard[] = [];
+	const farmer2: LandlordCard[] = [];
+	// Split every strength group in half: neither Farmer ever gets four of a
+	// kind, so the Farmers hold no bomb.
+	for (let start = 0; start < rest.length;) {
+		const strength = cardStrength(rest[start]!);
+		let end = start;
+		while (end < rest.length && cardStrength(rest[end]!) === strength) end += 1;
+		const half = (end - start) / 2;
+		farmer1.push(...rest.slice(start, start + half));
+		farmer2.push(...rest.slice(start + half, end));
+		start = end;
+	}
+	const seat0 = landlordSet.slice(0, 17);
+	const kitty = landlordSet.slice(17);
+	const canonical = (cards: readonly LandlordCard[]): readonly LandlordCard[] =>
+		Object.freeze([...cards].sort(byCanonicalIndex));
+	return Object.freeze({
+		deck: Object.freeze([...seat0, ...farmer1, ...farmer2, ...kitty]),
+		hands: [canonical(seat0), canonical(farmer1), canonical(farmer2)] as LandlordHands,
+		kitty: canonical(kitty),
+	});
+})();
 
 export function applyOk(
 	state: LandlordHandState,
@@ -202,4 +295,58 @@ export function cappedSpringFixture(): DrivenResult {
 		},
 		20000,
 	).value;
+}
+
+/** One recorded client step: the acting seat, its action and the prior state. */
+export interface ClientSimStep {
+	readonly seat: LandlordSeat;
+	readonly action: LandlordAction;
+	/** The hand state BEFORE this step applied. */
+	readonly before: LandlordHandState;
+}
+
+export interface ClientSimResult {
+	/** The dealt bidding state (what `deal()` produced for this seed). */
+	readonly deal: LandlordBiddingState;
+	readonly steps: readonly ClientSimStep[];
+	/** The terminal or stalled hand state after the last step. */
+	readonly hand: LandlordHandState;
+}
+
+/**
+ * Mirror of the table client's deterministic loop for client.test.ts: the
+ * injected rng deals `createLandlordHand`, rival seats answer through
+ * `suggestAction` on the client's pinned profiles, and seat 0 plays the
+ * caller's script. Returns null when the script bails (scenario unavailable
+ * for this seed) or any action is rejected, so a search simply tries the
+ * next seed. The DOM test then replays `steps` one control event or bot
+ * timer at a time, which reproduces this exact trace.
+ */
+export function simulateClientHand(
+	/** A numeric seed for the shared LCG, or a ready-made RNG closure such as
+	 *  `dealRngFor(...)` for a constructed deal. */
+	seed: number | (() => number),
+	seatZeroAction: (view: LandlordTurnView) => LandlordAction | null,
+): ClientSimResult | null {
+	let hand: LandlordHandState = createLandlordHand(
+		typeof seed === 'number' ? makeRandom(seed) : seed,
+	);
+	const deal = hand;
+	const steps: ClientSimStep[] = [];
+	for (let guard = 0; guard < 400; guard += 1) {
+		if (hand.phase !== 'bidding' && hand.phase !== 'playing') break;
+		const seat: LandlordSeat =
+			hand.phase === 'bidding' ? hand.turn : (hand.trick.turn as LandlordSeat);
+		const view = viewFor(hand, seat);
+		const action =
+			seat === 0
+				? seatZeroAction(view)
+				: suggestAction(view, CLIENT_BOT_PROFILES[seat as Exclude<LandlordSeat, 0>]);
+		if (action === null) return null;
+		const applied = applyAction(hand, seat, action);
+		if (!applied.ok) return null;
+		steps.push({ seat, action, before: hand });
+		hand = applied.state;
+	}
+	return { deal, steps, hand };
 }

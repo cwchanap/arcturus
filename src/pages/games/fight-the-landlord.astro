@@ -1,0 +1,1006 @@
+---
+import CasinoLayout from '../../layouts/casino.astro';
+import PaintedCardSlot from '../../components/PaintedCardSlot.astro';
+import DecoIcon from '../../components/DecoIcon.astro';
+import '../../styles/table-cabinet.css';
+// Shared shedding-table components load after the cabinet CSS (whose .tc-top
+// they must keep overriding) and before the painted cards; #fight-the-landlord-root
+// carries the shed-table opt-in class below.
+import '../../styles/shedding-table.css';
+// Painted card rules load after the cabinet CSS: they are poker.css' card
+// rules verbatim under the equal-specificity .painted-cards opt-in class
+// (carried by #fight-the-landlord-root below), internal order preserved.
+import '../../styles/painted-cards.css';
+import { createPublicGameSession } from '../../lib/public-game-session';
+import {
+	landlordTranslator,
+	getLandlordRivalName,
+} from '../../lib/i18n/messages/fight-the-landlord';
+import { getGameName } from '../../lib/i18n/messages/games';
+import {
+	formatChips,
+	getBalanceLabel,
+	getGuestResetExplanation,
+	getGuestResetLabel,
+} from '../../lib/i18n/messages/common';
+import { SHELL_MESSAGES } from '../../lib/i18n/messages/common';
+import { createTranslator } from '../../lib/i18n/translate';
+import { STAKES, stakeError } from '../../lib/fight-the-landlord/table';
+
+const locale = Astro.locals.locale;
+const t = landlordTranslator(locale);
+const shell = createTranslator(SHELL_MESSAGES, locale);
+const user = Astro.locals.user;
+const gameSession = createPublicGameSession(user);
+const balance = gameSession.initialBalance;
+const defaultStake = STAKES[0];
+const outOfChips = stakeError(defaultStake, balance) === 'insufficient-balance';
+const defaultStakeReadout = outOfChips
+	? '—'
+	: t('stakeReadout', { stake: formatChips(defaultStake, locale) });
+const maxLossAmount = 64 * defaultStake;
+
+const rivals = [
+	{ seat: 1, key: 'rivalShark', portrait: '/images/poker/rival-shark.webp' },
+	{ seat: 2, key: 'rivalManiac', portrait: '/images/poker/rival-maniac.webp' },
+] as const;
+---
+
+<CasinoLayout
+	title={t('pageTitle', { game: getGameName(locale, 'fight-the-landlord') })}
+	footerClass="hidden"
+>
+	<div
+		id="fight-the-landlord-root"
+		data-testid="fight-the-landlord-root"
+		data-user-id={gameSession.clientUserId}
+		data-guest-mode={gameSession.guestModeValue}
+		data-initial-balance={balance}
+		class="table-cabinet landlord-cabinet painted-cards shed-table"
+	>
+		<div class="tc-interior">
+			<!-- Cabinet header (table-cabinet idiom): the shared balance span carries
+			     data-chip-balance for live balance updates, so the header is composed
+			     here instead of via TableCabinetHeader. -->
+			<header class="tc-header">
+				<a class="tc-back" href="/games">
+					<span aria-hidden="true">‹</span>
+					{t('backToGames')}
+				</a>
+				<div class="tc-title">
+					<span class="tc-emblem" aria-hidden="true">
+						<svg
+							width="20"
+							height="20"
+							viewBox="0 0 24 24"
+							fill="none"
+							stroke="currentColor"
+							stroke-width="1.4"
+						>
+							<path d="M4 17l2.5-9L12 12l5.5-4L20 17z" stroke-linejoin="round"></path>
+							<circle cx="12" cy="6.5" r="1.4"></circle>
+						</svg>
+					</span>
+					<h1>{getGameName(locale, 'fight-the-landlord')}</h1>
+				</div>
+				<div class="tc-tools">
+					<div class="tc-balance" title={getBalanceLabel(locale, gameSession.isGuest)}>
+						<DecoIcon name="chip" size={18} />
+						<span class="sr-only">{getBalanceLabel(locale, gameSession.isGuest)}</span>
+						<span id="chip-balance" data-testid="chip-balance" data-chip-balance>
+							{formatChips(balance, locale)}
+						</span>
+					</div>
+					<p
+						class="tc-top shed-pill"
+						id="fight-the-landlord-stake-readout"
+						data-testid="fight-the-landlord-stake-readout"
+					>
+						<DecoIcon name="chip" size={14} />
+						{/* Mirror span so the client re-syncs every chosen-stake display
+						    (header pill and phone note) through one [data-stake-mirror] loop. */}
+						<span data-stake-mirror>{defaultStakeReadout}</span>
+					</p>
+					<button
+						type="button"
+						class="tc-icon shed-sound"
+						data-sound-toggle="fight-the-landlord"
+						data-sound-label-on={shell('soundOn')}
+						data-sound-label-off={shell('soundOff')}
+						aria-pressed="true"
+						aria-label={shell('soundOn')}
+						title={shell('soundOn')}
+					>
+						<svg
+							width="16"
+							height="16"
+							viewBox="0 0 24 24"
+							fill="none"
+							stroke="currentColor"
+							stroke-width="1.8"
+							stroke-linecap="round"
+							stroke-linejoin="round"
+							aria-hidden="true"
+						>
+							<path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" fill="currentColor" stroke="none"></path>
+							<path
+								class="sound-toggle-on"
+								d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"
+							></path>
+							<path class="sound-toggle-off" d="M16 9.5l5 5M21 9.5l-5 5"></path>
+						</svg>
+					</button>
+				</div>
+			</header>
+
+			<div class="tc-content">
+				<section class="shed-stakes" data-stakes-board aria-label={t('stakeBoard')}>
+					<div class="shed-stake-row">
+						{STAKES.map((stake) => {
+							const affordable = stakeError(stake, balance) === null;
+							return (
+								<div class="shed-stake-option">
+									<button
+										type="button"
+										class="deco-btn shed-stake"
+										data-stake={stake}
+										aria-pressed={affordable && stake === defaultStake ? 'true' : 'false'}
+										disabled={!affordable}
+										aria-describedby={
+											!affordable ? `fight-the-landlord-stake-reason-${stake}` : undefined
+										}
+									>
+										{formatChips(stake, locale)}
+									</button>
+									{/* Stable hook on EVERY option: empty + hidden while
+									    affordable, filled + aria-describedby while
+									    unaffordable, so a later balance change re-syncs the
+									    same element instead of creating it. */}
+									<span
+										id={`fight-the-landlord-stake-reason-${stake}`}
+										class="shed-stake-reason"
+										data-stake-reason={stake}
+										hidden={affordable}
+									>
+										{affordable
+											? ''
+											: t('stakeNeedsChips', {
+													amount: formatChips(64 * stake, locale),
+												})}
+									</span>
+								</div>
+							);
+						})}
+						<button
+							id="fight-the-landlord-deal"
+							data-testid="fight-the-landlord-deal"
+							type="button"
+							class="btn-gold shed-btn ll-deal"
+							disabled={outOfChips}
+						>
+							{t('deal')}
+						</button>
+					</div>
+					<p class="shed-max-loss" data-max-loss>
+						{t('maxLoss', { amount: formatChips(maxLossAmount, locale) })}
+					</p>
+				</section>
+
+				<div class="ll-stage">
+					<div class="ll-rivals">
+						{rivals.map((rival) => (
+							<section
+								class:list={['shed-seat', `ll-seat-${rival.seat}`]}
+								data-seat={rival.seat}
+								data-active="false"
+								aria-label={getLandlordRivalName(locale, rival.key)}
+							>
+								<div class="shed-portrait" aria-hidden="true">
+									<img src={rival.portrait} alt="" width="104" height="104" loading="lazy" />
+									{/* Role badge: shown from the award until the next stake
+									    board; the client fills glyph and label per role. */}
+									<span class="ll-badge" data-seat-badge hidden>
+										<span class="ll-badge-glyph" data-badge-glyph aria-hidden="true"></span>
+										<span class="ll-badge-label" data-badge-label></span>
+									</span>
+								</div>
+								<p class="shed-seat-meta">
+									<span class="shed-backs" aria-hidden="true">
+										<span class="shed-back"></span>
+										<span class="shed-back"></span>
+										<span class="shed-back"></span>
+									</span>
+									<span class="ll-seat-name">{getLandlordRivalName(locale, rival.key)}</span>
+									<span class="shed-seat-count" data-seat-count>
+										17
+									</span>
+									{/* Latest bid ("🔔 2" / "Pass") while bidding, a Pass bubble
+									    during play: the client toggles the hidden attr;
+									    [hidden] carries a layered !important, so the display
+									    toggle below owns visibility + AT exposure. */}
+									<span class="shed-pass" data-seat-bubble hidden></span>
+								</p>
+								{/* Text equivalent of the active-seat glow: the client sets
+								    data-active, CSS reveals the turn text only while true.
+								    No `hidden` attr: Tailwind preflight hides [hidden] with a
+								    layered !important that no author rule can beat. */}
+								<p class="shed-seat-turn" data-seat-turn>
+									{t('seatToPlay')}
+								</p>
+							</section>
+						))}
+					</div>
+
+					<div class="ll-centre">
+						<section
+							id="fight-the-landlord-kitty"
+							data-testid="fight-the-landlord-kitty"
+							class="ll-kitty"
+							aria-label={t('kittyLabel')}
+						>
+							<p class="ll-kitty-label">{t('kittyLabel')}</p>
+							<div
+								class="ll-kitty-cards"
+								id="fight-the-landlord-kitty-cards"
+								data-testid="fight-the-landlord-kitty-cards"
+							>
+								{[0, 1, 2].map((i) => (
+									<PaintedCardSlot index={i} size="normal" showPlaceholders={false} detailed />
+								))}
+							</div>
+						</section>
+
+						<div
+							id="fight-the-landlord-lead"
+							data-testid="fight-the-landlord-lead"
+							class="ll-lead"
+							role="region"
+							aria-label={t('currentTrick')}
+						>
+							<p class="ll-lead-line">
+								<span
+									id="fight-the-landlord-lead-author"
+									data-testid="fight-the-landlord-lead-author"
+								>
+									—
+								</span>
+								<span class="ll-lead-arrow" aria-hidden="true">
+									→
+								</span>
+								<span
+									id="fight-the-landlord-lead-combo"
+									data-testid="fight-the-landlord-lead-combo"
+								>
+									—
+								</span>
+							</p>
+							{/* 20 pre-rendered slots: any legal play (12-street, 20-pair
+							    run) fits; the client hides unused slots and centres the
+							    rest, tightening the overlap step past 5 cards. */}
+							<div
+								class="ll-lead-cards"
+								id="fight-the-landlord-lead-cards"
+								data-testid="fight-the-landlord-lead-cards"
+							>
+								{Array.from({ length: 20 }, (_, i) => (
+									<PaintedCardSlot index={i} size="normal" showPlaceholders={false} detailed />
+								))}
+							</div>
+							<p
+								id="fight-the-landlord-lead-prompt"
+								data-testid="fight-the-landlord-lead-prompt"
+								class="ll-lead-prompt"
+								hidden
+							></p>
+						</div>
+
+						<section
+							id="fight-the-landlord-multiplier"
+							data-testid="fight-the-landlord-multiplier"
+							class="ll-multiplier"
+							hidden
+						>
+							<p class="ll-multiplier-total">
+								<span
+									id="fight-the-landlord-multiplier-total"
+									data-testid="fight-the-landlord-multiplier-total"
+									data-multiplier-total
+								></span>
+							</p>
+							<p
+								class="ll-multiplier-chips"
+								id="fight-the-landlord-multiplier-chips"
+								data-testid="fight-the-landlord-multiplier-chips"
+								data-multiplier-chips
+							></p>
+							<p
+								class="ll-multiplier-caption"
+								id="fight-the-landlord-multiplier-caption"
+								data-testid="fight-the-landlord-multiplier-caption"
+								data-multiplier-caption
+							></p>
+						</section>
+					</div>
+
+					<p
+						id="fight-the-landlord-readout"
+						data-testid="fight-the-landlord-readout"
+						class="shed-readout"
+						role="status"
+						aria-live="polite"
+					>
+						{t('readoutIdle')}
+					</p>
+
+					<div
+						id="fight-the-landlord-result"
+						data-testid="fight-the-landlord-result"
+						class="shed-result"
+						role="status"
+						hidden
+					>
+						<strong
+							id="fight-the-landlord-result-winner"
+							data-testid="fight-the-landlord-result-winner"
+						></strong>
+						<span
+							id="fight-the-landlord-result-counts"
+							data-testid="fight-the-landlord-result-counts"
+						></span>
+						<span
+							id="fight-the-landlord-result-delta"
+							data-testid="fight-the-landlord-result-delta"
+						></span>
+						<span
+							id="fight-the-landlord-result-balance"
+							data-testid="fight-the-landlord-result-balance"
+						></span>
+					</div>
+
+					<div class="ll-hand-row">
+						<section
+							class="shed-seat shed-you"
+							data-seat="0"
+							data-active="false"
+							aria-label={t('you')}
+						>
+							<span class="shed-you-badge" aria-hidden="true">
+								{t('you')}
+							</span>
+							<div class="shed-portrait ll-you-portrait" aria-hidden="true">
+								<span class="ll-badge" data-seat-badge hidden>
+									<span class="ll-badge-glyph" data-badge-glyph aria-hidden="true"></span>
+									<span class="ll-badge-label" data-badge-label></span>
+								</span>
+							</div>
+							<p class="shed-seat-meta">
+								<span class="shed-seat-count" data-seat-count>
+									17
+								</span>
+							</p>
+							<p class="shed-seat-turn" data-seat-turn>
+								{t('seatToPlay')}
+							</p>
+						</section>
+						<section
+							id="fight-the-landlord-hand"
+							data-testid="fight-the-landlord-hand"
+							class="ll-hand"
+							aria-label={t('yourHand')}
+						>
+							{/* SSR placeholder contract: nothing is dealt server-side, so each
+							    card button stays identity-less (empty data-card-id, no
+							    accessible name) and hidden — no undealt identity is exposed
+							    to assistive tech. The browser client assigns data-card-id
+							    and a localized accessible name before it removes hidden
+							    from a card button. Two explicit rows: cards 1–10 top,
+							    11–20 bottom; the bottom row disappears at ≤ 10 cards. */}
+							<div
+								class="ll-hand-row-line"
+								id="fight-the-landlord-hand-top"
+								data-testid="fight-the-landlord-hand-top"
+							>
+								{Array.from({ length: 10 }, (_, i) => (
+									<button
+										type="button"
+										class="landlord-card"
+										data-card-id=""
+										aria-pressed="false"
+										hidden
+									>
+										<PaintedCardSlot
+											index={i}
+											size="normal"
+											showPlaceholders={false}
+											detailed
+											as="span"
+										/>
+									</button>
+								))}
+							</div>
+							<div
+								class="ll-hand-row-line"
+								id="fight-the-landlord-hand-bottom"
+								data-testid="fight-the-landlord-hand-bottom"
+							>
+								{Array.from({ length: 10 }, (_, i) => (
+									<button
+										type="button"
+										class="landlord-card"
+										data-card-id=""
+										aria-pressed="false"
+										hidden
+									>
+										<PaintedCardSlot
+											index={i + 10}
+											size="normal"
+											showPlaceholders={false}
+											detailed
+											as="span"
+										/>
+									</button>
+								))}
+							</div>
+						</section>
+					</div>
+
+					{/* Out of chips, in every phase: the stake board above is
+					    phase-hidden, so the status lives beside the dock where it is
+					    reachable (visually and to AT) on a finished hand too. */}
+					<p
+						id="fight-the-landlord-out-of-chips"
+						data-testid="fight-the-landlord-out-of-chips"
+						hidden={!outOfChips}
+						role="status"
+						class="shed-out-of-chips"
+					>
+						{t('outOfChips')}
+					</p>
+
+					<div class="shed-actions">
+						{/* Bidding bar: Pass/1/2/3 replace the play buttons while the
+						    auction runs; a bid at or below the current high bid stays
+						    disabled (the client mirrors analyzeTurn().bids). */}
+						<div
+							id="fight-the-landlord-bidding-bar"
+							data-testid="fight-the-landlord-bidding-bar"
+							class="ll-bidding-bar"
+							hidden
+						>
+							<button
+								id="fight-the-landlord-bid-pass"
+								data-testid="fight-the-landlord-bid-pass"
+								type="button"
+								class="shed-btn shed-btn-pass"
+								disabled
+							>
+								{t('pass')}
+							</button>
+							{[1, 2, 3].map((value) => (
+								<button
+									id={`fight-the-landlord-bid-${value}`}
+									data-testid={`fight-the-landlord-bid-${value}`}
+									type="button"
+									class="deco-btn shed-btn shed-btn-ghost ll-bid"
+									disabled
+								>
+									🔔 {value}
+								</button>
+							))}
+						</div>
+						<p
+							id="fight-the-landlord-bidding-caption"
+							data-testid="fight-the-landlord-bidding-caption"
+							class="ll-bidding-caption"
+							hidden
+						>
+							{t('biddingCaption')}
+						</p>
+						<div
+							id="fight-the-landlord-play-bar"
+							data-testid="fight-the-landlord-play-bar"
+							class="ll-play-bar"
+						>
+							<button
+								id="fight-the-landlord-pass"
+								data-testid="fight-the-landlord-pass"
+								type="button"
+								class="shed-btn shed-btn-pass"
+								disabled
+							>
+								{t('pass')}
+							</button>
+							<button
+								id="fight-the-landlord-hint"
+								data-testid="fight-the-landlord-hint"
+								type="button"
+								class="deco-btn shed-btn shed-btn-ghost"
+								disabled
+							>
+								{t('hint')}
+							</button>
+							<button
+								id="fight-the-landlord-play"
+								data-testid="fight-the-landlord-play"
+								type="button"
+								class="btn-gold shed-btn shed-btn-play"
+								disabled
+							>
+								{t('play')}
+							</button>
+							<button
+								id="fight-the-landlord-new-hand"
+								data-testid="fight-the-landlord-new-hand"
+								type="button"
+								class="btn-gold shed-btn shed-btn-new"
+								hidden
+							>
+								{t('newHand')}
+							</button>
+						</div>
+					</div>
+				</div>
+
+				<div id="fight-the-landlord-recovery-host" class="shed-recovery"></div>
+				<button
+					type="button"
+					id="btn-guest-reset"
+					data-testid="btn-guest-reset"
+					hidden
+					class="deco-btn shed-guest-reset"
+					title={getGuestResetExplanation(locale)}
+				>
+					{getGuestResetLabel(locale)}
+				</button>
+				<p id="btn-guest-reset-caption" hidden class="shed-guest-reset-caption">
+					{getGuestResetExplanation(locale)}
+				</p>
+				{/* Compact footer note (≤700px): the chosen stake STAYS in the header
+				    as a compact pill; the client keeps both mirrors in sync. */}
+				<p class="ll-phone-note" data-testid="fight-the-landlord-phone-note">
+					<DecoIcon name="chip" size={12} />
+					<span data-stake-mirror>{defaultStakeReadout}</span>
+				</p>
+			</div>
+		</div>
+	</div>
+</CasinoLayout>
+
+<script>
+	import { initLandlordClient } from '../../lib/fight-the-landlord';
+
+	initLandlordClient();
+</script>
+
+<style>
+	/* ---- Play surface: the textured emerald felt shared with Poker. The
+	   generic striped cabinet overlay is dropped: the felt is the artwork. */
+	.landlord-cabinet .tc-interior {
+		background:
+			radial-gradient(
+				ellipse at 50% 40%,
+				rgba(23, 62, 46, 0.6),
+				rgba(4, 14, 10, 0.88) 62%,
+				rgba(2, 6, 4, 0.94)
+			),
+			url('/images/poker/felt.webp') center / cover no-repeat,
+			#04110b;
+	}
+	.landlord-cabinet .tc-interior::before,
+	.landlord-cabinet .tc-interior::after {
+		content: none;
+	}
+
+	/* ---- Stage: compact vertical bands that fit the reference viewports
+	   (1280×800, 390×844, 360×800) with the cabinet scrolled to the top.
+	   Rivals row → centre (kitty · lead · multiplier) → readout → result →
+	   hand row → dock. ---- */
+	.ll-stage {
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		gap: 12px;
+		padding: 10px 0 6px;
+	}
+	.ll-rivals {
+		display: flex;
+		justify-content: center;
+		align-items: flex-start;
+		gap: 40px;
+		width: 100%;
+	}
+	.ll-seat-1 {
+		margin-right: auto;
+	}
+	.ll-seat-2 {
+		margin-left: auto;
+	}
+	.ll-seat-name {
+		font-size: 12px;
+		font-weight: 600;
+		letter-spacing: 0.08em;
+		color: var(--deco-brass-bright);
+	}
+
+	/* ---- Role badges: a round disc over the portrait, glyph + text label. */
+	.ll-badge {
+		position: absolute;
+		top: -12px;
+		right: -12px;
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		justify-content: center;
+		width: 44px;
+		height: 44px;
+		border-radius: 50%;
+		border: 2px solid #fff3c9;
+		box-shadow: 0 4px 12px rgba(0, 0, 0, 0.6);
+		line-height: 1;
+	}
+	.ll-badge[data-role='landlord'] {
+		background: radial-gradient(circle at 35% 30%, #ffe9a8, #c8a55c 55%, #7a5d22);
+	}
+	.ll-badge[data-role='farmer'] {
+		background: radial-gradient(circle at 35% 30%, #bfe8cf, #2f9e6f 60%, #14583a);
+		border-color: #d6f5e3;
+	}
+	.ll-badge-glyph {
+		font-size: 18px;
+	}
+	.ll-badge-label {
+		margin-top: 2px;
+		font-size: 8px;
+		font-weight: 700;
+		letter-spacing: 0.06em;
+		text-transform: uppercase;
+		color: rgba(8, 14, 10, 0.85);
+	}
+
+	/* ---- Centre band: kitty · lead · multiplier on one row (phone shares
+	   the same order, tightened below). ---- */
+	.ll-centre {
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		gap: 16px;
+		width: 100%;
+		min-width: 0;
+	}
+	.ll-kitty-label {
+		margin: 0 0 4px;
+		font-size: 10px;
+		font-weight: 600;
+		letter-spacing: 0.16em;
+		text-transform: uppercase;
+		color: var(--deco-muted);
+	}
+	.ll-kitty-cards {
+		display: flex;
+		gap: 6px;
+	}
+	.ll-kitty-cards :global(.card-slot),
+	.ll-kitty-cards :global(.playing-card) {
+		--ll-small-w: clamp(38px, 6vw, 56px);
+		width: var(--ll-small-w);
+		height: calc(var(--ll-small-w) * 1.5);
+	}
+
+	/* ---- Centre lead: fixed-height band — unused slots are hidden, the
+	   played combination centres, and the band never changes height between
+	   the empty and filled states. ---- */
+	.ll-lead {
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		gap: 6px;
+		flex: 1 1 auto;
+		min-width: 0;
+	}
+	.ll-lead-line {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		margin: 0;
+		min-height: 1.4em;
+		font-size: 14px;
+		font-weight: 600;
+		letter-spacing: 0.14em;
+		text-transform: uppercase;
+		color: var(--deco-brass-bright);
+	}
+	/* Lead cards size with the viewport: up to 5 cards sit side by side;
+	   beyond 5 the overlap step (set per-slot below) shrinks so even the
+	   20-card pair run stays inside the band with no overflow. */
+	.ll-lead-cards {
+		--ll-lead-w: clamp(40px, 6.5vw, 64px);
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		width: 100%;
+		min-width: 0;
+		/* +18px = 8px paddings + 2px border on top of the 1.5w card faces. */
+		height: calc(var(--ll-lead-w) * 1.5 + 18px);
+		padding: 8px 12px;
+		border: 1px solid rgba(200, 165, 92, 0.35);
+		background: rgba(6, 30, 22, 0.55);
+	}
+	.ll-lead-cards :global(.card-slot),
+	.ll-lead-cards :global(.playing-card) {
+		width: var(--ll-lead-w);
+		height: calc(var(--ll-lead-w) * 1.5);
+		flex: 0 0 auto;
+	}
+	/* Overlap: the first five cards keep a small gap; every slot beyond the
+	   fifth pulls left so 20 faces collapse into the band. */
+	.ll-lead-cards :global(.card-slot + .card-slot) {
+		margin-left: 8px;
+	}
+	.ll-lead-cards :global(.card-slot:nth-child(n + 6)) {
+		margin-left: calc(var(--ll-lead-w) * -0.72);
+	}
+	/* One-shot bomb/rocket burst on the lead, opt-in under reduced motion:
+	   render() never sets the attribute, only a successful bomb/rocket
+	   transition does, and the animation's own end event clears it. */
+	@media (prefers-reduced-motion: no-preference) {
+		.ll-lead-cards[data-burst] :global(.playing-card) {
+			animation: ll-burst 0.55s ease-out;
+		}
+	}
+	@keyframes ll-burst {
+		0% {
+			box-shadow: 0 0 0 0 rgba(255, 196, 87, 0.9);
+			filter: brightness(1.9);
+		}
+		100% {
+			box-shadow: 0 0 34px 18px rgba(255, 196, 87, 0);
+			filter: brightness(1);
+		}
+	}
+	.ll-lead-prompt {
+		margin: 0;
+		font-size: 13px;
+		color: var(--deco-mint);
+	}
+
+	/* ---- Multiplier box: your seat's factor, chips and caption. ---- */
+	.ll-multiplier {
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		gap: 4px;
+		min-width: 128px;
+		max-width: 240px;
+		padding: 8px 12px;
+		border: 1px solid rgba(200, 165, 92, 0.35);
+		background: rgba(6, 30, 22, 0.55);
+	}
+	.ll-multiplier[hidden] {
+		display: none;
+	}
+	.ll-multiplier-total {
+		margin: 0;
+		font-size: 22px;
+		font-weight: 700;
+		color: var(--deco-brass-bright);
+	}
+	.ll-multiplier-chips {
+		display: flex;
+		flex-wrap: wrap;
+		justify-content: center;
+		gap: 4px 8px;
+		margin: 0;
+		font-size: 12px;
+		color: var(--deco-mint);
+	}
+	.ll-multiplier-chip {
+		white-space: nowrap;
+	}
+	.ll-multiplier-caption {
+		margin: 0;
+		max-width: 220px;
+		font-size: 10px;
+		line-height: 1.4;
+		text-align: center;
+		color: var(--deco-muted);
+	}
+
+	/* ---- Hand: two explicit row containers, 10 slots each; strongest cards
+	   ride the top row. The overlap step shrinks with the container so 10
+	   cards never overflow a row. ---- */
+	.ll-hand-row {
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		gap: 14px;
+		width: 100%;
+		min-width: 0;
+	}
+	.ll-hand {
+		--ll-card-w: 78px;
+		width: 100%;
+		min-width: 0;
+		display: flex;
+		flex-direction: column;
+		gap: 18px;
+		padding-top: 14px;
+	}
+	.ll-hand-row-line {
+		display: flex;
+		justify-content: center;
+		width: 100%;
+		min-width: 0;
+	}
+	.landlord-card {
+		position: relative;
+		flex: 0 0 auto;
+		width: var(--ll-card-w);
+		height: calc(var(--ll-card-w) * 1.5);
+		padding: 0;
+		border: 0;
+		border-radius: 7px;
+		background: none;
+		cursor: pointer;
+	}
+	/* Motion is opt-in: the rows never animate under prefers-reduced-motion:
+	   reduce (the global reset would crush the transition anyway). */
+	@media (prefers-reduced-motion: no-preference) {
+		.landlord-card {
+			transition:
+				translate 0.15s,
+				box-shadow 0.15s;
+		}
+	}
+	/* The step is the distance between card starts, so the overlap margin is
+	   step minus card width; the first card of each row keeps no negative
+	   margin by construction. */
+	.ll-hand-row-line .landlord-card + .landlord-card {
+		margin-left: calc(min(calc((100% - var(--ll-card-w)) / 9), 54px) - var(--ll-card-w));
+	}
+	.landlord-card:focus-visible {
+		outline: 2px solid var(--deco-brass-bright);
+		outline-offset: 2px;
+	}
+	/* The lift rides the individual `translate` property: the global reduced
+	   motion reset zeroes :hover/:focus `transform`, which would cancel a
+	   transform-based lift, but never touches `translate`. DOM order keeps the
+	   right neighbour painting on top, so the raised card slides up BENEATH it
+	   and never covers any neighbour's corner index (a z-index raise would).
+	   The brass ring on the exposed strip marks the selection instead. */
+	.landlord-card[aria-pressed='true'] {
+		translate: 0 -22px;
+		box-shadow:
+			0 0 0 2px var(--deco-brass-bright),
+			0 10px 18px rgba(0, 0, 0, 0.55),
+			0 0 22px rgba(228, 201, 136, 0.45);
+	}
+	.landlord-card :global(.card-slot),
+	.landlord-card :global(.playing-card) {
+		width: 100%;
+		height: 100%;
+	}
+
+	/* The result banner's component styles (box, strong and span lines) live
+	   in shedding-table.css; only the balance line's colour is pinned to this
+	   page's element id here. */
+	.shed-result #fight-the-landlord-result-balance {
+		color: var(--deco-brass-bright);
+	}
+
+	/* ---- Action dock: bidding bar replaces the play bar during the
+	   auction; the caption rides under it. ---- */
+	.ll-bidding-bar,
+	.ll-play-bar {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: center;
+		gap: 8px;
+	}
+	.ll-bidding-bar[hidden],
+	.ll-play-bar[hidden] {
+		display: none;
+	}
+	.ll-bid {
+		min-width: 64px;
+	}
+	.ll-bidding-caption {
+		margin: 6px 0 0;
+		font-size: 12px;
+		text-align: center;
+		color: var(--deco-muted);
+	}
+	.ll-bidding-caption[hidden] {
+		display: none;
+	}
+
+	/* Phone-only footer note (revealed in the compact query below). */
+	.ll-phone-note {
+		display: none;
+	}
+
+	/* ---- Compact widths (≤700px: the 390/360 reference phones). Shared
+	   components tighten in shedding-table.css. ---- */
+	@media (max-width: 700px) {
+		.landlord-cabinet .tc-back {
+			font-size: 0;
+			gap: 0;
+			padding: 6px 10px;
+		}
+		.landlord-cabinet .tc-title h1 {
+			font-size: 14px;
+			letter-spacing: 0.24em;
+		}
+		/* The chosen stake STAYS in the top bar as a compact pill (icon dropped
+		   for width), pinned by this page id. */
+		#fight-the-landlord-stake-readout {
+			font-size: 11px;
+			padding: 4px 8px;
+			gap: 4px;
+		}
+		#fight-the-landlord-stake-readout :global(svg) {
+			display: none;
+		}
+		.ll-phone-note {
+			display: flex;
+			align-items: center;
+			justify-content: center;
+			gap: 8px;
+			margin: 10px 0 0;
+			font-size: 12px;
+			color: var(--deco-muted);
+		}
+		.ll-stage {
+			gap: 8px;
+		}
+		.ll-rivals {
+			gap: 6px;
+		}
+		/* Phone mockup: portrait + backs + count + bubble; the name is the
+		   section's accessible label. */
+		.ll-seat-name {
+			display: none;
+		}
+		.ll-centre {
+			gap: 8px;
+		}
+		.ll-lead-line {
+			font-size: 12px;
+		}
+		.ll-hand-row {
+			flex-direction: column;
+			gap: 4px;
+		}
+		.ll-hand {
+			--ll-card-w: 52px;
+			gap: 24px;
+			padding-top: 16px;
+		}
+		/* The gap between rows makes room for the 22 px lift, so a lifted
+		   bottom-row card never covers the top row's corner indices. */
+	}
+
+	/* 360 px: keep the header tools on one line even with the widest stake
+	   readout so the compact top bar never wraps. */
+	@media (max-width: 380px) {
+		.landlord-cabinet .tc-tools {
+			gap: 4px;
+		}
+		#fight-the-landlord-stake-readout {
+			font-size: 10px;
+			padding: 3px 6px;
+		}
+	}
+
+	/* Phones (≤420px): the fan step tightens, so the shared 15 px painted
+	   corner rank can poke past the next card's left edge. Trim the corner
+	   glyphs here, leaving the shared artwork untouched. */
+	@media (max-width: 420px) {
+		.ll-hand :global(.card-rank) {
+			font-size: 12px;
+		}
+		.ll-hand :global(.card-suit-small) {
+			font-size: 9px;
+		}
+	}
+</style>

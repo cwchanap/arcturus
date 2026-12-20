@@ -217,6 +217,18 @@ test.describe('public single-player games', () => {
 			seedBalance: 38,
 			resetSelector: '#btn-guest-reset',
 		},
+		{
+			path: '/games/fight-the-landlord',
+			rootSelector: '#fight-the-landlord-root',
+			balanceSelector: '#chip-balance',
+			heading: 'Fight the Landlord',
+			metadataTarget: 'root',
+			shouldAvoidProviderRequests: false,
+			guestAiEnabled: false,
+			bankrollKey: 'fight-the-landlord-bankroll:anonymous',
+			seedBalance: 63,
+			resetSelector: '#btn-guest-reset',
+		},
 	];
 
 	for (const game of publicGames) {

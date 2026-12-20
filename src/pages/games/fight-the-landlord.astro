@@ -2,6 +2,7 @@
 import CasinoLayout from '../../layouts/casino.astro';
 import PaintedCardSlot from '../../components/PaintedCardSlot.astro';
 import DecoIcon from '../../components/DecoIcon.astro';
+import CabinetDrawer from '../../components/CabinetDrawer.astro';
 import '../../styles/table-cabinet.css';
 // Shared shedding-table components load after the cabinet CSS (whose .tc-top
 // they must keep overriding) and before the painted cards; #fight-the-landlord-root
@@ -16,6 +17,7 @@ import {
 	landlordTranslator,
 	getLandlordRivalName,
 } from '../../lib/i18n/messages/fight-the-landlord';
+import { cabinetTranslator } from '../../lib/i18n/messages/cabinet';
 import { getGameName } from '../../lib/i18n/messages/games';
 import {
 	formatChips,
@@ -29,6 +31,7 @@ import { STAKES, stakeError } from '../../lib/fight-the-landlord/table';
 
 const locale = Astro.locals.locale;
 const t = landlordTranslator(locale);
+const cabinet = cabinetTranslator(locale);
 const shell = createTranslator(SHELL_MESSAGES, locale);
 const user = Astro.locals.user;
 const gameSession = createPublicGameSession(user);
@@ -39,6 +42,26 @@ const defaultStakeReadout = outOfChips
 	? '—'
 	: t('stakeReadout', { stake: formatChips(defaultStake, locale) });
 const maxLossAmount = 64 * defaultStake;
+
+// Drawer combo rows in engine category order — a reference list, not a
+// ranking; names reuse the shared combo messages, descriptions are the
+// drawer-only rules keys.
+const comboRules = [
+	{ nameKey: 'comboSingle', descKey: 'rulesSingleDesc' },
+	{ nameKey: 'comboPair', descKey: 'rulesPairDesc' },
+	{ nameKey: 'comboTriple', descKey: 'rulesTripleDesc' },
+	{ nameKey: 'comboTripleSingle', descKey: 'rulesTripleSingleDesc' },
+	{ nameKey: 'comboTriplePair', descKey: 'rulesTriplePairDesc' },
+	{ nameKey: 'comboStraight', descKey: 'rulesStraightDesc' },
+	{ nameKey: 'comboPairRun', descKey: 'rulesPairRunDesc' },
+	{ nameKey: 'comboAirplane', descKey: 'rulesAirplaneDesc' },
+	{ nameKey: 'comboAirplaneSingles', descKey: 'rulesAirplaneSinglesDesc' },
+	{ nameKey: 'comboAirplanePairs', descKey: 'rulesAirplanePairsDesc' },
+	{ nameKey: 'comboFourTwoSingles', descKey: 'rulesFourTwoSinglesDesc' },
+	{ nameKey: 'comboFourTwoPairs', descKey: 'rulesFourTwoPairsDesc' },
+	{ nameKey: 'comboBomb', descKey: 'rulesBombDesc' },
+	{ nameKey: 'comboRocket', descKey: 'rulesRocketDesc' },
+] as const;
 
 const rivals = [
 	{ seat: 1, key: 'rivalShark', portrait: '/images/poker/rival-shark.webp' },
@@ -129,6 +152,17 @@ const rivals = [
 							></path>
 							<path class="sound-toggle-off" d="M16 9.5l5 5M21 9.5l-5 5"></path>
 						</svg>
+					</button>
+					<button
+						type="button"
+						class="tc-icon"
+						data-cabinet-panel="fight-the-landlord-rules"
+						aria-haspopup="dialog"
+						aria-expanded="false"
+						aria-label={t('rulesLabel')}
+						title={t('rulesLabel')}
+					>
+						?
 					</button>
 				</div>
 			</header>
@@ -581,6 +615,30 @@ const rivals = [
 					<span data-stake-mirror>{defaultStakeReadout}</span>
 				</p>
 			</div>
+
+			<CabinetDrawer
+				id="fight-the-landlord-rules"
+				title={t('rulesTitle')}
+				closeLabel={cabinet('close')}
+			>
+				<div class="ll-rules">
+					<p class="ll-rules-line">{t('rulesBidding')}</p>
+					<p class="ll-rules-line">{t('rulesCombosIntro')}</p>
+					<p class="ll-rules-line">{t('rulesCombosOrder')}</p>
+					<dl class="ll-rules-combos">
+						{comboRules.map((row) => (
+							<div class="ll-rules-row">
+								<dt>{t(row.nameKey)}</dt>
+								<dd>{t(row.descKey)}</dd>
+							</div>
+						))}
+					</dl>
+					<p class="ll-rules-line">{t('rulesPassing')}</p>
+					<p class="ll-rules-line">{t('rulesSpring')}</p>
+					<p class="ll-rules-line">{t('rulesScoring')}</p>
+					<p class="ll-rules-line">{t('rulesEntry')}</p>
+				</div>
+			</CabinetDrawer>
 		</div>
 	</div>
 </CasinoLayout>
@@ -1047,5 +1105,26 @@ const rivals = [
 		.ll-hand :global(.card-suit-small) {
 			font-size: 9px;
 		}
+	}
+
+	/* ---- Rules drawer (tc-drawer shell lives in table-cabinet.css) ---- */
+	.ll-rules-line {
+		margin: 0 0 10px;
+	}
+	.ll-rules-combos {
+		margin: 0 0 10px;
+	}
+	.ll-rules-row {
+		display: flex;
+		gap: 8px;
+		margin: 0 0 5px;
+	}
+	.ll-rules-row dt {
+		flex: none;
+		min-width: 112px;
+		color: var(--deco-brass-bright);
+	}
+	.ll-rules-row dd {
+		margin: 0;
 	}
 </style>

@@ -1951,58 +1951,138 @@ describe('fight-the-landlord client — back/forward cache', () => {
 	test("a removed fixture client never hears the next window's lifecycle events", () => {
 		localStorage.clear();
 		// Spy deps for every observable reaction: schedule/cancel (timers),
-		// completeRound (settlement), sound and celebrate.
+		// completeRound (settlement), sound and celebrate. The scheduler RECORDS
+		// every call (count + delay), so a stale re-arm can never hide behind
+		// `pending()` alone.
 		const timers = createTimers();
+		const scheduleCalls: Array<{ fn: () => void; delay: number }> = [];
 		const cancelCalls: unknown[] = [];
 		const sound = soundSpy();
 		const celebrate = celebrateSpy();
 		const settlementCalls: CompleteRoundCall[] = [];
 		const spy = installSettlementSpy(settlementCalls);
 		const root = buildLandlordDOM(1000);
-		try {
-			createLandlordClient({
-				root,
-				createSettlement: spy.createSettlement,
-				sound: sound.player,
-				celebrate: celebrate.celebrate,
-				schedule: timers.schedule,
-				cancel: (handle) => {
-					cancelCalls.push(handle);
-					timers.cancel(handle);
-				},
-				random: makeRng(SEED_YOUR_TURN),
-			});
-			// Baseline: the selection phase armed no timer and played nothing.
-			expect(timers.pending()).toBe(0);
-			expect(cancelCalls).toEqual([]);
-			expect(sound.plays).toEqual([]);
-			expect(settlementCalls).toEqual([]);
-			expect(celebrate.calls).toEqual([]);
-			root.remove();
-			const innerHTMLBefore = root.innerHTML;
+		createLandlordClient({
+			root,
+			createSettlement: spy.createSettlement,
+			sound: sound.player,
+			celebrate: celebrate.celebrate,
+			schedule: (fn, delay) => {
+				scheduleCalls.push({ fn, delay });
+				return timers.schedule(fn, delay);
+			},
+			cancel: (handle) => {
+				cancelCalls.push(handle);
+				timers.cancel(handle);
+			},
+			random: makeRng(SEED_BOT_BID),
+		});
+		// Baseline: the selection phase armed no timer.
+		expect(timers.pending()).toBe(0);
+		// Drive into an ACTIVE hand sitting on a bot's turn: exactly one armed
+		// 450 ms timer. This is the maximally reactive state — a reachable
+		// stale pagehide must record a cancel (and drop `pending()` to 0), a
+		// reachable stale persisted pageshow must re-arm exactly one 450 ms
+		// timer (`scheduleNextStep`'s `botTimer === null` guard).
+		dealButton().click();
+		timers.advance(450); // seat 2 bids; your bidding turn arms nothing
+		bidPassButton().click(); // you pass; seat 1's answer is armed
+		expect(timers.pending()).toBe(1);
+		expect(scheduleCalls).toHaveLength(2);
+		expect(scheduleCalls.at(-1)!.delay).toBe(450);
+		const scheduleCountBefore = scheduleCalls.length;
+		const cancelCountBefore = cancelCalls.length;
+		const soundCountBefore = sound.plays.length;
 
-			// The fixture dies WITH its window — exactly what the harness does
-			// between tests. Install a fresh current window, then fire BOTH
-			// lifecycle events there: the stale client's listeners live on the
-			// closed window and must never hear them.
-			happyWindow.close();
-			happyWindow = new Window();
-			installHappyWindow(happyWindow);
-			fireLifecycle('pagehide');
-			fireLifecycle('pageshow', true);
-			// Even a stale timer, had one been armed, would now fire — nothing.
-			timers.advance(10 * 1200);
+		// Remove the fixture root — and NOTHING else: no dispose, no listener
+		// teardown. The client's lifecycle listeners would still fire on its
+		// own window; the harness pairs the fixture's death with its window's.
+		root.remove();
+		const innerHTMLBefore = root.innerHTML;
 
-			expect(timers.pending()).toBe(0);
-			expect(cancelCalls).toEqual([]);
-			expect(sound.plays).toEqual([]);
-			expect(settlementCalls).toEqual([]);
-			expect(celebrate.calls).toEqual([]);
-			// The removed root was never re-rendered.
-			expect(root.innerHTML).toBe(innerHTMLBefore);
-		} finally {
-			root.remove();
-		}
+		// Install the fresh CURRENT window (exactly the between-test harness
+		// step), then fire BOTH lifecycle events there: the stale client's
+		// listeners live on the closed window and must never hear them.
+		happyWindow.close();
+		happyWindow = new Window();
+		installHappyWindow(happyWindow);
+		fireLifecycle('pagehide');
+		expect(cancelCalls).toHaveLength(cancelCountBefore);
+		expect(scheduleCalls).toHaveLength(scheduleCountBefore);
+		// The armed timer SURVIVES: the stale client never heard the pagehide.
+		// (It is left pending on purpose — advancing it would let the orphaned
+		// client play headlessly, because its hand-identity guard still passes.)
+		expect(timers.pending()).toBe(1);
+		expect(root.innerHTML).toBe(innerHTMLBefore);
+
+		fireLifecycle('pageshow', true);
+		// A live client restored onto this active bot turn would have re-armed
+		// exactly one 450 ms timer; a stale one must not even record a call.
+		expect(scheduleCalls).toHaveLength(scheduleCountBefore);
+		expect(cancelCalls).toHaveLength(cancelCountBefore);
+		expect(timers.pending()).toBe(1);
+		expect(spy.refreshAccountBalanceCalls).toEqual([]);
+		expect(settlementCalls).toEqual([]);
+		expect(celebrate.calls).toEqual([]);
+		expect(sound.plays).toHaveLength(soundCountBefore);
+		// The removed root was never re-rendered.
+		expect(root.innerHTML).toBe(innerHTMLBefore);
+	});
+
+	test("a removed signed-in fixture client never refreshes the account on the next window's pageshow", () => {
+		localStorage.clear();
+		// Signed-in variant: the persisted-restore path reaches the account
+		// refresh through the settlement controller, so that spy must stay
+		// silent too (mid-hand the client defers the refresh to stake
+		// selection — the assertion proves no surprise refresh either way).
+		const timers = createTimers();
+		const scheduleCalls: Array<{ fn: () => void; delay: number }> = [];
+		const cancelCalls: unknown[] = [];
+		const sound = soundSpy();
+		const celebrate = celebrateSpy();
+		const settlementCalls: CompleteRoundCall[] = [];
+		const spy = installSettlementSpy(settlementCalls, { guestMode: false, userId: 'user-7' });
+		const root = buildLandlordDOM(1000);
+		root.dataset.guestMode = 'false';
+		root.setAttribute('data-user-id', 'user-7');
+		createLandlordClient({
+			root,
+			createSettlement: spy.createSettlement,
+			sound: sound.player,
+			celebrate: celebrate.celebrate,
+			schedule: (fn, delay) => {
+				scheduleCalls.push({ fn, delay });
+				return timers.schedule(fn, delay);
+			},
+			cancel: (handle) => {
+				cancelCalls.push(handle);
+				timers.cancel(handle);
+			},
+			random: makeRng(SEED_BOT_BID),
+		});
+		dealButton().click();
+		timers.advance(450);
+		bidPassButton().click();
+		expect(timers.pending()).toBe(1);
+		const scheduleCountBefore = scheduleCalls.length;
+		const cancelCountBefore = cancelCalls.length;
+		const soundCountBefore = sound.plays.length;
+		root.remove();
+		const innerHTMLBefore = root.innerHTML;
+
+		happyWindow.close();
+		happyWindow = new Window();
+		installHappyWindow(happyWindow);
+		fireLifecycle('pagehide');
+		fireLifecycle('pageshow', true);
+		expect(spy.refreshAccountBalanceCalls).toEqual([]);
+		expect(scheduleCalls).toHaveLength(scheduleCountBefore);
+		expect(cancelCalls).toHaveLength(cancelCountBefore);
+		expect(timers.pending()).toBe(1);
+		expect(settlementCalls).toEqual([]);
+		expect(celebrate.calls).toEqual([]);
+		expect(sound.plays).toHaveLength(soundCountBefore);
+		expect(root.innerHTML).toBe(innerHTMLBefore);
 	});
 });
 

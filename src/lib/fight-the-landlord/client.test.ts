@@ -930,6 +930,18 @@ const SEED_BOT_BID = 1; // Shark opens with bid 1, Maniac wins at 2; always-pass
 const SEED_BOTH_JOKERS = 2; // seat 0 holds both jokers in its 17-card bidding hand
 const SEED_YOUR_TURN = 4; // startingSeat 0: nothing is armed after the deal
 const SEED_STRAIGHT12 = 16; // seat 0 bids 3; its 20-card hand holds a 12-card straight
+
+/** Seed 4 (the SEED_YOUR_TURN deal): seat 0 bids 3; its 20-card hand holds
+    the 6-card straight 5–10, the first overlap-regime lead count. */
+const SEED_SIX_STRAIGHT = 4;
+const SIX_STRAIGHT_IDS = [
+	'5:hearts',
+	'6:clubs',
+	'7:diamonds',
+	'8:diamonds',
+	'9:hearts',
+	'10:clubs',
+];
 const SEED_BOMB_LEAD = 10; // seat 0 bids 3 and holds a K♠ bomb to lead
 const SEED_ALL_PASS = 319; // every seat passes the auction
 const SEED_FARMER_WIN = 6; // seat 0 passes, follows Hint, wins as a Farmer for +6 at stake 1
@@ -1581,6 +1593,36 @@ describe('fight-the-landlord client — lead band', () => {
 			expect(leadCountVar()).toBe('20');
 			expect(leadOverlap()).toBe(true);
 			expect(handRowEl('fight-the-landlord-hand-bottom').hidden).toBe(true);
+		} finally {
+			root.remove();
+		}
+	});
+
+	test('a 6-card straight flips the band to the overlap regime (R13 boundary)', () => {
+		localStorage.clear();
+		installFetch();
+		const root = buildLandlordDOM(1000);
+		const timers = createTimers();
+		try {
+			createLandlordClient({
+				root,
+				schedule: timers.schedule,
+				cancel: timers.cancel,
+				random: makeRng(SEED_SIX_STRAIGHT),
+			});
+			dealButton().click();
+			bidButton(3).click();
+			for (const id of SIX_STRAIGHT_IDS) pressCard(id);
+			playButton().click();
+			const states = leadSlotStates();
+			expect(states.filter((state) => state === 'card')).toHaveLength(6);
+			expect(states.filter((state) => state === 'hidden')).toHaveLength(14);
+			// Exactly the hook contract the CSS consumes: six is the first count
+			// that switches every gap to the band-width-derived overlap step
+			// (with the 4 px step floor), five and under stay at 8 px gaps.
+			expect(leadCountAttr()).toBe('6');
+			expect(leadCountVar()).toBe('6');
+			expect(leadOverlap()).toBe(true);
 		} finally {
 			root.remove();
 		}

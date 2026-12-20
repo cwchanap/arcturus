@@ -676,8 +676,8 @@ const rivals = [
 		text-shadow: 0 1px 2px rgba(0, 0, 0, 0.8);
 	}
 
-	/* ---- Centre band: kitty · lead · multiplier on one row (phone shares
-	   the same order, tightened below). ---- */
+	/* ---- Centre band: kitty · lead · multiplier on one row (on phones the
+	   lead drops to its own full-width row below — see the compact query). ---- */
 	.ll-centre {
 		display: flex;
 		align-items: center;
@@ -754,13 +754,17 @@ const rivals = [
 	   client writes the visible lead count and data-lead-overlap, and every
 	   gap becomes the step derived from the band's available width, so
 	   cardWidth + (count - 1) × step equals the band's content width — any
-	   legal play fits with no horizontal overflow at 1280 px and 390 px. */
+	   legal play fits with no horizontal overflow at 1280 px and at 390 px.
+	   The floor keeps a few px of the newest card visible: if the band were
+	   ever narrower than the formula needs, the worst case is a few px of
+	   overflow, never a fully hidden card. */
 	.ll-lead-cards :global(.card-slot + .card-slot) {
 		margin-left: 8px;
 	}
 	.ll-lead-cards[data-lead-overlap] :global(.card-slot + .card-slot) {
-		margin-left: calc(
-			(100% - var(--ll-lead-w)) / (var(--ll-lead-count, 20) - 1) - var(--ll-lead-w)
+		margin-left: max(
+			calc(4px - var(--ll-lead-w)),
+			calc((100% - var(--ll-lead-w)) / (var(--ll-lead-count, 20) - 1) - var(--ll-lead-w))
 		);
 	}
 	/* One-shot bomb/rocket burst on the lead, opt-in under reduced motion:
@@ -985,8 +989,27 @@ const rivals = [
 		.ll-seat-name {
 			display: none;
 		}
+		/* Ruling R13: the lead band takes its own full-width row BELOW the
+		   row where the kitty and the multiplier box sit together. Wrap the
+		   centre and reorder so row A = kitty | multiplier and row B = the
+		   lead band (author + combo tag + 20 slots) across the full width:
+		   a 20-card play then derives its step from ~300 px of band instead
+		   of the ~46 px it had sharing the centre row. Desktop keeps the
+		   single kitty · lead · multiplier row. */
 		.ll-centre {
+			flex-wrap: wrap;
+			justify-content: space-between;
 			gap: 8px;
+		}
+		.ll-kitty {
+			order: 1;
+		}
+		.ll-multiplier {
+			order: 2;
+		}
+		.ll-lead {
+			order: 3;
+			flex: 1 1 100%;
 		}
 		.ll-lead-line {
 			font-size: 12px;

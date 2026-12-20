@@ -2029,17 +2029,16 @@ describe('fight-the-landlord client — back/forward cache', () => {
 		expect(root.innerHTML).toBe(innerHTMLBefore);
 	});
 
-	test("a removed signed-in fixture client never refreshes the account on the next window's pageshow", () => {
+	test("a removed signed-in fixture client never refreshes the account on the next window's pageshow", async () => {
 		localStorage.clear();
-		// Signed-in variant: the persisted-restore path reaches the account
-		// refresh through the settlement controller, so that spy must stay
-		// silent too (mid-hand the client defers the refresh to stake
-		// selection — the assertion proves no surprise refresh either way).
+		// Signed-in variant with real teeth: the stale client sits in stake
+		// SELECTION — the phase where a persisted pageshow actually calls
+		// `refreshAccountBalance` (`refreshRestoredSelectionBalance`). Mid-hand
+		// that refresh is deferred, which made the spy assertion vacuous; the
+		// live control client below proves the spy fires on this very window.
 		const timers = createTimers();
 		const scheduleCalls: Array<{ fn: () => void; delay: number }> = [];
 		const cancelCalls: unknown[] = [];
-		const sound = soundSpy();
-		const celebrate = celebrateSpy();
 		const settlementCalls: CompleteRoundCall[] = [];
 		const spy = installSettlementSpy(settlementCalls, { guestMode: false, userId: 'user-7' });
 		const root = buildLandlordDOM(1000);
@@ -2048,8 +2047,6 @@ describe('fight-the-landlord client — back/forward cache', () => {
 		createLandlordClient({
 			root,
 			createSettlement: spy.createSettlement,
-			sound: sound.player,
-			celebrate: celebrate.celebrate,
 			schedule: (fn, delay) => {
 				scheduleCalls.push({ fn, delay });
 				return timers.schedule(fn, delay);
@@ -2060,29 +2057,52 @@ describe('fight-the-landlord client — back/forward cache', () => {
 			},
 			random: makeRng(SEED_BOT_BID),
 		});
-		dealButton().click();
-		timers.advance(450);
-		bidPassButton().click();
-		expect(timers.pending()).toBe(1);
+		// Baseline: selection phase (no Deal) — no timer armed and no refresh
+		// call yet; from here a persisted pageshow WOULD reach the account.
+		expect(timers.pending()).toBe(0);
+		expect(spy.refreshAccountBalanceCalls).toEqual([]);
 		const scheduleCountBefore = scheduleCalls.length;
 		const cancelCountBefore = cancelCalls.length;
-		const soundCountBefore = sound.plays.length;
+
+		// Remove the fixture root — and NOTHING else: no dispose, no listener
+		// teardown. The client's lifecycle listeners would still fire on its
+		// own window; the harness pairs the fixture's death with its window's.
 		root.remove();
 		const innerHTMLBefore = root.innerHTML;
 
+		// Install the fresh CURRENT window (exactly the between-test harness
+		// step), so the stale client can no longer hear any event.
 		happyWindow.close();
 		happyWindow = new Window();
 		installHappyWindow(happyWindow);
-		fireLifecycle('pagehide');
+
+		// Positive control on the SAME fresh window: a LIVE signed-in client
+		// in selection records exactly one refresh call for a persisted
+		// pageshow — so the stale-client assertion below can actually fail.
+		const controlCalls: CompleteRoundCall[] = [];
+		const controlSpy = installSettlementSpy(controlCalls, { guestMode: false, userId: 'user-8' });
+		const controlRoot = buildLandlordDOM(1000);
+		controlRoot.dataset.guestMode = 'false';
+		controlRoot.setAttribute('data-user-id', 'user-8');
+		createLandlordClient({
+			root: controlRoot,
+			createSettlement: controlSpy.createSettlement,
+			schedule: timers.schedule,
+			cancel: timers.cancel,
+			random: makeRng(SEED_BOT_BID),
+		});
 		fireLifecycle('pageshow', true);
+		expect(controlSpy.refreshAccountBalanceCalls).toEqual([1]);
+
+		// The removed stale client never heard that event: no refresh call,
+		// no timer churn, no re-render of the detached root.
 		expect(spy.refreshAccountBalanceCalls).toEqual([]);
 		expect(scheduleCalls).toHaveLength(scheduleCountBefore);
 		expect(cancelCalls).toHaveLength(cancelCountBefore);
-		expect(timers.pending()).toBe(1);
-		expect(settlementCalls).toEqual([]);
-		expect(celebrate.calls).toEqual([]);
-		expect(sound.plays).toHaveLength(soundCountBefore);
 		expect(root.innerHTML).toBe(innerHTMLBefore);
+		// Let the control client's refresh continuation finish while its
+		// window is still open (the harness closes the window in afterEach).
+		await Promise.resolve();
 	});
 });
 

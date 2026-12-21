@@ -15,12 +15,33 @@
 - ASSERT seed B: Maniac bubble Pass: "ok"
 - bid state: kitty slot states: ["facedown","facedown","facedown"]
 - ASSERT seed B: the three kitty slots are face-down: "ok"
-- bid state: caption: "bid × bombs · the Landlord pays or collects double"
-- ASSERT seed B: bidding caption: "ok"
+- bid state: bidding caption: "Highest bid becomes Landlord and takes the kitty · bid 3 ends bidding"
+- ASSERT seed B: bidding caption text: "ok"
 - bid state: leftmost hand card id: "joker:red"
 - ASSERT seed B: the fanned hand starts with a joker on the left: "ok"
+- bid state: disabled hand card opacity: "1"
+- ASSERT seed B (M5): disabled hand cards keep full opacity: "ok"
+- desktop bid state (17 cards, 1280×800): fold geometry: {"vw":1280,"vh":800,"scrollW":1280,"scrollH":800,"bidBar":{"left":275,"top":628,"right":626,"bottom":676,"w":352},"bidCaption":{"left":640,"top":646,"right":1005,"bottom":664,"w":365},"playBar":{"left":0,"top":0,"right":0,"bottom":0,"w":0},"handTop":{"left":290,"top":503,"right":765,"bottom":620,"w":475},"handBottom":{"left":765,"top":503,"right":1074,"bottom":620,"w":309},"kitty":{"left":550,"top":291,"right":730,"bottom":394,"w":180},"multi":{"left":900,"top":291,"right":1140,"bottom":396,"w":240},"leadBand":{"left":140,"top":402,"right":1140,"bottom":432,"w":1000}}
+- ASSERT desktop bid state (17 cards, 1280×800): no horizontal overflow: "ok"
+- ASSERT desktop bid state (17 cards, 1280×800): page fits the viewport, no scroll (800 ≤ 800): "ok"
+- ASSERT desktop bid state (17 cards, 1280×800): bidding bar fully in view (bottom 676 ≤ 800): "ok"
+- ASSERT desktop bid state (17 cards, 1280×800): bidding caption fully in view (bottom 664 ≤ 800): "ok"
+- ASSERT desktop bid state (17 cards, 1280×800): the hand is one visual row (row containers share y 503): "ok"
 - ASSERT guest mode active: "ok"
 - ASSERT seed L: 20 hand cards after the award: "ok"
+- award state: multiplier total: "×6"
+- ASSERT seed L: the award multiplier reads ×6 (bid 3 × Landlord 2): "ok"
+- ASSERT seed L: kitty face-up at the award: "ok"
+- award state: disabled hand card opacity: "none-disabled (phase playing: cards enabled)"
+- desktop award state (20 cards, 1280×800): fold geometry: {"vw":1280,"vh":800,"scrollW":1280,"scrollH":800,"bidBar":{"left":0,"top":0,"right":0,"bottom":0,"w":0},"bidCaption":{"left":0,"top":0,"right":0,"bottom":0,"w":0},"playBar":{"left":467,"top":710,"right":813,"bottom":758,"w":346},"handTop":{"left":224,"top":556,"right":699,"bottom":673,"w":475},"handBottom":{"left":699,"top":556,"right":1140,"bottom":673,"w":441},"kitty":{"left":550,"top":291,"right":730,"bottom":394,"w":180},"multi":{"left":900,"top":291,"right":1140,"bottom":396,"w":240},"leadBand":{"left":140,"top":402,"right":1140,"bottom":432,"w":1000}}
+- ASSERT desktop award state (20 cards, 1280×800): no horizontal overflow: "ok"
+- ASSERT desktop award state (20 cards, 1280×800): page fits the viewport, no scroll (800 ≤ 800): "ok"
+- ASSERT desktop award state (20 cards, 1280×800): play bar fully in view (bottom 758 ≤ 800): "ok"
+- ASSERT desktop award state (20 cards, 1280×800): the hand is one visual row (row containers share y 556): "ok"
+- desktop award (M3): badge art/label vs seat text offenders: []
+- ASSERT desktop award (M3): badges clear of all seat text: "ok"
+- award state: fan start vs seat plate (M1): {"seatRight":209.7,"firstCardLeft":223.8,"step":44.1}
+- ASSERT seed L (M1): the fan starts right of the seat plate (gap 14.1px, step 44.1px): "ok"
 - play state: multiplier total: "×12"
 - ASSERT seed L: multiplier total reads ×12: "ok"
 - play state: multiplier chips: ["🔔 3","💣 ×2","👑 ×2"]
@@ -39,6 +60,8 @@
 - ASSERT seed L: three badge images resolve: "ok"
 - ASSERT seed L: my seat carries the Landlord badge: "ok"
 - ASSERT seed L: both rivals carry the Farmer badge: "ok"
+- desktop play state (M3): badge art/label vs seat text offenders: []
+- ASSERT desktop play state (M3): badges clear of all seat text: "ok"
 - play state: pass/hint/play bar visible: true
 - ASSERT seed L: the Pass/Hint/Play bar is visible: "ok"
 
@@ -55,33 +78,42 @@
 - phone bidding: scrollWidth: 390
 - phone bidding: innerWidth: 390
 - ASSERT phone bidding: documentElement.scrollWidth <= innerWidth: "ok"
-- phone bidding: page height (scrollHeight): 1130
-- phone bidding: bidding bar document-top 951 (viewport 844): "starts below the fold"
-- phone bidding: hand top row box: {"w":342,"h":78,"docTop":763}
-- phone bidding: hand bottom row box: {"w":342,"h":78,"docTop":865}
+- phone bidding: page height (scrollHeight): 1038
+- phone bidding: bidding bar document-top 877 (viewport 844): "starts below the fold"
+- phone bidding: hand top row box: {"w":342,"h":78,"docTop":689}
+- phone bidding: hand bottom row box: {"w":342,"h":78,"docTop":791}
 - phone bidding: bidding bar width: 342
 - phone bidding: play bar width: 0
 - ASSERT phone: 20 hand cards at the award: "ok"
 - phone award: both hand rows visible: {"top":true,"bottom":true}
 - ASSERT phone award: both hand rows are visible: "ok"
+- phone 390 award (M2): kitty/multiplier boxes: {"vw":390,"scrollW":390,"kitty":{"left":24,"top":347,"right":150,"bottom":423,"w":126},"multi":{"left":158,"top":333,"right":366,"bottom":438,"w":208}}
+- ASSERT phone 390 award (M2): kitty and multiplier boxes rendered: "ok"
+- ASSERT phone 390 award (M2): kitty and multiplier share one row (vertical overlap 76.0px): "ok"
+- ASSERT phone 390 award (M2): no horizontal overflow: "ok"
+- phone 390 award (M3): badge art/label vs seat text offenders: []
+- ASSERT phone 390 award (M3): badges clear of all seat text: "ok"
 - phone award: scrollWidth: 390
 - phone award: innerWidth: 390
 - ASSERT phone award: documentElement.scrollWidth <= innerWidth: "ok"
-- phone award: page height (scrollHeight): 1105
-- phone award: play bar document-top 977 (viewport 844): "starts below the fold"
-- phone award: hand top row box: {"w":342,"h":78,"docTop":789}
-- phone award: hand bottom row box: {"w":342,"h":78,"docTop":891}
+- phone award: page height (scrollHeight): 1013
+- phone award: play bar document-top 903 (viewport 844): "starts below the fold"
+- phone award: hand top row box: {"w":342,"h":78,"docTop":715}
+- phone award: hand bottom row box: {"w":342,"h":78,"docTop":817}
 - phone award: bidding bar width: 0
 - phone award: play bar width: 342
+- phone 390 award (m7): seat frame bottom vs lifted card top: {"seatBottom":684.8,"cardTop":692.8,"cardId":"joker:red","lifted":true}
+- ASSERT phone 390 award (m7): a top-row card (joker:red) is lifted: "ok"
+- ASSERT phone 390 award (m7): lifted card clears the seat frame by 8.0px: "ok"
 - phone long lead: lead card count: 6
 - ASSERT phone: the 6+ card lead is shown: "ok"
 - phone long lead: scrollWidth: 390
 - phone long lead: innerWidth: 390
 - ASSERT phone long lead: documentElement.scrollWidth <= innerWidth: "ok"
-- phone long lead: page height (scrollHeight): 978
-- phone long lead: play bar document-top 849 (viewport 844): "starts below the fold"
-- phone long lead: hand top row box: {"w":342,"h":78,"docTop":763}
-- phone long lead: hand bottom row box: {"w":0,"h":0,"docTop":134}
+- phone long lead: page height (scrollHeight): 886
+- phone long lead: play bar document-top 775 (viewport 844): "starts in view"
+- phone long lead: hand top row box: {"w":342,"h":78,"docTop":689}
+- phone long lead: hand bottom row box: {"w":0,"h":0,"docTop":42}
 - phone long lead: bidding bar width: 0
 - phone long lead: play bar width: 342
 - ASSERT phone bomb response: Hint selected both jokers: "ok"
@@ -91,12 +123,26 @@
 - phone bomb response: scrollWidth: 390
 - phone bomb response: innerWidth: 390
 - ASSERT phone bomb response: documentElement.scrollWidth <= innerWidth: "ok"
-- phone bomb response: page height (scrollHeight): 978
-- phone bomb response: play bar document-top 849 (viewport 844): "starts below the fold"
-- phone bomb response: hand top row box: {"w":342,"h":78,"docTop":763}
-- phone bomb response: hand bottom row box: {"w":0,"h":0,"docTop":134}
+- phone bomb response: page height (scrollHeight): 886
+- phone bomb response: play bar document-top 775 (viewport 844): "starts in view"
+- phone bomb response: hand top row box: {"w":342,"h":78,"docTop":689}
+- phone bomb response: hand bottom row box: {"w":0,"h":0,"docTop":42}
 - phone bomb response: bidding bar width: 0
 - phone bomb response: play bar width: 342
+- ASSERT guest mode active: "ok"
+- phone 360 bidding (M2): kitty/multiplier boxes: {"vw":360,"scrollW":360,"kitty":{"left":24,"top":367,"right":150,"bottom":443,"w":126},"multi":{"left":158,"top":352,"right":336,"bottom":457,"w":178}}
+- ASSERT phone 360 bidding (M2): kitty and multiplier boxes rendered: "ok"
+- ASSERT phone 360 bidding (M2): kitty and multiplier share one row (vertical overlap 76.0px): "ok"
+- ASSERT phone 360 bidding (M2): no horizontal overflow: "ok"
+- phone 360 award (M2): kitty/multiplier boxes: {"vw":360,"scrollW":360,"kitty":{"left":24,"top":367,"right":150,"bottom":443,"w":126},"multi":{"left":158,"top":352,"right":336,"bottom":457,"w":178}}
+- ASSERT phone 360 award (M2): kitty and multiplier boxes rendered: "ok"
+- ASSERT phone 360 award (M2): kitty and multiplier share one row (vertical overlap 76.0px): "ok"
+- ASSERT phone 360 award (M2): no horizontal overflow: "ok"
+- phone 360 award (M3): badge art/label vs seat text offenders: []
+- ASSERT phone 360 award (M3): badges clear of all seat text: "ok"
+- phone 360 award (m7): seat frame bottom vs lifted card top: {"seatBottom":704.5,"cardTop":712.5,"cardId":"joker:red","lifted":true}
+- ASSERT phone 360 award (m7): a top-row card (joker:red) is lifted: "ok"
+- ASSERT phone 360 award (m7): lifted card clears the seat frame by 8.0px: "ok"
 
 ## 3. Locales (zh-Hant, zh-Hans, ja) — desktop, seed L
 
@@ -106,6 +152,10 @@
 - ASSERT lobby card title equals 鬥地主: "ok"
 - zh-Hant: raw message keys on bidding page: []
 - ASSERT no raw message keys on the zh-Hant bidding page: "ok"
+- zh-Hant: bidding caption: "出價最高者成為地主並取走底牌 · 出價 3 立即結束叫分"
+- ASSERT zh-Hant: the bidding caption is present and localized: "ok"
+- zh-Hant: seat turn white-space: "nowrap"
+- ASSERT zh-Hant (m6): the turn label never wraps: "ok"
 - zh-Hant: clipped-label formula offenders on bidding page: [{"el":"span","text":"‹","scroll":"9x26","client":"9x20","overflow":"visible/visible","clipped":false},{"el":"span.card-rank","text":"JOKER","scroll":"16x48","client":"14x48","overflow":"visible/visible","clipped":false},{"el":"span.card-rank","text":"JOKER","scroll":"16x48","client":"14x48","overflow":"visible/visible","clipped":false},{"el":"span.card-rank","text":"2","scroll":"8x16","client":"8x14","overflow":"visible/visible","clipped":false},{"el":"span.card-suit-small","text":"♠","scroll":"10x12","client":"10x10","overflow":"visible/visible","clipped":false},{"el":"span.card-rank","text":"K","scroll":"11x16","client":"11x14","overflow":"visible/visible","clipped":false},{"el":"span.card-suit-small","text":"♥","scroll":"10x12","client":"10x10","overflow":"visible/visible","clipped":false},{"el":"span.card-rank","text":"Q","scroll":"12x16","client":"12x14","overflow":"visible/visible","clipped":false},{"el":"span.card-suit-small","text":"♣","scroll":"10x12","client":"10x10","overflow":"visible/visible","clipped":false},{"el":"span.card-rank","text":"Q","scroll":"12x16","client":"12x14","overflow":"visible/visible","clipped":false},{"el":"span.card-suit-small","text":"♦","scroll":"10x12","client":"10x10","overflow":"visible/visible","clipped":false},{"el":"span.card-rank","text":"J","scroll":"5x16","client":"5x14","overflow":"visible/visible","clipped":false},{"el":"span.card-suit-small","text":"♣","scroll":"10x12","client":"10x10","overflow":"visible/visible","clipped":false},{"el":"span.card-rank","text":"J","scroll":"5x16","client":"5x14","overflow":"visible/visible","clipped":false},{"el":"span.card-suit-small","text":"♦","scroll":"10x12","client":"10x10","overflow":"visible/visible","clipped":false},{"el":"span.card-rank","text":"J","scroll":"5x16","client":"5x14","overflow":"visible/visible","clipped":false},{"el":"span.card-suit-small","text":"♥","scroll":"10x12","client":"10x10","overflow":"visible/visible","clipped":false},{"el":"span.card-rank","text":"10","scroll":"16x16","client":"16x14","overflow":"visible/visible","clipped":false},{"el":"span.card-suit-small","text":"♣","scroll":"10x12","client":"10x10","overflow":"visible/visible","clipped":false},{"el":"span.card-rank","text":"10","scroll":"16x16","client":"16x14","overflow":"visible/visible","clipped":false},{"el":"span.card-suit-small","text":"♦","scroll":"10x12","client":"10x10","overflow":"visible/visible","clipped":false},{"el":"span.card-rank","text":"9","scroll":"8x16","client":"8x14","overflow":"visible/visible","clipped":false},{"el":"span.card-suit-small","text":"♥","scroll":"10x12","client":"10x10","overflow":"visible/visible","clipped":false},{"el":"span.card-rank","text":"8","scroll":"8x16","client":"8x14","overflow":"visible/visible","clipped":false},{"el":"span.card-suit-small","text":"♣","scroll":"10x12","client":"10x10","overflow":"visible/visible","clipped":false},{"el":"span.card-rank","text":"7","scroll":"7x16","client":"7x14","overflow":"visible/visible","clipped":false},{"el":"span.card-suit-small","text":"♠","scroll":"10x12","client":"10x10","overflow":"visible/visible","clipped":false},{"el":"span.card-rank","text":"7","scroll":"7x16","client":"7x14","overflow":"visible/visible","clipped":false},{"el":"span.card-suit-small","text":"♣","scroll":"10x12","client":"10x10","overflow":"visible/visible","clipped":false},{"el":"span.card-rank","text":"6","scroll":"8x16","client":"8x14","overflow":"visible/visible","clipped":false},{"el":"span.card-suit-small","text":"♣","scroll":"10x12","client":"10x10","overflow":"visible/visible","clipped":false},{"el":"span.card-rank","text":"4","scroll":"8x16","client":"8x14","overflow":"visible/visible","clipped":false},{"el":"span.card-suit-small","text":"♥","scroll":"10x12","client":"10x10","overflow":"visible/visible","clipped":false}]
 - zh-Hant: genuinely clipped labels on bidding page: []
 - ASSERT no genuinely clipped labels on the zh-Hant bidding page: "ok"
@@ -114,11 +164,18 @@
 - zh-Hant: clipped-label formula offenders on result page: [{"el":"span","text":"‹","scroll":"9x26","client":"9x20","overflow":"visible/visible","clipped":false},{"el":"span.ll-badge-label","text":"農民","scroll":"17x10","client":"17x8","overflow":"visible/visible","clipped":false},{"el":"span.ll-badge-label","text":"農民","scroll":"17x10","client":"17x8","overflow":"visible/visible","clipped":false},{"el":"span.card-rank","text":"6","scroll":"8x16","client":"8x14","overflow":"visible/visible","clipped":false},{"el":"span.card-suit-small","text":"♥","scroll":"10x12","client":"10x10","overflow":"visible/visible","clipped":false},{"el":"span.card-rank","text":"8","scroll":"8x16","client":"8x14","overflow":"visible/visible","clipped":false},{"el":"span.card-suit-small","text":"♦","scroll":"10x12","client":"10x10","overflow":"visible/visible","clipped":false},{"el":"span.card-rank","text":"10","scroll":"16x16","client":"16x14","overflow":"visible/visible","clipped":false},{"el":"span.card-suit-small","text":"♠","scroll":"10x12","client":"10x10","overflow":"visible/visible","clipped":false},{"el":"span.card-rank","text":"JOKER","scroll":"16x48","client":"14x48","overflow":"visible/visible","clipped":false},{"el":"span.card-rank","text":"JOKER","scroll":"16x48","client":"14x48","overflow":"visible/visible","clipped":false},{"el":"span.ll-badge-label","text":"地主","scroll":"17x10","client":"17x8","overflow":"visible/visible","clipped":false}]
 - zh-Hant: genuinely clipped labels on result page: []
 - ASSERT no genuinely clipped labels on the zh-Hant result page: "ok"
+- zh-Hant result (M3): badge art/label vs seat text offenders: []
+- ASSERT zh-Hant result (M3): badges clear of all seat text: "ok"
+- ASSERT zh-Hant: no horizontal overflow at the result: "ok"
 - zh-Hans: html lang / data-locale: {"lang":"zh-Hans","dataLocale":"zh-Hans"}
 - zh-Hans: lobby card title: "斗地主"
 - ASSERT lobby card title equals 斗地主: "ok"
 - zh-Hans: raw message keys on bidding page: []
 - ASSERT no raw message keys on the zh-Hans bidding page: "ok"
+- zh-Hans: bidding caption: "出价最高者成为地主并取走底牌 · 出价 3 立即结束叫分"
+- ASSERT zh-Hans: the bidding caption is present and localized: "ok"
+- zh-Hans: seat turn white-space: "nowrap"
+- ASSERT zh-Hans (m6): the turn label never wraps: "ok"
 - zh-Hans: clipped-label formula offenders on bidding page: [{"el":"span","text":"‹","scroll":"9x26","client":"9x20","overflow":"visible/visible","clipped":false},{"el":"span.card-rank","text":"JOKER","scroll":"16x48","client":"14x48","overflow":"visible/visible","clipped":false},{"el":"span.card-rank","text":"JOKER","scroll":"16x48","client":"14x48","overflow":"visible/visible","clipped":false},{"el":"span.card-rank","text":"2","scroll":"8x16","client":"8x14","overflow":"visible/visible","clipped":false},{"el":"span.card-suit-small","text":"♠","scroll":"10x12","client":"10x10","overflow":"visible/visible","clipped":false},{"el":"span.card-rank","text":"K","scroll":"11x16","client":"11x14","overflow":"visible/visible","clipped":false},{"el":"span.card-suit-small","text":"♥","scroll":"10x12","client":"10x10","overflow":"visible/visible","clipped":false},{"el":"span.card-rank","text":"Q","scroll":"12x16","client":"12x14","overflow":"visible/visible","clipped":false},{"el":"span.card-suit-small","text":"♣","scroll":"10x12","client":"10x10","overflow":"visible/visible","clipped":false},{"el":"span.card-rank","text":"Q","scroll":"12x16","client":"12x14","overflow":"visible/visible","clipped":false},{"el":"span.card-suit-small","text":"♦","scroll":"10x12","client":"10x10","overflow":"visible/visible","clipped":false},{"el":"span.card-rank","text":"J","scroll":"5x16","client":"5x14","overflow":"visible/visible","clipped":false},{"el":"span.card-suit-small","text":"♣","scroll":"10x12","client":"10x10","overflow":"visible/visible","clipped":false},{"el":"span.card-rank","text":"J","scroll":"5x16","client":"5x14","overflow":"visible/visible","clipped":false},{"el":"span.card-suit-small","text":"♦","scroll":"10x12","client":"10x10","overflow":"visible/visible","clipped":false},{"el":"span.card-rank","text":"J","scroll":"5x16","client":"5x14","overflow":"visible/visible","clipped":false},{"el":"span.card-suit-small","text":"♥","scroll":"10x12","client":"10x10","overflow":"visible/visible","clipped":false},{"el":"span.card-rank","text":"10","scroll":"16x16","client":"16x14","overflow":"visible/visible","clipped":false},{"el":"span.card-suit-small","text":"♣","scroll":"10x12","client":"10x10","overflow":"visible/visible","clipped":false},{"el":"span.card-rank","text":"10","scroll":"16x16","client":"16x14","overflow":"visible/visible","clipped":false},{"el":"span.card-suit-small","text":"♦","scroll":"10x12","client":"10x10","overflow":"visible/visible","clipped":false},{"el":"span.card-rank","text":"9","scroll":"8x16","client":"8x14","overflow":"visible/visible","clipped":false},{"el":"span.card-suit-small","text":"♥","scroll":"10x12","client":"10x10","overflow":"visible/visible","clipped":false},{"el":"span.card-rank","text":"8","scroll":"8x16","client":"8x14","overflow":"visible/visible","clipped":false},{"el":"span.card-suit-small","text":"♣","scroll":"10x12","client":"10x10","overflow":"visible/visible","clipped":false},{"el":"span.card-rank","text":"7","scroll":"7x16","client":"7x14","overflow":"visible/visible","clipped":false},{"el":"span.card-suit-small","text":"♠","scroll":"10x12","client":"10x10","overflow":"visible/visible","clipped":false},{"el":"span.card-rank","text":"7","scroll":"7x16","client":"7x14","overflow":"visible/visible","clipped":false},{"el":"span.card-suit-small","text":"♣","scroll":"10x12","client":"10x10","overflow":"visible/visible","clipped":false},{"el":"span.card-rank","text":"6","scroll":"8x16","client":"8x14","overflow":"visible/visible","clipped":false},{"el":"span.card-suit-small","text":"♣","scroll":"10x12","client":"10x10","overflow":"visible/visible","clipped":false},{"el":"span.card-rank","text":"4","scroll":"8x16","client":"8x14","overflow":"visible/visible","clipped":false},{"el":"span.card-suit-small","text":"♥","scroll":"10x12","client":"10x10","overflow":"visible/visible","clipped":false}]
 - zh-Hans: genuinely clipped labels on bidding page: []
 - ASSERT no genuinely clipped labels on the zh-Hans bidding page: "ok"
@@ -127,11 +184,18 @@
 - zh-Hans: clipped-label formula offenders on result page: [{"el":"span","text":"‹","scroll":"9x26","client":"9x20","overflow":"visible/visible","clipped":false},{"el":"span.ll-badge-label","text":"农民","scroll":"17x10","client":"17x8","overflow":"visible/visible","clipped":false},{"el":"span.ll-badge-label","text":"农民","scroll":"17x10","client":"17x8","overflow":"visible/visible","clipped":false},{"el":"span.card-rank","text":"6","scroll":"8x16","client":"8x14","overflow":"visible/visible","clipped":false},{"el":"span.card-suit-small","text":"♥","scroll":"10x12","client":"10x10","overflow":"visible/visible","clipped":false},{"el":"span.card-rank","text":"8","scroll":"8x16","client":"8x14","overflow":"visible/visible","clipped":false},{"el":"span.card-suit-small","text":"♦","scroll":"10x12","client":"10x10","overflow":"visible/visible","clipped":false},{"el":"span.card-rank","text":"10","scroll":"16x16","client":"16x14","overflow":"visible/visible","clipped":false},{"el":"span.card-suit-small","text":"♠","scroll":"10x12","client":"10x10","overflow":"visible/visible","clipped":false},{"el":"span.card-rank","text":"JOKER","scroll":"16x48","client":"14x48","overflow":"visible/visible","clipped":false},{"el":"span.card-rank","text":"JOKER","scroll":"16x48","client":"14x48","overflow":"visible/visible","clipped":false},{"el":"span.ll-badge-label","text":"地主","scroll":"17x10","client":"17x8","overflow":"visible/visible","clipped":false}]
 - zh-Hans: genuinely clipped labels on result page: []
 - ASSERT no genuinely clipped labels on the zh-Hans result page: "ok"
+- zh-Hans result (M3): badge art/label vs seat text offenders: []
+- ASSERT zh-Hans result (M3): badges clear of all seat text: "ok"
+- ASSERT zh-Hans: no horizontal overflow at the result: "ok"
 - ja: html lang / data-locale: {"lang":"ja","dataLocale":"ja"}
 - ja: lobby card title: "闘地主"
 - ASSERT lobby card title equals 闘地主: "ok"
 - ja: raw message keys on bidding page: []
 - ASSERT no raw message keys on the ja bidding page: "ok"
+- ja: bidding caption: "最高入札者が地主になりキティを取ります · 3 の入札で即終了"
+- ASSERT ja: the bidding caption is present and localized: "ok"
+- ja: seat turn white-space: "nowrap"
+- ASSERT ja (m6): the turn label never wraps: "ok"
 - ja: clipped-label formula offenders on bidding page: [{"el":"span","text":"‹","scroll":"9x26","client":"9x20","overflow":"visible/visible","clipped":false},{"el":"span.card-rank","text":"JOKER","scroll":"16x48","client":"14x48","overflow":"visible/visible","clipped":false},{"el":"span.card-rank","text":"JOKER","scroll":"16x48","client":"14x48","overflow":"visible/visible","clipped":false},{"el":"span.card-rank","text":"2","scroll":"8x16","client":"8x14","overflow":"visible/visible","clipped":false},{"el":"span.card-suit-small","text":"♠","scroll":"10x12","client":"10x10","overflow":"visible/visible","clipped":false},{"el":"span.card-rank","text":"K","scroll":"11x16","client":"11x14","overflow":"visible/visible","clipped":false},{"el":"span.card-suit-small","text":"♥","scroll":"10x12","client":"10x10","overflow":"visible/visible","clipped":false},{"el":"span.card-rank","text":"Q","scroll":"12x16","client":"12x14","overflow":"visible/visible","clipped":false},{"el":"span.card-suit-small","text":"♣","scroll":"10x12","client":"10x10","overflow":"visible/visible","clipped":false},{"el":"span.card-rank","text":"Q","scroll":"12x16","client":"12x14","overflow":"visible/visible","clipped":false},{"el":"span.card-suit-small","text":"♦","scroll":"10x12","client":"10x10","overflow":"visible/visible","clipped":false},{"el":"span.card-rank","text":"J","scroll":"5x16","client":"5x14","overflow":"visible/visible","clipped":false},{"el":"span.card-suit-small","text":"♣","scroll":"10x12","client":"10x10","overflow":"visible/visible","clipped":false},{"el":"span.card-rank","text":"J","scroll":"5x16","client":"5x14","overflow":"visible/visible","clipped":false},{"el":"span.card-suit-small","text":"♦","scroll":"10x12","client":"10x10","overflow":"visible/visible","clipped":false},{"el":"span.card-rank","text":"J","scroll":"5x16","client":"5x14","overflow":"visible/visible","clipped":false},{"el":"span.card-suit-small","text":"♥","scroll":"10x12","client":"10x10","overflow":"visible/visible","clipped":false},{"el":"span.card-rank","text":"10","scroll":"16x16","client":"16x14","overflow":"visible/visible","clipped":false},{"el":"span.card-suit-small","text":"♣","scroll":"10x12","client":"10x10","overflow":"visible/visible","clipped":false},{"el":"span.card-rank","text":"10","scroll":"16x16","client":"16x14","overflow":"visible/visible","clipped":false},{"el":"span.card-suit-small","text":"♦","scroll":"10x12","client":"10x10","overflow":"visible/visible","clipped":false},{"el":"span.card-rank","text":"9","scroll":"8x16","client":"8x14","overflow":"visible/visible","clipped":false},{"el":"span.card-suit-small","text":"♥","scroll":"10x12","client":"10x10","overflow":"visible/visible","clipped":false},{"el":"span.card-rank","text":"8","scroll":"8x16","client":"8x14","overflow":"visible/visible","clipped":false},{"el":"span.card-suit-small","text":"♣","scroll":"10x12","client":"10x10","overflow":"visible/visible","clipped":false},{"el":"span.card-rank","text":"7","scroll":"7x16","client":"7x14","overflow":"visible/visible","clipped":false},{"el":"span.card-suit-small","text":"♠","scroll":"10x12","client":"10x10","overflow":"visible/visible","clipped":false},{"el":"span.card-rank","text":"7","scroll":"7x16","client":"7x14","overflow":"visible/visible","clipped":false},{"el":"span.card-suit-small","text":"♣","scroll":"10x12","client":"10x10","overflow":"visible/visible","clipped":false},{"el":"span.card-rank","text":"6","scroll":"8x16","client":"8x14","overflow":"visible/visible","clipped":false},{"el":"span.card-suit-small","text":"♣","scroll":"10x12","client":"10x10","overflow":"visible/visible","clipped":false},{"el":"span.card-rank","text":"4","scroll":"8x16","client":"8x14","overflow":"visible/visible","clipped":false},{"el":"span.card-suit-small","text":"♥","scroll":"10x12","client":"10x10","overflow":"visible/visible","clipped":false}]
 - ja: genuinely clipped labels on bidding page: []
 - ASSERT no genuinely clipped labels on the ja bidding page: "ok"
@@ -140,36 +204,17 @@
 - ja: clipped-label formula offenders on result page: [{"el":"span","text":"‹","scroll":"9x26","client":"9x20","overflow":"visible/visible","clipped":false},{"el":"span.ll-badge-label","text":"農民","scroll":"17x10","client":"17x8","overflow":"visible/visible","clipped":false},{"el":"span.ll-badge-label","text":"農民","scroll":"17x10","client":"17x8","overflow":"visible/visible","clipped":false},{"el":"span.card-rank","text":"6","scroll":"8x16","client":"8x14","overflow":"visible/visible","clipped":false},{"el":"span.card-suit-small","text":"♥","scroll":"10x12","client":"10x10","overflow":"visible/visible","clipped":false},{"el":"span.card-rank","text":"8","scroll":"8x16","client":"8x14","overflow":"visible/visible","clipped":false},{"el":"span.card-suit-small","text":"♦","scroll":"10x12","client":"10x10","overflow":"visible/visible","clipped":false},{"el":"span.card-rank","text":"10","scroll":"16x16","client":"16x14","overflow":"visible/visible","clipped":false},{"el":"span.card-suit-small","text":"♠","scroll":"10x12","client":"10x10","overflow":"visible/visible","clipped":false},{"el":"span.card-rank","text":"JOKER","scroll":"16x48","client":"14x48","overflow":"visible/visible","clipped":false},{"el":"span.card-rank","text":"JOKER","scroll":"16x48","client":"14x48","overflow":"visible/visible","clipped":false},{"el":"span.ll-badge-label","text":"地主","scroll":"17x10","client":"17x8","overflow":"visible/visible","clipped":false}]
 - ja: genuinely clipped labels on result page: []
 - ASSERT no genuinely clipped labels on the ja result page: "ok"
+- ja result (M3): badge art/label vs seat text offenders: []
+- ASSERT ja result (M3): badges clear of all seat text: "ok"
+- ASSERT ja: no horizontal overflow at the result: "ok"
 
-## 4. D1 before/after (signed in, seed F, base 5, settle NOT routed)
+## 1c. Big Two before vs after2 pixel diff (M5 re-proof, tolerance 0)
 
-
-## D1 BEFORE (after any setup top-up; the authoritative pre-hand state)
-
-- wallet balance ensured at (setup top-up only if < 1000): 11330
-- balance row: [{"id":"ZRNdmBfawBkYgvkejReJN48n2uXDItWv","email":"e2e-test@arcturus.local","chipBalance":11330}]
-- fight-the-landlord game_stats rows (netProfit-ranked): [{"userId":"ZRNdmBfawBkYgvkejReJN48n2uXDItWv","gameType":"fight-the-landlord","totalWins":17,"totalLosses":0,"handsPlayed":17,"biggestWin":10,"netProfit":170,"netProfitRank":1}]
-- ASSERT signed-in mode active: "ok"
-- header balance at table (pre-hand): 11330
-- ASSERT seed F opening turn: bid 1 enabled: "ok"
-- ASSERT seed F opening turn: bid 2 enabled: "ok"
-- ASSERT seed F opening turn: bid 3 enabled: "ok"
-- result winner banner: "The Farmers win the hand! You win!"
-- result delta text: "+10 chips"
-- result balance text: "11,340 chips"
-- header balance after settle: "11,340 chips"
-- ASSERT seed F: the result shows +10 chips: "ok"
-- ASSERT seed F: the header adopted the D1 balance (+10): "ok"
-- settle POST requests (request event): [{"url":"http://localhost:2000/api/wallet/settle","method":"POST"}]
-- settle responses (response event; may stay empty): [{"url":"http://localhost:2000/api/wallet/settle","status":200}]
-- ASSERT exactly one /api/wallet/settle request (unrouted): "ok"
-
-## D1 AFTER
-
-- balance row: [{"id":"ZRNdmBfawBkYgvkejReJN48n2uXDItWv","email":"e2e-test@arcturus.local","chipBalance":11340}]
-- fight-the-landlord game_stats rows (netProfit-ranked): [{"userId":"ZRNdmBfawBkYgvkejReJN48n2uXDItWv","gameType":"fight-the-landlord","totalWins":18,"totalLosses":0,"handsPlayed":18,"biggestWin":10,"netProfit":180,"netProfitRank":1}]
-- ASSERT D1 balance +10: "ok"
-- ASSERT a fight-the-landlord game_stats row exists after the hand: "ok"
-- ASSERT Fight the Landlord rounds +1: "ok"
-- ASSERT netProfit leaderboard value +10: "ok"
-- deltas: {"balance":10,"rounds":1,"netProfit":10,"netProfitRank":"1 → 1"}
+- big-two before vs after2 desktop-hand-717.png: {"differingPixels":0,"pixels":1024000}
+- ASSERT big-two desktop-hand-717.png: 0 differing pixels (Landlord CSS cannot touch Big Two): "ok"
+- big-two before vs after2 desktop-stake.png: {"differingPixels":0,"pixels":1024000}
+- ASSERT big-two desktop-stake.png: 0 differing pixels (Landlord CSS cannot touch Big Two): "ok"
+- big-two before vs after2 phone-hand-717.png: {"differingPixels":0,"pixels":329160}
+- ASSERT big-two phone-hand-717.png: 0 differing pixels (Landlord CSS cannot touch Big Two): "ok"
+- big-two before vs after2 phone-stake.png: {"differingPixels":0,"pixels":329160}
+- ASSERT big-two phone-stake.png: 0 differing pixels (Landlord CSS cannot touch Big Two): "ok"

@@ -1,8 +1,20 @@
 import { expect, test, type Page } from '@playwright/test';
+import { suggestAction } from '../src/lib/fight-the-landlord/bots';
+import { applyAction, createLandlordHand, viewFor } from '../src/lib/fight-the-landlord/game';
+import { getLandlordCardName } from '../src/lib/i18n/messages/fight-the-landlord';
+import type {
+	LandlordAction,
+	LandlordCard,
+	LandlordHandState,
+	LandlordSeat,
+} from '../src/lib/fight-the-landlord/types';
 
 // A seeded hand takes up to ~10 hint-driven human turns (bots pace at
 // 450 ms each) plus a real settlement round trip; generous but finite.
-test.setTimeout(120_000);
+// Shared by the test timeout and the settlement-response wait (finding 8:
+// a slow but valid hand must not time out the wait before settlement).
+const JOURNEY_TIMEOUT_MS = 120_000;
+test.setTimeout(JOURNEY_TIMEOUT_MS);
 
 /** A rival turn can stack a few 450 ms timeouts before the human acts again. */
 const HUMAN_TURN_TIMEOUT = 15_000;
@@ -22,6 +34,87 @@ const SEED_LANDLORD_WIN = 5161; // your 3 beats the Shark's 2 (×6); the Maniac 
 const SEED_FARMER_WIN = 1; // you pass, Shark bids 1, Maniac wins at 2; the Shark goes out first; +2
 const SEED_ALL_PASS = 2631; // Maniac, you and the Shark all pass
 const BASE_STAKE = 5;
+/** The routed settlement authority deliberately disagrees with the local
+    +10 arithmetic (at stake 5) by this much, so balance ADOPTION is the
+    only way the displayed figure can match. */
+const SERVER_SETTLE_EXTRA = 137;
+
+/** English accessible card names for a played set, in play order. */
+function cardNames(cards: readonly LandlordCard[]): string[] {
+	return cards.map((card) => getLandlordCardName('en', card));
+}
+
+/**
+ * Offline replay of the seeded Landlord-win hand (seed 5161, bid 3) through
+ * the SAME engine, bot profiles and deal LCG the page runs. It yields the
+ * EXACT English names of the journey's three scripted leads — the opening
+ * 8-card airplane, the Shark's 6-card straight and the Maniac's bomb — so
+ * `assertLongLead` can demand those names verbatim instead of any nonempty
+ * label. The straight and the bomb are each FACED on a human turn exactly
+ * once (per the task-7 offline replay), so both checkpoints are mandatory.
+ */
+function replayLandlordWinLeads(): { airplane: string[]; straight: string[]; bomb: string[] } {
+	let lcgState = SEED_LANDLORD_WIN >>> 0;
+	const lcg = (): number => {
+		lcgState = (Math.imul(lcgState, 1664525) + 1013904223) >>> 0;
+		return lcgState / 4294967296;
+	};
+	const profiles: Record<1 | 2, 'tight-aggressive' | 'loose-aggressive'> = {
+		1: 'tight-aggressive',
+		2: 'loose-aggressive',
+	};
+	let hand: LandlordHandState = createLandlordHand(lcg);
+	while (hand.phase === 'bidding') {
+		const seat = hand.turn;
+		const action: LandlordAction | null =
+			seat === 0
+				? { type: 'bid', value: 3 }
+				: suggestAction(viewFor(hand, seat), profiles[seat as 1 | 2]);
+		if (!action) throw new Error(`seed ${SEED_LANDLORD_WIN}: the replayed bid stalled`);
+		const result = applyAction(hand, seat, action);
+		if (!result.ok) throw new Error(`seed ${SEED_LANDLORD_WIN}: the replayed bid was rejected`);
+		hand = result.state;
+	}
+	const leads = { airplane: [] as string[], straight: [] as string[], bomb: [] as string[] };
+	let facedStraights = 0;
+	let facedBombs = 0;
+	while (hand.phase === 'playing') {
+		const seat = hand.trick.turn as LandlordSeat;
+		const lead = hand.trick.lead;
+		const action = suggestAction(
+			viewFor(hand, seat),
+			seat === 0 ? 'hint' : profiles[seat as 1 | 2],
+		);
+		if (!action) throw new Error(`seed ${SEED_LANDLORD_WIN}: the replayed trick stalled`);
+		if (seat === 0) {
+			if (lead === null) {
+				// The human leads three times in this hand; only the first
+				// lead is the scripted 8-card airplane.
+				if (leads.airplane.length === 0 && action.type === 'play') {
+					leads.airplane = cardNames(action.cards);
+				}
+			} else if (lead.play.combo.category === 'straight') {
+				facedStraights += 1;
+				leads.straight = cardNames(lead.play.cards);
+			} else if (lead.play.combo.category === 'bomb') {
+				facedBombs += 1;
+				leads.bomb = cardNames(lead.play.cards);
+			}
+		}
+		const result = applyAction(hand, seat, action);
+		if (!result.ok) throw new Error(`seed ${SEED_LANDLORD_WIN}: the replayed trick was rejected`);
+		hand = result.state;
+	}
+	if (facedStraights !== 1 || facedBombs !== 1 || leads.airplane.length !== 8) {
+		throw new Error(
+			`seed ${SEED_LANDLORD_WIN} no longer replays the scripted leads ` +
+				`(airplane ${leads.airplane.length}, straight ×${facedStraights}, bomb ×${facedBombs})`,
+		);
+	}
+	return leads;
+}
+
+const SEED_L_LEADS = replayLandlordWinLeads();
 
 /** `'1,145 chips'` → 1145; throws on anything without digits. */
 function parseChips(text: string | null): number {
@@ -102,30 +195,77 @@ async function gotoSignedInTable(page: Page): Promise<number> {
 }
 
 /**
- * Every shown lead card is visible, carries a localized name, and the lead
- * band never scrolls: `scrollWidth <= clientWidth` on the band and its card
- * strip, however long the combination.
+ * Every shown lead card is REALLY painted and named: its box is non-zero,
+ * it lies inside the lead band, the centre of its exposed strip (the part
+ * the DOM-later neighbour does not paint over) hit-tests back to the slot,
+ * and the accessible name is the EXACT card name from the offline replay
+ * of the same seed — plus the band never scrolls: `scrollWidth <=
+ * clientWidth`, however long the combination.
  */
-async function assertLongLead(page: Page, cardCount: number): Promise<void> {
+async function assertLongLead(page: Page, expectedNames: string[]): Promise<void> {
 	const leadCards = page.locator(
 		'#fight-the-landlord-lead-cards .card-slot[data-slot-state="card"]',
 	);
-	await expect(leadCards).toHaveCount(cardCount);
+	await expect(leadCards).toHaveCount(expectedNames.length);
 	const state = await page.evaluate(() => {
+		document.querySelector('astro-dev-toolbar')?.remove();
 		const band = document.getElementById('fight-the-landlord-lead');
 		const cards = document.getElementById('fight-the-landlord-lead-cards');
 		const shown = cards
 			? [...cards.querySelectorAll<HTMLElement>('.card-slot[data-slot-state="card"]')]
 			: [];
+		// elementFromPoint needs on-screen points: bring the band into view
+		// (vertical scrolling is acceptable; the paint checks are horizontal).
+		band?.scrollIntoView({ block: 'nearest' });
+		const bandRect = band?.getBoundingClientRect();
 		return {
 			bandOverflow: band ? band.scrollWidth - band.clientWidth : Number.POSITIVE_INFINITY,
 			cardsOverflow: cards ? cards.scrollWidth - cards.clientWidth : Number.POSITIVE_INFINITY,
-			labels: shown.map((slot) => slot.getAttribute('aria-label') ?? ''),
+			slots: shown.map((slot, index) => {
+				const rect = slot.getBoundingClientRect();
+				const next = shown[index + 1]?.getBoundingClientRect();
+				const strip = next ? next.left - rect.left : rect.width;
+				const hit = document.elementFromPoint(
+					rect.left + Math.min(strip / 2, rect.width / 2),
+					rect.top + rect.height / 2,
+				);
+				return {
+					label: slot.getAttribute('aria-label') ?? '',
+					zeroBox: rect.width === 0 || rect.height === 0,
+					outsideBand:
+						bandRect === undefined ||
+						rect.left < bandRect.left ||
+						rect.right > bandRect.right ||
+						rect.top < bandRect.top ||
+						rect.bottom > bandRect.bottom,
+					exposedStripPx: strip,
+					hit:
+						hit === null
+							? 'nothing'
+							: slot === hit || slot.contains(hit)
+								? 'self'
+								: hit.className.toString() || hit.tagName,
+				};
+			}),
 		};
 	});
 	expect(state.bandOverflow).toBeLessThanOrEqual(0);
 	expect(state.cardsOverflow).toBeLessThanOrEqual(0);
-	for (const label of state.labels) expect(label).not.toBe('');
+	expect(state.slots.map((slot) => slot.label)).toEqual(expectedNames);
+	for (const [index, slot] of state.slots.entries()) {
+		expect(slot.zeroBox, `lead slot ${index} (${slot.label}) has a zero box`).toBe(false);
+		expect(slot.outsideBand, `lead slot ${index} (${slot.label}) sits outside the lead band`).toBe(
+			false,
+		);
+		expect(
+			slot.exposedStripPx,
+			`lead slot ${index} (${slot.label}) has no exposed strip`,
+		).toBeGreaterThan(0);
+		expect(
+			slot.hit,
+			`lead slot ${index} (${slot.label}) is not painted (elementFromPoint hit ${slot.hit})`,
+		).toBe('self');
+	}
 }
 
 /**
@@ -134,6 +274,8 @@ async function assertLongLead(page: Page, cardCount: number): Promise<void> {
  * (then Pass). Bounded so a broken table can never hang the run. Optional
  * hooks fire at the brief's scripted moments BEFORE the generic hint step;
  * a hook may return 'played'/'passed' when it committed the turn itself.
+ * Returns how many times each scripted hook fired so the caller can make
+ * the checkpoints mandatory instead of optional.
  */
 async function driveLandlordTricks(
 	page: Page,
@@ -141,19 +283,20 @@ async function driveLandlordTricks(
 		onFaceStraight?: () => Promise<void>;
 		onFaceBomb?: () => Promise<'played' | 'passed' | void>;
 	} = {},
-): Promise<void> {
+): Promise<{ straight: number; bomb: number }> {
 	const hint = page.locator('#fight-the-landlord-hint');
 	const picked = page.locator('#fight-the-landlord-hand button.landlord-card[aria-pressed="true"]');
 	const result = page.locator('#fight-the-landlord-result');
+	const fired = { straight: 0, bomb: 0 };
 	for (let turn = 0; turn < MAX_HUMAN_TURNS; turn += 1) {
-		if (await result.isVisible()) return;
+		if (await result.isVisible()) return fired;
 		// A hand can finish on a BOT's play 450 ms after the human's last
 		// action (seed F ends with the Shark going out), so the result may
 		// land while the hint is still disabled — poll both states instead of
 		// waiting on the hint alone.
 		const deadline = Date.now() + HUMAN_TURN_TIMEOUT;
 		for (;;) {
-			if (await result.isVisible()) return;
+			if (await result.isVisible()) return fired;
 			if (await hint.isEnabled()) break;
 			if (Date.now() > deadline) throw new Error('your trick turn never came');
 			await page.waitForTimeout(100);
@@ -162,8 +305,10 @@ async function driveLandlordTricks(
 			(await page.locator('#fight-the-landlord-lead-combo').textContent()) ?? ''
 		).trim();
 		if (combo === 'Straight' && checkpoints.onFaceStraight) {
+			fired.straight += 1;
 			await checkpoints.onFaceStraight();
 		} else if (combo === 'Bomb' && checkpoints.onFaceBomb) {
+			fired.bomb += 1;
 			const handled = await checkpoints.onFaceBomb();
 			if (handled) continue;
 		}
@@ -197,30 +342,96 @@ async function expectRocketAnswer(page: Page): Promise<void> {
 	await expect(page.locator('#fight-the-landlord-readout')).toHaveText('Rocket beats Bomb.');
 }
 
-/** A rect is fully on screen; the dev-only Astro toolbar is removed first.
-    The dock lives below the phone fold, so bring it into view first — the
-    assertion itself stays `getBoundingClientRect` within the viewport. */
-async function visibilityOffender(page: Page, elementId: string): Promise<string | null> {
+/**
+ * A dock is measured WHERE THE PHONE LAYOUT PUTS IT after it is scrolled
+ * into view (R16: the table is taller than the 390×844 viewport by design,
+ * so vertical scrolling is acceptable and the fold may hide the dock).
+ * "Visible" claims exactly: no horizontal clipping, the full root content
+ * width, and the centre really hit-testing to the dock — not obscured by
+ * a sticky header, footer or overlay. The dev-only Astro toolbar is
+ * removed first.
+ */
+async function dockInViewOffender(page: Page, elementId: string): Promise<string | null> {
 	return page.evaluate((elementId) => {
 		document.querySelector('astro-dev-toolbar')?.remove();
 		const el = document.getElementById(elementId);
 		if (!el) return `#${elementId} is missing`;
 		el.scrollIntoView({ block: 'nearest' });
-		// Fractional layout coords can leave the aligned bottom a sub-pixel
-		// past the integer fold (844.27 vs innerHeight 844) — nudge one px.
-		window.scrollBy(0, 1);
 		const rect = el.getBoundingClientRect();
 		if (rect.width === 0 || rect.height === 0) return `#${elementId} has zero size`;
-		if (
-			rect.top < 0 ||
-			rect.left < 0 ||
-			rect.right > window.innerWidth ||
-			rect.bottom > window.innerHeight
-		) {
-			return `#${elementId} outside viewport: ${JSON.stringify(rect.toJSON())}`;
+		if (rect.left < 0 || rect.right > window.innerWidth) {
+			return `#${elementId} clips horizontally: ${JSON.stringify(rect.toJSON())}`;
+		}
+		// Full width means its own dock row: the cabinet insets the stage by
+		// 24px per side, so the root content width (390) minus that frame is
+		// the width available to the bar. A shrink-to-fit bar (the pre-R16
+		// defect) measures far below it.
+		const fullWidth = el.parentElement?.clientWidth ?? document.documentElement.clientWidth;
+		if (rect.width < fullWidth - 4) {
+			return `#${elementId} is ${Math.round(rect.width)}px wide, expected its dock row's full ${fullWidth}px width`;
+		}
+		const hit = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
+		if (!hit || !(hit === el || el.contains(hit))) {
+			return `#${elementId} obscured by ${hit ? hit.className.toString() || hit.tagName : 'nothing'}`;
 		}
 		return null;
 	}, elementId);
+}
+
+type LandlordRole = 'landlord' | 'farmer';
+
+/**
+ * The award's role presentation on every seat: role attribute, localized
+ * label AND the actual badge artwork — the crown webp for the Landlord,
+ * the farmer webp for each Farmer — each with a non-zero painted box.
+ */
+async function assertRoleBadges(page: Page, roles: Record<0 | 1 | 2, LandlordRole>): Promise<void> {
+	for (const seat of [0, 1, 2] as const) {
+		const role = roles[seat];
+		const badge = page.locator(`[data-seat="${seat}"] [data-seat-badge]`);
+		await expect(badge).toBeVisible();
+		await expect(badge).toHaveAttribute('data-role', role);
+		await expect(badge.locator('[data-badge-label]')).toHaveText(
+			role === 'landlord' ? 'Landlord' : 'Farmer',
+		);
+		await expect(badge.locator('[data-badge-art]')).toHaveAttribute(
+			'src',
+			new RegExp(`/images/fight-the-landlord/badge-${role}\\.webp$`),
+		);
+	}
+	const painted = await page.evaluate(() =>
+		([0, 1, 2] as const).map((seat) => {
+			const art = document.querySelector(`[data-seat="${seat}"] [data-badge-art]`);
+			const rect = art?.getBoundingClientRect();
+			return rect !== undefined && rect.width > 0 && rect.height > 0;
+		}),
+	);
+	for (const [seat, ok] of painted.entries()) {
+		expect(ok, `seat ${seat} badge art has no painted box`).toBe(true);
+	}
+}
+
+/**
+ * Document-coordinate layout snapshot: the page height plus where each
+ * dock STARTS relative to the viewport top while the page sits at its own
+ * top — the fold evidence R16 asks the report to carry.
+ */
+async function attachFoldLayout(page: Page, name: string): Promise<void> {
+	const layout = await page.evaluate(() => {
+		const docTop = (id: string) => {
+			const el = document.getElementById(id);
+			return el ? Math.round(el.getBoundingClientRect().top + window.scrollY) : null;
+		};
+		return {
+			viewportHeight: window.innerHeight,
+			pageHeight: document.documentElement.scrollHeight,
+			biddingBarTop: docTop('fight-the-landlord-bidding-bar'),
+			playBarTop: docTop('fight-the-landlord-play-bar'),
+		};
+	});
+	await test
+		.info()
+		.attach(name, { body: JSON.stringify(layout, null, '\t'), contentType: 'application/json' });
 }
 
 /**
@@ -334,18 +545,9 @@ test.describe('Fight the Landlord guest', () => {
 		//    kitty face up, 20 cards with both jokers, ×6 with the Landlord
 		//    caption, and the lead still empty on your turn. --
 		await page.locator('#fight-the-landlord-bid-3').click();
-		await expect(page.locator('[data-seat="0"] [data-seat-badge]')).toHaveAttribute(
-			'data-role',
-			'landlord',
-		);
-		await expect(page.locator('[data-seat="0"] [data-badge-label]')).toHaveText('Landlord');
-		for (const seat of ['1', '2']) {
-			await expect(page.locator(`[data-seat="${seat}"] [data-seat-badge]`)).toHaveAttribute(
-				'data-role',
-				'farmer',
-			);
-			await expect(page.locator(`[data-seat="${seat}"] [data-badge-label]`)).toHaveText('Farmer');
-		}
+		// Role presentation end to end: attributes, labels and the ACTUAL
+		// crown/farmer artwork images, each with a painted box.
+		await assertRoleBadges(page, { 0: 'landlord', 1: 'farmer', 2: 'farmer' });
 		await expect(
 			page.locator('#fight-the-landlord-kitty-cards .card-slot[data-slot-state="card"]'),
 		).toHaveCount(3);
@@ -366,16 +568,30 @@ test.describe('Fight the Landlord guest', () => {
 		await expect(jokerButton('joker:red')).toBeVisible();
 		await expect(jokerButton('joker:black')).toBeVisible();
 		const jokerArt = await page.evaluate(() => {
-			const art = (id: string) => {
+			const read = (id: string) => {
 				const slot = document.querySelector(
 					`#fight-the-landlord-hand button.landlord-card[data-card-id="${id}"] .card-slot`,
 				);
-				return slot ? getComputedStyle(slot).getPropertyValue('--court-art') : '';
+				const face = slot?.querySelector('[data-card-face]');
+				const court = slot ? getComputedStyle(slot).getPropertyValue('--court-art') : '';
+				// Chromium computes the custom property as `url("…")`.
+				const art = court.trim().replace(/^url\((['"]?)(.*)\1\)$/, '$2');
+				return {
+					art,
+					redSuitClass: face?.classList.contains('card-red') ?? false,
+					blackSuitClass: face?.classList.contains('card-black') ?? false,
+				};
 			};
-			return { red: art('joker:red'), black: art('joker:black') };
+			return { red: read('joker:red'), black: read('joker:black') };
 		});
-		expect(jokerArt.red).toContain('joker-red.webp');
-		expect(jokerArt.black).toContain('joker-black.webp');
+		// The painted joker corners: distinct court art per colour, and ONLY
+		// the red joker wears the red-suit colour class.
+		expect(jokerArt.red.art.endsWith('/images/poker/cards/joker-red.webp')).toBe(true);
+		expect(jokerArt.black.art.endsWith('/images/poker/cards/joker-black.webp')).toBe(true);
+		expect(jokerArt.red.redSuitClass).toBe(true);
+		expect(jokerArt.red.blackSuitClass).toBe(false);
+		expect(jokerArt.black.blackSuitClass).toBe(true);
+		expect(jokerArt.black.redSuitClass).toBe(false);
 		await expect(page.locator('#fight-the-landlord-multiplier-total')).toHaveText('×6');
 		const chips = await page
 			.locator('#fight-the-landlord-multiplier-chips')
@@ -402,21 +618,21 @@ test.describe('Fight the Landlord guest', () => {
 		await page.locator('#fight-the-landlord-play').click();
 		await expect(page.locator('#fight-the-landlord-lead-combo')).toHaveText('Airplane + Singles');
 		await expect(page.locator('#fight-the-landlord-lead-author')).toHaveText('You');
-		await assertLongLead(page, 8);
+		await assertLongLead(page, SEED_L_LEADS.airplane);
 		await screenshot(page, 'landlord-lead-airplane');
 
-		// -- The rest of the hand: the Shark's 6-card straight at action 13 and
-		//    the Maniac's bomb at action 24 (×12), answered by the rocket. --
-		await driveLandlordTricks(page, {
+		// -- The rest of the hand: the Shark's 6-card straight and the
+		//    Maniac's bomb at ×12, answered by the rocket. --
+		const fired = await driveLandlordTricks(page, {
 			onFaceStraight: async () => {
 				await expect(page.locator('#fight-the-landlord-lead-author')).toHaveText('Shark');
-				await assertLongLead(page, 6);
+				await assertLongLead(page, SEED_L_LEADS.straight);
 				await screenshot(page, 'landlord-lead-straight');
 			},
 			onFaceBomb: async () => {
 				await expect(page.locator('#fight-the-landlord-lead-author')).toHaveText('Maniac');
 				await expect(page.locator('#fight-the-landlord-lead-combo')).toHaveText('Bomb');
-				await assertLongLead(page, 4);
+				await assertLongLead(page, SEED_L_LEADS.bomb);
 				await expect(page.locator('#fight-the-landlord-multiplier-total')).toHaveText('×12');
 				const bombChips = await page
 					.locator('#fight-the-landlord-multiplier-chips')
@@ -429,6 +645,11 @@ test.describe('Fight the Landlord guest', () => {
 				return 'played';
 			},
 		});
+		// Both scripted moments are MANDATORY and each fired exactly once —
+		// a changed hand can no longer reach the result without facing the
+		// six-card straight lead and the pre-Play rocket response.
+		expect(fired.straight).toBe(1);
+		expect(fired.bomb).toBe(1);
 
 		// -- Result: the Landlord win banner, breakdown and +120 chips. --
 		await expect(page.locator('#fight-the-landlord-result-winner')).toHaveText(
@@ -492,19 +713,28 @@ test.describe('Fight the Landlord signed in', () => {
 		page,
 	}) => {
 		const commands: Array<Record<string, unknown>> = [];
-		// The page's view of the settlement response, used for the 2xx and
-		// balance-adoption checks below.
-		const settleResponsePromise = page.waitForResponse((response) =>
-			response.url().includes('/api/wallet/settle'),
-		);
-		// Let the settlement reach the local wallet, then verify what it did.
-		await page.route(SETTLE_ROUTE, async (route) => {
-			commands.push(route.request().postDataJSON() as Record<string, unknown>);
-			const response = await route.fetch();
-			await route.fulfill({ response });
-		});
 		await installSeededDeal(page, SEED_FARMER_WIN);
 		const startingBalance = await gotoSignedInTable(page);
+		// The routed authority answers with a balance NO local arithmetic can
+		// predict (+10 at stake 5, plus a constant), so the journey fails
+		// unless the table adopts the SERVER number. The wait shares the
+		// journey bound (finding 8): a slow but valid hand must not time the
+		// wait out before settlement.
+		const settleResponsePromise = page.waitForResponse(
+			(response) => response.url().includes('/api/wallet/settle'),
+			{ timeout: JOURNEY_TIMEOUT_MS },
+		);
+		await page.route(SETTLE_ROUTE, async (route) => {
+			commands.push(route.request().postDataJSON() as Record<string, unknown>);
+			await route.fulfill({
+				status: 200,
+				contentType: 'application/json',
+				body: JSON.stringify({
+					balance: startingBalance + 10 + SERVER_SETTLE_EXTRA,
+					duplicate: false,
+				}),
+			});
+		});
 
 		await chooseStakeAndDeal(page, BASE_STAKE);
 		// Seed 1 deals you the OPENING bid: the auction is empty, so every call
@@ -517,16 +747,9 @@ test.describe('Fight the Landlord signed in', () => {
 		}
 		await page.locator('#fight-the-landlord-bid-pass').click();
 
-		// The Shark bids 1 and the Maniac 2: the Maniac takes the 👑 at ×2 and
-		// you farm beside the Shark.
-		await expect(page.locator('[data-seat="2"] [data-seat-badge]')).toHaveAttribute(
-			'data-role',
-			'landlord',
-		);
-		await expect(page.locator('[data-seat="0"] [data-seat-badge]')).toHaveAttribute(
-			'data-role',
-			'farmer',
-		);
+		// The Maniac takes the 👑 at ×2 and you farm beside the Shark —
+		// attributes, labels and the ACTUAL badge artwork images.
+		await assertRoleBadges(page, { 0: 'farmer', 1: 'farmer', 2: 'landlord' });
 		await expect(
 			page.locator('#fight-the-landlord-kitty-cards .card-slot[data-slot-state="card"]'),
 		).toHaveCount(3);
@@ -560,17 +783,17 @@ test.describe('Fight the Landlord signed in', () => {
 			stats: { rounds: 1, wins: 1, losses: 0, biggestWin: 10 },
 		});
 
-		// The wallet answered 2xx with an authoritative numeric balance.
+		// The routed authority answered 200 with the DISTINCT balance.
 		const settleResponse = await settleResponsePromise;
-		expect(settleResponse.status()).toBeGreaterThanOrEqual(200);
-		expect(settleResponse.status()).toBeLessThan(300);
-		const serverBalance = ((await settleResponse.json()) as { balance: unknown }).balance;
-		expect(typeof serverBalance).toBe('number');
-		expect(Number.isFinite(serverBalance as number)).toBe(true);
-		expect(serverBalance as number).toBe(startingBalance + 10);
+		expect(settleResponse.status()).toBe(200);
+		const serverBalance = ((await settleResponse.json()) as { balance: number }).balance;
+		expect(serverBalance).toBe(startingBalance + 10 + SERVER_SETTLE_EXTRA);
 
-		// The table adopted the SERVER number in the header and the banner.
-		const serverText = `${(serverBalance as number).toLocaleString('en-US')} chips`;
+		// The table adopted the SERVER number in the header and the banner —
+		// the locally computable +10 figure is nowhere on screen.
+		const localArithmetic = `${(startingBalance + 10).toLocaleString('en-US')} chips`;
+		const serverText = `${serverBalance.toLocaleString('en-US')} chips`;
+		expect(serverText).not.toBe(localArithmetic);
 		await expect(page.getByTestId('chip-balance')).toHaveText(serverText);
 		await expect(page.locator('#fight-the-landlord-result-balance')).toHaveText(serverText);
 
@@ -596,6 +819,17 @@ test.describe('Fight the Landlord signed in', () => {
 		await expect(page.locator('#fight-the-landlord-bid-pass')).toBeEnabled({
 			timeout: HUMAN_TURN_TIMEOUT,
 		});
+		await expect(page.locator('#fight-the-landlord-hand button.landlord-card:visible')).toHaveCount(
+			17,
+		);
+		// Deal identity BEFORE the all-pass: the sorted names of the 17 dealt
+		// cards, so the redeal below must provably produce a NEW deal.
+		const dealtNames = await page.evaluate(() =>
+			[...document.querySelectorAll('#fight-the-landlord-hand button.landlord-card:not([hidden])')]
+				.map((button) => button.getAttribute('aria-label') ?? '')
+				.sort(),
+		);
+		expect(dealtNames).toHaveLength(17);
 		await page.locator('#fight-the-landlord-bid-pass').click();
 		// The Shark folds too: all three seats passed.
 		await expect(page.locator('#fight-the-landlord-readout')).toHaveText(
@@ -605,10 +839,83 @@ test.describe('Fight the Landlord signed in', () => {
 		await screenshot(page, 'landlord-all-passed');
 
 		// 1.2 s later the client redeals (normal randomness — the seeded draws
-		// ended with the first deal) back into bidding at the same stake.
-		await expect(page.locator('#fight-the-landlord-bidding-bar')).toBeVisible({
-			timeout: 5_000,
+		// ended with the first deal) back into bidding at the same stake. The
+		// bidding bar can STILL be visible from the old deal during the
+		// notice, so wait for the REDEAL itself. Two facts, race-free:
+		// 1. The bidding bar is re-SHOWN for the fresh deal — latched by a
+		//    page-side probe, because a bot can bid 3 (the engine awards on a
+		//    max bid at once) and resolve the whole new auction within ~450 ms,
+		//    hiding the bar again before a host-side poll could sample it.
+		// 2. The fresh deal reaches YOUR first turn — the bid buttons (auction
+		//    continues) or the Hint button (a bot's max bid already won it);
+		//    both are unlimited human-turn waits, so no timing race exists.
+		const dealtKey = dealtNames.join('|');
+		await page.evaluate(
+			({ dealt }) => {
+				const w = window as typeof window & {
+					__llRedealProbe?: { sawBiddingBar: boolean; stop?: () => void };
+				};
+				const probe: { sawBiddingBar: boolean; stop?: () => void } = { sawBiddingBar: false };
+				const timer = setInterval(() => {
+					const bar = document.getElementById('fight-the-landlord-bidding-bar');
+					const names = [
+						...document.querySelectorAll(
+							'#fight-the-landlord-hand button.landlord-card:not([hidden])',
+						),
+					]
+						.map((button) => button.getAttribute('aria-label') ?? '')
+						.sort();
+					if (bar && !bar.hidden && names.length === 17 && names.join('|') !== dealt) {
+						probe.sawBiddingBar = true;
+					}
+				}, 50);
+				probe.stop = () => clearInterval(timer);
+				w.__llRedealProbe = probe;
+			},
+			{ dealt: dealtKey },
+		);
+		await expect
+			.poll(
+				async () => {
+					const state = await page.evaluate(() => ({
+						cardCount: document.querySelectorAll(
+							'#fight-the-landlord-hand button.landlord-card:not([hidden])',
+						).length,
+						names: [
+							...document.querySelectorAll(
+								'#fight-the-landlord-hand button.landlord-card:not([hidden])',
+							),
+						]
+							.map((button) => button.getAttribute('aria-label') ?? '')
+							.sort()
+							.join('|'),
+						yourBidTurn: !(
+							document.getElementById('fight-the-landlord-bid-pass') as HTMLButtonElement | null
+						)?.disabled,
+						yourTrickTurn:
+							(document.getElementById('fight-the-landlord-hint') as HTMLButtonElement | null)
+								?.disabled === false,
+					}));
+					return (
+						state.cardCount === 17 &&
+						state.names !== dealtKey &&
+						(state.yourBidTurn || state.yourTrickTurn)
+					);
+				},
+				{ timeout: HUMAN_TURN_TIMEOUT },
+			)
+			.toBe(true);
+		const sawBiddingBarAgain = await page.evaluate(
+			() =>
+				(window as typeof window & { __llRedealProbe?: { sawBiddingBar: boolean } }).__llRedealProbe
+					?.sawBiddingBar ?? false,
+		);
+		await page.evaluate(() => {
+			(
+				window as typeof window & { __llRedealProbe?: { stop?: () => void } }
+			).__llRedealProbe?.stop?.();
 		});
+		expect(sawBiddingBarAgain, 'the redeal did not re-show the bidding bar').toBe(true);
 		await expect(page.locator('#fight-the-landlord-stake-readout')).toContainText(
 			'5 chips / point',
 		);
@@ -623,7 +930,7 @@ test.describe('Fight the Landlord signed in', () => {
 test.describe('Fight the Landlord phone portrait (390×844)', () => {
 	test.use({ storageState: { cookies: [], origins: [] }, viewport: { width: 390, height: 844 } });
 
-	test('seed 5161 fits 390×844 with tappable strips, safe lifts and visible bars', async ({
+	test('seed 5161 fits 390×844: tappable strips, safe lifts, bars full-width and unobscured when in view', async ({
 		page,
 	}) => {
 		const hint = page.locator('#fight-the-landlord-hint');
@@ -641,7 +948,8 @@ test.describe('Fight the Landlord phone portrait (390×844)', () => {
 		await expect(page.locator('#fight-the-landlord-bid-3')).toBeEnabled({
 			timeout: HUMAN_TURN_TIMEOUT,
 		});
-		expect(await visibilityOffender(page, 'fight-the-landlord-bidding-bar')).toBeNull();
+		expect(await dockInViewOffender(page, 'fight-the-landlord-bidding-bar')).toBeNull();
+		await attachFoldLayout(page, 'phone-fold-bidding');
 		await screenshot(page, 'phone-bidding', { fullPage: true });
 
 		// The award deals 20 cards in two visible rows with no page overflow.
@@ -655,7 +963,8 @@ test.describe('Fight the Landlord phone portrait (390×844)', () => {
 			390,
 		);
 		expect(await exposedStripOffenders(page)).toEqual([]);
-		expect(await visibilityOffender(page, 'fight-the-landlord-play-bar')).toBeNull();
+		expect(await dockInViewOffender(page, 'fight-the-landlord-play-bar')).toBeNull();
+		await attachFoldLayout(page, 'phone-fold-award');
 		await screenshot(page, 'phone-award', { fullPage: true });
 
 		// Lifting a bottom-row card must not cover any top-row corner index.
@@ -671,11 +980,11 @@ test.describe('Fight the Landlord phone portrait (390×844)', () => {
 		await expect(picked).toHaveCount(8);
 		await page.locator('#fight-the-landlord-play').click();
 		await expect(page.locator('#fight-the-landlord-lead-combo')).toHaveText('Airplane + Singles');
-		await assertLongLead(page, 8);
+		await assertLongLead(page, SEED_L_LEADS.airplane);
 		expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
 			390,
 		);
-		expect(await visibilityOffender(page, 'fight-the-landlord-play-bar')).toBeNull();
+		expect(await dockInViewOffender(page, 'fight-the-landlord-play-bar')).toBeNull();
 		await screenshot(page, 'phone-lead', { fullPage: true });
 	});
 });

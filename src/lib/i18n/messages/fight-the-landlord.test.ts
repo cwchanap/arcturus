@@ -276,9 +276,9 @@ describe('fight-the-landlord table page contract', () => {
 		expect(button).toContain(`title={t('rulesLabel')}`);
 		// The drawer id matches the button's panel; the title and close label
 		// are the shared rules/cabinet messages, as on the Big Two table.
-		const drawer = pageSrc.match(/<CabinetDrawer id="fight-the-landlord-rules"[^>]*>/)?.[0];
-		expect(drawer).toContain(`title={t('rulesTitle')}`);
-		expect(drawer).toContain(`closeLabel={cabinet('close')}`);
+		const drawerOpen = pageSrc.match(/<CabinetDrawer id="fight-the-landlord-rules"[^>]*>/);
+		expect(drawerOpen?.[0]).toContain(`title={t('rulesTitle')}`);
+		expect(drawerOpen?.[0]).toContain(`closeLabel={cabinet('close')}`);
 		// Every rules topic renders through its localized key: bidding, roles
 		// and the kitty; passing and leading; spring and anti-spring; scoring
 		// and the 64 × base entry rule.
@@ -289,13 +289,29 @@ describe('fight-the-landlord table page contract', () => {
 		expect(pageSrc).toContain(`{t('rulesSpring')}`);
 		expect(pageSrc).toContain(`{t('rulesScoring')}`);
 		expect(pageSrc).toContain(`{t('rulesEntry')}`);
-		// The 14 combo rows pair the shared combo names with drawer-only
-		// descriptions, in engine category order.
-		expect(pageSrc.match(/rules[A-Za-z]+Desc/g)?.length).toBe(14);
-		expect(
-			(pageSrc.match(/descKey: 'rules[A-Za-z]+'/g) ?? []).map((entry) =>
-				entry.slice("descKey: '".length, -1),
-			),
-		).toEqual(ALL_CATEGORIES.map((category) => LANDLORD_RULE_DESC_KEYS[category]));
+		// The combo list derives from the shared exhaustive description map —
+		// no literal row list in the page to drift — so "all 14 descriptions
+		// render" holds by construction: the map carries exactly the 14
+		// categories in every locale and the drawer block maps over the rows
+		// derived from it, rendering each one through the translator.
+		expect(pageSrc).toContain('const comboRules = Object.entries(LANDLORD_RULE_DESC_KEYS)');
+		expect(pageSrc).not.toMatch(/descKey: '/);
+		expect(Object.entries(LANDLORD_RULE_DESC_KEYS)).toHaveLength(14);
+		expect(sortKeys(Object.keys(LANDLORD_RULE_DESC_KEYS))).toEqual(sortKeys(ALL_CATEGORIES));
+		for (const locale of SUPPORTED_LOCALES) {
+			const translate = landlordTranslator(locale);
+			for (const descKey of Object.values(LANDLORD_RULE_DESC_KEYS)) {
+				expect(translate(descKey).length).toBeGreaterThan(0);
+			}
+		}
+		// Inside the drawer block itself: the rows iterate through .map() with
+		// each category name from the shared category map and every description
+		// rendered through the translator with its key.
+		const drawerClose = pageSrc.indexOf('</CabinetDrawer>', drawerOpen!.index);
+		expect(drawerClose).toBeGreaterThan(drawerOpen!.index!);
+		const drawerBlock = pageSrc.slice(drawerOpen!.index, drawerClose);
+		expect(drawerBlock).toContain('comboRules.map((row) =>');
+		expect(drawerBlock).toContain('LANDLORD_CATEGORY_KEYS[row.category]');
+		expect(drawerBlock).toContain('{t(row.descKey)}');
 	});
 });

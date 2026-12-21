@@ -16,7 +16,10 @@ import { createPublicGameSession } from '../../lib/public-game-session';
 import {
 	landlordTranslator,
 	getLandlordRivalName,
+	LANDLORD_CATEGORY_KEYS,
+	LANDLORD_RULE_DESC_KEYS,
 } from '../../lib/i18n/messages/fight-the-landlord';
+import type { LandlordComboCategory } from '../../lib/fight-the-landlord/types';
 import { cabinetTranslator } from '../../lib/i18n/messages/cabinet';
 import { getGameName } from '../../lib/i18n/messages/games';
 import {
@@ -43,25 +46,15 @@ const defaultStakeReadout = outOfChips
 	: t('stakeReadout', { stake: formatChips(defaultStake, locale) });
 const maxLossAmount = 64 * defaultStake;
 
-// Drawer combo rows in engine category order — a reference list, not a
-// ranking; names reuse the shared combo messages, descriptions are the
+// Drawer combo rows derive from the shared exhaustive category →
+// description map (declaration order = engine category order) — a
+// reference list, not a ranking, with no second mapping to drift. Names
+// resolve through the shared category map; descriptions are the
 // drawer-only rules keys.
-const comboRules = [
-	{ nameKey: 'comboSingle', descKey: 'rulesSingleDesc' },
-	{ nameKey: 'comboPair', descKey: 'rulesPairDesc' },
-	{ nameKey: 'comboTriple', descKey: 'rulesTripleDesc' },
-	{ nameKey: 'comboTripleSingle', descKey: 'rulesTripleSingleDesc' },
-	{ nameKey: 'comboTriplePair', descKey: 'rulesTriplePairDesc' },
-	{ nameKey: 'comboStraight', descKey: 'rulesStraightDesc' },
-	{ nameKey: 'comboPairRun', descKey: 'rulesPairRunDesc' },
-	{ nameKey: 'comboAirplane', descKey: 'rulesAirplaneDesc' },
-	{ nameKey: 'comboAirplaneSingles', descKey: 'rulesAirplaneSinglesDesc' },
-	{ nameKey: 'comboAirplanePairs', descKey: 'rulesAirplanePairsDesc' },
-	{ nameKey: 'comboFourTwoSingles', descKey: 'rulesFourTwoSinglesDesc' },
-	{ nameKey: 'comboFourTwoPairs', descKey: 'rulesFourTwoPairsDesc' },
-	{ nameKey: 'comboBomb', descKey: 'rulesBombDesc' },
-	{ nameKey: 'comboRocket', descKey: 'rulesRocketDesc' },
-] as const;
+const comboRules = Object.entries(LANDLORD_RULE_DESC_KEYS).map(([category, descKey]) => ({
+	category: category as LandlordComboCategory,
+	descKey,
+}));
 
 const rivals = [
 	{ seat: 1, key: 'rivalShark', portrait: '/images/poker/rival-shark.webp' },
@@ -628,7 +621,7 @@ const rivals = [
 					<dl class="ll-rules-combos">
 						{comboRules.map((row) => (
 							<div class="ll-rules-row">
-								<dt>{t(row.nameKey)}</dt>
+								<dt>{t(LANDLORD_CATEGORY_KEYS[row.category])}</dt>
 								<dd>{t(row.descKey)}</dd>
 							</div>
 						))}

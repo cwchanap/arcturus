@@ -1151,6 +1151,10 @@ export function createLandlordClient(deps: LandlordClientDependencies): void {
 	session = createTable(settlement.startingBalance);
 	reenterSelection(null);
 	render();
+	// Hydration marker for entry helpers: the init render deliberately paints
+	// the very states SSR painted, so no DOM state alone distinguishes a
+	// hydrated table from static markup.
+	root.setAttribute('data-landlord-client', 'ready');
 }
 
 /**

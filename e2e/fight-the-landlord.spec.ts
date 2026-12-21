@@ -1,7 +1,10 @@
 import { expect, test, type Page } from '@playwright/test';
 import { suggestAction } from '../src/lib/fight-the-landlord/bots';
 import { applyAction, createLandlordHand, viewFor } from '../src/lib/fight-the-landlord/game';
-import { getLandlordCardName } from '../src/lib/i18n/messages/fight-the-landlord';
+import {
+	getLandlordCardName,
+	landlordTranslator,
+} from '../src/lib/i18n/messages/fight-the-landlord';
 import type {
 	LandlordAction,
 	LandlordCard,
@@ -447,15 +450,18 @@ type LandlordRole = 'landlord' | 'farmer';
  * inherited: an `opacity: 0` badge container hides the badge while the
  * image's own computed opacity stays positive.
  */
-async function assertRoleBadges(page: Page, roles: Record<0 | 1 | 2, LandlordRole>): Promise<void> {
+async function assertRoleBadges(
+	page: Page,
+	roles: Record<0 | 1 | 2, LandlordRole>,
+	labels?: Record<LandlordRole, string>,
+): Promise<void> {
+	const labelText = labels ?? { landlord: 'Landlord', farmer: 'Farmer' };
 	for (const seat of [0, 1, 2] as const) {
 		const role = roles[seat];
 		const badge = page.locator(`[data-seat="${seat}"] [data-seat-badge]`);
 		await expect(badge).toBeVisible();
 		await expect(badge).toHaveAttribute('data-role', role);
-		await expect(badge.locator('[data-badge-label]')).toHaveText(
-			role === 'landlord' ? 'Landlord' : 'Farmer',
-		);
+		await expect(badge.locator('[data-badge-label]')).toHaveText(labelText[role]);
 		await expect(badge.locator('[data-badge-art]')).toHaveAttribute(
 			'src',
 			new RegExp(`/images/fight-the-landlord/badge-${role}\\.webp$`),
@@ -513,11 +519,13 @@ async function assertRoleBadges(page: Page, roles: Record<0 | 1 | 2, LandlordRol
 }
 
 /**
- * M3: on every badged seat the badge art box and the badge label box must
- * not intersect the seat's own name/status text boxes (the YOU plate, the
- * rival name, the turn text, the bid/pass bubble) — intersection area 0
- * per pair. The label box must also be really painted (non-zero), so a
- * hidden or clipped label fails instead of passing vacuously.
+ * M3/F3: on EVERY badged seat — a missing or [hidden] badge is an offender,
+ * never a vacuous skip — the badge art box and the badge label box must be
+ * really painted (non-zero box, so display:none / collapsed boxes fail) and
+ * must not intersect the seat's own name/status text boxes (the YOU plate,
+ * the rival name, the turn text, the bid/pass bubble) — intersection area 0
+ * per pair. Paired with assertRoleBadges (which polls load + the ancestor
+ * opacity/visibility chain), this is the full F3 award requirement.
  */
 async function expectBadgesClearOfSeatText(page: Page): Promise<void> {
 	const offenders = await page.evaluate(() => {
@@ -532,14 +540,26 @@ async function expectBadgesClearOfSeatText(page: Page): Promise<void> {
 				continue;
 			}
 			const badge = seatEl.querySelector('[data-seat-badge]');
-			if (!badge || badge.hidden) continue;
+			if (!badge) {
+				offenders.push(`seat ${seat} has no badge`);
+				continue;
+			}
+			if ((badge as HTMLElement).hidden) {
+				offenders.push(`seat ${seat} badge is hidden`);
+				continue;
+			}
 			const label = seatEl.querySelector('[data-badge-label]');
 			const labelBox = label?.getBoundingClientRect();
 			if (!labelBox || labelBox.width === 0 || labelBox.height === 0) {
 				offenders.push(`seat ${seat} badge label has no painted box`);
 			}
+			const art = seatEl.querySelector('[data-badge-art]');
+			const artBox = art?.getBoundingClientRect();
+			if (!artBox || artBox.width === 0 || artBox.height === 0) {
+				offenders.push(`seat ${seat} badge art has no painted box`);
+			}
 			const parts = [
-				['art', seatEl.querySelector('[data-badge-art]')],
+				['art', art],
 				['label', label],
 			] as const;
 			const texts = [
@@ -805,6 +825,31 @@ test.describe('Fight the Landlord guest', () => {
 			onFaceBomb: async () => {
 				await expect(page.locator('#fight-the-landlord-lead-author')).toHaveText('Maniac');
 				await expect(page.locator('#fight-the-landlord-lead-combo')).toHaveText('Bomb');
+				// F1: the populated 4-card lead keeps the 1280×800 fold — measured
+				// at the page top BEFORE any checkpoint helper scrolls the band
+				// into view: the play bar ends above the fold and the site header
+				// is fully visible at scrollY 0.
+				await page.setViewportSize({ width: 1280, height: 800 });
+				await page.evaluate(() => window.scrollTo(0, 0));
+				const bombFold = await page.evaluate(() => {
+					const bar = document
+						.getElementById('fight-the-landlord-play-bar')
+						?.getBoundingClientRect();
+					const header = document.querySelector('.deco-header')?.getBoundingClientRect();
+					return {
+						scrollY: window.scrollY,
+						vh: window.innerHeight,
+						barBottom: bar ? Math.round(bar.bottom) : null,
+						headerTop: header ? Math.round(header.top) : null,
+						headerBottom: header ? Math.round(header.bottom) : null,
+					};
+				});
+				expect(bombFold.scrollY).toBe(0);
+				expect(bombFold.barBottom).not.toBeNull();
+				expect(bombFold.barBottom ?? Infinity).toBeLessThanOrEqual(bombFold.vh);
+				expect(bombFold.headerTop).not.toBeNull();
+				expect(bombFold.headerTop ?? -1).toBeGreaterThanOrEqual(0);
+				expect(bombFold.headerBottom ?? Infinity).toBeLessThanOrEqual(bombFold.vh);
 				await assertLongLead(page, SEED_L_LEADS.bomb);
 				await expect(page.locator('#fight-the-landlord-multiplier-total')).toHaveText('×12');
 				const bombChips = await page
@@ -878,6 +923,107 @@ test.describe('Fight the Landlord guest', () => {
 		);
 		await page.waitForLoadState('networkidle');
 		expect(walletRequests).toEqual([]);
+	});
+
+	// F3: the award's full badge requirement — present, loaded (complete +
+	// naturalWidth), painted through the ancestor chain AND non-intersecting
+	// with the seat's own name/status text — for ALL THREE seats, in every
+	// supported locale, so a localized label or seat can never silently
+	// break the contract the English journey proves.
+	test('award badges are painted, loaded and clear of seat text in all four locales', async ({
+		page,
+	}) => {
+		const roles: Record<0 | 1 | 2, LandlordRole> = {
+			0: 'landlord',
+			1: 'farmer',
+			2: 'farmer',
+		};
+		// One seed install: addInitScript re-arms on every navigation, so each
+		// locale's fresh load seeds its own identical deal.
+		await installSeededDeal(page, SEED_LANDLORD_WIN);
+		await page.goto('/games/fight-the-landlord', { waitUntil: 'domcontentloaded' });
+		const origin = new URL(page.url()).origin;
+		for (const locale of ['en', 'zh-Hant', 'zh-Hans', 'ja'] as const) {
+			await page
+				.context()
+				.addCookies([{ name: 'arcturus_locale', value: locale, url: `${origin}/` }]);
+			await page.goto('/games/fight-the-landlord', { waitUntil: 'domcontentloaded' });
+			await expect(page.locator('#fight-the-landlord-root')).toHaveAttribute(
+				'data-guest-mode',
+				'true',
+			);
+			await chooseStakeAndDeal(page, BASE_STAKE);
+			await expect(page.locator('#fight-the-landlord-bid-3')).toBeEnabled({
+				timeout: HUMAN_TURN_TIMEOUT,
+			});
+			await page.locator('#fight-the-landlord-bid-3').click();
+			await expect(
+				page.locator('#fight-the-landlord-hand button.landlord-card:visible'),
+			).toHaveCount(20);
+			const t = landlordTranslator(locale);
+			await assertRoleBadges(page, roles, {
+				landlord: t('badgeLandlord'),
+				farmer: t('badgeFarmer'),
+			});
+			await expectBadgesClearOfSeatText(page);
+		}
+	});
+
+	// F2: 1024px sits inside the span where the old 100vw-derived fan step
+	// overflowed its row. At the 20-card award the fan must exactly fill the
+	// hand row derived from its own width: last card at the content edge,
+	// first card clear of the seat plate, no horizontal overflow — and the
+	// desktop fold holds at 1024×800 (play bar above the fold, header whole).
+	test('seed 5161 at 1024×800: the 20-card award fan fits its row and the fold', async ({
+		page,
+	}) => {
+		await page.setViewportSize({ width: 1024, height: 800 });
+		await installSeededDeal(page, SEED_LANDLORD_WIN);
+		await page.goto('/games/fight-the-landlord', { waitUntil: 'domcontentloaded' });
+		await expect(page.locator('#fight-the-landlord-root')).toHaveAttribute(
+			'data-guest-mode',
+			'true',
+		);
+		await chooseStakeAndDeal(page, BASE_STAKE);
+		await expect(page.locator('#fight-the-landlord-bid-3')).toBeEnabled({
+			timeout: HUMAN_TURN_TIMEOUT,
+		});
+		await page.locator('#fight-the-landlord-bid-3').click();
+		await expect(page.locator('#fight-the-landlord-hand button.landlord-card:visible')).toHaveCount(
+			20,
+		);
+		await page.evaluate(() => window.scrollTo(0, 0));
+		const fanFit = await page.evaluate(() => {
+			const content = document.querySelector('.tc-content')?.getBoundingClientRect();
+			const seat = document.querySelector('[data-seat="0"]')?.getBoundingClientRect();
+			const cards = [
+				...document.querySelectorAll('#fight-the-landlord-hand button.landlord-card:not([hidden])'),
+			].map((el) => el.getBoundingClientRect());
+			const bar = document.getElementById('fight-the-landlord-play-bar')?.getBoundingClientRect();
+			const header = document.querySelector('.deco-header')?.getBoundingClientRect();
+			return {
+				scrollY: window.scrollY,
+				vw: window.innerWidth,
+				vh: window.innerHeight,
+				scrollW: document.documentElement.scrollWidth,
+				contentRight: content ? content.right : null,
+				firstLeft: cards.length ? Math.min(...cards.map((r) => r.left)) : null,
+				lastRight: cards.length ? Math.max(...cards.map((r) => r.right)) : null,
+				seatRight: seat ? seat.right : null,
+				barBottom: bar ? Math.round(bar.bottom) : null,
+				headerTop: header ? Math.round(header.top) : null,
+				headerBottom: header ? Math.round(header.bottom) : null,
+			};
+		});
+		expect(fanFit.scrollY).toBe(0);
+		expect(fanFit.scrollW).toBeLessThanOrEqual(fanFit.vw);
+		expect(fanFit.lastRight).not.toBeNull();
+		expect(fanFit.lastRight ?? Infinity).toBeLessThanOrEqual((fanFit.contentRight ?? 0) + 0.5);
+		expect(fanFit.firstLeft).not.toBeNull();
+		expect(fanFit.firstLeft ?? -1).toBeGreaterThanOrEqual((fanFit.seatRight ?? 1e9) - 0.5);
+		expect(fanFit.barBottom ?? Infinity).toBeLessThanOrEqual(fanFit.vh);
+		expect(fanFit.headerTop ?? -1).toBeGreaterThanOrEqual(0);
+		expect(fanFit.headerBottom ?? Infinity).toBeLessThanOrEqual(fanFit.vh);
 	});
 });
 
@@ -1142,6 +1288,10 @@ test.describe('Fight the Landlord phone portrait (390×844)', () => {
 		);
 		await expect(page.locator('#fight-the-landlord-hand-top')).toBeVisible();
 		await expect(page.locator('#fight-the-landlord-hand-bottom')).toBeVisible();
+		// F3: ALL THREE badges must be visible and non-intersecting on the
+		// phone too (the rival badges live in their reserved slots beside the
+		// portraits there), not just your own.
+		await assertRoleBadges(page, { 0: 'landlord', 1: 'farmer', 2: 'farmer' });
 		await expect(page.locator('[data-seat="0"] [data-seat-badge]')).toBeVisible();
 		await expectBadgesClearOfSeatText(page);
 		expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(

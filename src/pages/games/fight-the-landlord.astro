@@ -875,6 +875,33 @@ const rivals = [
 		color: var(--deco-mint);
 	}
 
+	/* F1: a populated lead must not push the play bar past the 1280×800
+	   fold. Desktop folds the author/combo tag into the band's own top-left
+	   corner (out of flow — the band's wide empty corner is free of cards),
+	   lets the card faces fill the band with no vertical padding, and slims
+	   the readout; together that recovers ~51px. The compact query below
+	   restores the full R13 band on phones. */
+	@media (min-width: 701px) {
+		.ll-lead {
+			position: relative;
+		}
+		.ll-lead-line {
+			position: absolute;
+			top: 4px;
+			left: 16px;
+			min-height: 0;
+		}
+		.ll-lead-cards {
+			height: calc(var(--ll-lead-w) * 1.5 + 2px);
+			padding-top: 0;
+			padding-bottom: 0;
+		}
+		.shed-readout {
+			padding-top: 4px;
+			padding-bottom: 4px;
+		}
+	}
+
 	/* ---- Multiplier box: your seat's factor, chips and caption. ---- */
 	.ll-multiplier {
 		position: absolute;
@@ -935,9 +962,12 @@ const rivals = [
 		width: 100%;
 		min-width: 0;
 	}
-	/* M1: above the compact query the hand is ONE fanned row of up to 20
+	/* M1/F2: above the compact query the hand is ONE fanned row of up to 20
 	   cards (the two explicit row containers flow inline); the two-row phone
-	   layout is the compact query's business below. */
+	   layout is the compact query's business below. F2: the row is an
+	   inline-size query container so the fan step below derives from THIS
+	   row's own width — the cabinet margins/padding and the seat plate are
+	   already subtracted here, unlike the old 100vw estimate. */
 	.ll-hand {
 		--ll-card-w: 78px;
 		width: 100%;
@@ -948,6 +978,7 @@ const rivals = [
 		justify-content: center;
 		gap: 0;
 		padding-top: 14px;
+		container-type: inline-size;
 	}
 	.ll-hand-row-line {
 		display: flex;
@@ -976,17 +1007,17 @@ const rivals = [
 		}
 	}
 	/* Desktop fan step: the overlap spans the whole 20-card row — 19 steps
-	   over the hand's real width (the stage content caps at min(100vw − 64,
-	   1000), then the ~70px your-seat plate and its 14px gap leave the fan
-	   its box), capped at the 54 px fan step and floored at 22 px so every
-	   corner index stays visible. The first card of the second row container
-	   takes the same step, so both containers read as one continuous row that
-	   starts right of the plate; the phone query restores the per-row step
-	   and the zero first-card margin. */
+	   over the hand row's own width (100cqi; the flex gap already keeps the
+	   first card clear of the ~70px seat plate), capped at the 54 px fan step
+	   and floored at 22 px so every corner index stays visible. The first
+	   card of the second row container takes the same step, so both
+	   containers read as one continuous row that exactly fills the row box;
+	   the phone query restores the per-row step and the zero first-card
+	   margin. */
 	.ll-hand-row-line .landlord-card + .landlord-card,
 	.ll-hand-row-line + .ll-hand-row-line > .landlord-card:first-child {
 		margin-left: calc(
-			max(min(calc((min(100vw - 64px, 1000px) - 162px) / 19), 54px), 22px) - var(--ll-card-w)
+			max(min(calc((100cqi - var(--ll-card-w)) / 19), 54px), 22px) - var(--ll-card-w)
 		);
 	}
 	/* M5: the hand must stay readable while bidding — the shared disabled
@@ -1089,9 +1120,6 @@ const rivals = [
 			font-size: 12px;
 			color: var(--deco-muted);
 		}
-		.ll-stage {
-			gap: 8px;
-		}
 		.ll-rivals {
 			gap: 6px;
 		}
@@ -1179,14 +1207,34 @@ const rivals = [
 		}
 		/* The gap between rows makes room for the 22 px lift, so a lifted
 		   bottom-row card never covers the top row's corner indices. */
+		/* F5: rival badges get a reserved slot BESIDE the portrait instead of
+		   riding the seat corner, so the 8px label keeps its full size (the
+		   your-seat badge already sits in the plate's own flow). */
+		.ll-rivals .shed-seat {
+			display: grid;
+			grid-template-columns: auto minmax(34px, auto);
+			align-items: center;
+			justify-items: center;
+			gap: 3px 6px;
+		}
+		.ll-rivals .shed-portrait {
+			grid-area: 1 / 1;
+		}
+		.ll-rivals .ll-badge {
+			position: static;
+			grid-area: 1 / 2;
+		}
+		.ll-rivals .shed-seat-meta {
+			grid-area: 2 / 1 / 3 / 3;
+		}
+		.ll-rivals .shed-seat-turn {
+			grid-area: 3 / 1 / 4 / 3;
+		}
 		/* M3 (phones): the badge art shrinks on every seat so it neither
 		   covers the turn text nor hides the rival portraits. */
 		.ll-badge-art {
 			width: 28px;
 			height: 28px;
-		}
-		.ll-badge-label {
-			font-size: 7px;
 		}
 	}
 

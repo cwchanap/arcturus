@@ -21,27 +21,27 @@
 - ASSERT seed B: the fanned hand starts with a joker on the left: "ok"
 - bid state: disabled hand card opacity: "1"
 - ASSERT seed B (M5): disabled hand cards keep full opacity: "ok"
-- desktop bid state (17 cards, 1280×800): fold geometry: {"vw":1280,"vh":800,"scrollW":1280,"scrollH":800,"bidBar":{"left":275,"top":628,"right":626,"bottom":676,"w":352},"bidCaption":{"left":640,"top":646,"right":1005,"bottom":664,"w":365},"playBar":{"left":0,"top":0,"right":0,"bottom":0,"w":0},"handTop":{"left":290,"top":503,"right":765,"bottom":620,"w":475},"handBottom":{"left":765,"top":503,"right":1074,"bottom":620,"w":309},"kitty":{"left":550,"top":291,"right":730,"bottom":394,"w":180},"multi":{"left":900,"top":291,"right":1140,"bottom":396,"w":240},"leadBand":{"left":140,"top":402,"right":1140,"bottom":432,"w":1000}}
+- desktop bid state (17 cards, 1280×800): fold geometry: {"vw":1280,"vh":800,"scrollW":1280,"scrollH":800,"bidBar":{"left":275,"top":620,"right":626,"bottom":668,"w":352},"bidCaption":{"left":640,"top":638,"right":1005,"bottom":656,"w":365},"playBar":{"left":0,"top":0,"right":0,"bottom":0,"w":0},"handTop":{"left":290,"top":495,"right":765,"bottom":612,"w":475},"handBottom":{"left":765,"top":495,"right":1074,"bottom":612,"w":309},"kitty":{"left":550,"top":291,"right":730,"bottom":394,"w":180},"multi":{"left":900,"top":291,"right":1140,"bottom":396,"w":240},"leadBand":{"left":140,"top":402,"right":1140,"bottom":432,"w":1000}}
 - ASSERT desktop bid state (17 cards, 1280×800): no horizontal overflow: "ok"
 - ASSERT desktop bid state (17 cards, 1280×800): page fits the viewport, no scroll (800 ≤ 800): "ok"
-- ASSERT desktop bid state (17 cards, 1280×800): bidding bar fully in view (bottom 676 ≤ 800): "ok"
-- ASSERT desktop bid state (17 cards, 1280×800): bidding caption fully in view (bottom 664 ≤ 800): "ok"
-- ASSERT desktop bid state (17 cards, 1280×800): the hand is one visual row (row containers share y 503): "ok"
+- ASSERT desktop bid state (17 cards, 1280×800): bidding bar fully in view (bottom 668 ≤ 800): "ok"
+- ASSERT desktop bid state (17 cards, 1280×800): bidding caption fully in view (bottom 656 ≤ 800): "ok"
+- ASSERT desktop bid state (17 cards, 1280×800): the hand is one visual row (row containers share y 495): "ok"
 - ASSERT guest mode active: "ok"
 - ASSERT seed L: 20 hand cards after the award: "ok"
 - award state: multiplier total: "×6"
 - ASSERT seed L: the award multiplier reads ×6 (bid 3 × Landlord 2): "ok"
 - ASSERT seed L: kitty face-up at the award: "ok"
 - award state: disabled hand card opacity: "none-disabled (phase playing: cards enabled)"
-- desktop award state (20 cards, 1280×800): fold geometry: {"vw":1280,"vh":800,"scrollW":1280,"scrollH":800,"bidBar":{"left":0,"top":0,"right":0,"bottom":0,"w":0},"bidCaption":{"left":0,"top":0,"right":0,"bottom":0,"w":0},"playBar":{"left":467,"top":710,"right":813,"bottom":758,"w":346},"handTop":{"left":224,"top":556,"right":699,"bottom":673,"w":475},"handBottom":{"left":699,"top":556,"right":1140,"bottom":673,"w":441},"kitty":{"left":550,"top":291,"right":730,"bottom":394,"w":180},"multi":{"left":900,"top":291,"right":1140,"bottom":396,"w":240},"leadBand":{"left":140,"top":402,"right":1140,"bottom":432,"w":1000}}
+- desktop award state (20 cards, 1280×800): fold geometry: {"vw":1280,"vh":800,"scrollW":1280,"scrollH":800,"bidBar":{"left":0,"top":0,"right":0,"bottom":0,"w":0},"bidCaption":{"left":0,"top":0,"right":0,"bottom":0,"w":0},"playBar":{"left":467,"top":702,"right":813,"bottom":750,"w":346},"handTop":{"left":224,"top":548,"right":699,"bottom":665,"w":475},"handBottom":{"left":699,"top":548,"right":1140,"bottom":665,"w":441},"kitty":{"left":550,"top":291,"right":730,"bottom":394,"w":180},"multi":{"left":900,"top":291,"right":1140,"bottom":396,"w":240},"leadBand":{"left":140,"top":402,"right":1140,"bottom":432,"w":1000}}
 - ASSERT desktop award state (20 cards, 1280×800): no horizontal overflow: "ok"
 - ASSERT desktop award state (20 cards, 1280×800): page fits the viewport, no scroll (800 ≤ 800): "ok"
-- ASSERT desktop award state (20 cards, 1280×800): play bar fully in view (bottom 758 ≤ 800): "ok"
-- ASSERT desktop award state (20 cards, 1280×800): the hand is one visual row (row containers share y 556): "ok"
+- ASSERT desktop award state (20 cards, 1280×800): play bar fully in view (bottom 750 ≤ 800): "ok"
+- ASSERT desktop award state (20 cards, 1280×800): the hand is one visual row (row containers share y 548): "ok"
 - desktop award (M3): badge art/label vs seat text offenders: []
 - ASSERT desktop award (M3): badges clear of all seat text: "ok"
-- award state: fan start vs seat plate (M1): {"seatRight":209.7,"firstCardLeft":223.8,"step":44.1}
-- ASSERT seed L (M1): the fan starts right of the seat plate (gap 14.1px, step 44.1px): "ok"
+- award state: fan start vs seat plate (M1): {"seatRight":209.7,"firstCardLeft":223.7,"step":44.1}
+- ASSERT seed L (M1): the fan starts right of the seat plate (gap 14.0px, step 44.1px): "ok"
 - play state: multiplier total: "×12"
 - ASSERT seed L: multiplier total reads ×12: "ok"
 - play state: multiplier chips: ["🔔 3","💣 ×2","👑 ×2"]
@@ -64,6 +64,10 @@
 - ASSERT desktop play state (M3): badges clear of all seat text: "ok"
 - play state: pass/hint/play bar visible: true
 - ASSERT seed L: the Pass/Hint/Play bar is visible: "ok"
+- F1 bomb response: fold at 1280×800: {"scrollY":0,"vh":800,"playBarBottom":793,"headerTop":0,"headerBottom":81}
+- ASSERT F1: the page sits at scrollY 0: "ok"
+- ASSERT F1: play bar bottom 793 ≤ viewport 800: "ok"
+- ASSERT F1: site header fully visible (0–81): "ok"
 
 ## 1b. Big Two before/after pairs (byte copies of the step-3 shots)
 
@@ -72,48 +76,90 @@
 - big-two phone-hand-717.png: {"beforeSha256":"f9b9b1bb836aac44c0a004929babaeb2dedb2bc76784cad112ecd5592d9aed5d","afterSha256":"f9b9b1bb836aac44c0a004929babaeb2dedb2bc76784cad112ecd5592d9aed5d","byteIdentical":true}
 - big-two phone-stake.png: {"beforeSha256":"5fa13c5dbc15581c9e714a92ebd5a07a783706b921ef6902ff88fb8609aa7e6b","afterSha256":"5fa13c5dbc15581c9e714a92ebd5a07a783706b921ef6902ff88fb8609aa7e6b","byteIdentical":true}
 
+## 1d. F2 fan-width table (award state, 20 cards, desktop layout)
+
+- ASSERT guest mode active: "ok"
+- F2 fan at 701: {"vw":701,"vh":800,"scrollW":701,"scrollY":0,"contentRight":650,"handRight":650,"seatRight":117.96875,"firstLeft":131.90625,"lastRight":650.0625,"cardCount":20,"playBarBottom":773,"headerTop":0,"headerBottom":81}
+- ASSERT F2 701: 20 hand cards at the award: "ok"
+- ASSERT F2 701: documentElement.scrollWidth ≤ innerWidth: "ok"
+- ASSERT F2 701: fan right edge 650.1 ≤ content width 650.0: "ok"
+- ASSERT F2 701: first card clears the seat plate (131.9 ≥ 118.0): "ok"
+- ASSERT guest mode active: "ok"
+- F2 fan at 768: {"vw":768,"vh":800,"scrollW":768,"scrollY":0,"contentRight":717,"handRight":717,"seatRight":118.625,"firstLeft":132.609375,"lastRight":717.03125,"cardCount":20,"playBarBottom":805,"headerTop":0,"headerBottom":107}
+- ASSERT F2 768: 20 hand cards at the award: "ok"
+- ASSERT F2 768: documentElement.scrollWidth ≤ innerWidth: "ok"
+- ASSERT F2 768: fan right edge 717.0 ≤ content width 717.0: "ok"
+- ASSERT F2 768: first card clears the seat plate (132.6 ≥ 118.6): "ok"
+- ASSERT guest mode active: "ok"
+- F2 fan at 900: {"vw":900,"vh":800,"scrollW":900,"scrollY":0,"contentRight":849,"handRight":849,"seatRight":119.609375,"firstLeft":133.609375,"lastRight":849,"cardCount":20,"playBarBottom":791,"headerTop":0,"headerBottom":81}
+- ASSERT F2 900: 20 hand cards at the award: "ok"
+- ASSERT F2 900: documentElement.scrollWidth ≤ innerWidth: "ok"
+- ASSERT F2 900: fan right edge 849.0 ≤ content width 849.0: "ok"
+- ASSERT F2 900: first card clears the seat plate (133.6 ≥ 119.6): "ok"
+- ASSERT guest mode active: "ok"
+- F2 fan at 1024: {"vw":1024,"vh":800,"scrollW":1024,"scrollY":0,"contentRight":973,"handRight":973,"seatRight":120.296875,"firstLeft":134.25,"lastRight":973.046875,"cardCount":20,"playBarBottom":794,"headerTop":0,"headerBottom":81}
+- ASSERT F2 1024: 20 hand cards at the award: "ok"
+- ASSERT F2 1024: documentElement.scrollWidth ≤ innerWidth: "ok"
+- ASSERT F2 1024: fan right edge 973.0 ≤ content width 973.0: "ok"
+- ASSERT F2 1024: first card clears the seat plate (134.3 ≥ 120.3): "ok"
+- ASSERT F2 1024 fold: play bar bottom 794 ≤ 800: "ok"
+- ASSERT F2 1024 fold: site header fully visible: "ok"
+- ASSERT guest mode active: "ok"
+- F2 fan at 1280: {"vw":1280,"vh":800,"scrollW":1280,"scrollY":0,"contentRight":1140,"handRight":1140,"seatRight":209.65625,"firstLeft":223.65625,"lastRight":1140.015625,"cardCount":20,"playBarBottom":750,"headerTop":0,"headerBottom":81}
+- ASSERT F2 1280: 20 hand cards at the award: "ok"
+- ASSERT F2 1280: documentElement.scrollWidth ≤ innerWidth: "ok"
+- ASSERT F2 1280: fan right edge 1140.0 ≤ content width 1140.0: "ok"
+- ASSERT F2 1280: first card clears the seat plate (223.7 ≥ 209.7): "ok"
+
 ## 2. Phone 390×844 (seed L, guest)
 
 - ASSERT guest mode active: "ok"
 - phone bidding: scrollWidth: 390
 - phone bidding: innerWidth: 390
 - ASSERT phone bidding: documentElement.scrollWidth <= innerWidth: "ok"
-- phone bidding: page height (scrollHeight): 1038
-- phone bidding: bidding bar document-top 877 (viewport 844): "starts below the fold"
-- phone bidding: hand top row box: {"w":342,"h":78,"docTop":689}
-- phone bidding: hand bottom row box: {"w":342,"h":78,"docTop":791}
+- phone bidding: page height (scrollHeight): 1037
+- phone bidding: bidding bar document-top 876 (viewport 844): "starts below the fold"
+- phone bidding: hand top row box: {"w":342,"h":78,"docTop":688}
+- phone bidding: hand bottom row box: {"w":342,"h":78,"docTop":790}
 - phone bidding: bidding bar width: 342
 - phone bidding: play bar width: 0
 - ASSERT phone: 20 hand cards at the award: "ok"
 - phone award: both hand rows visible: {"top":true,"bottom":true}
 - ASSERT phone award: both hand rows are visible: "ok"
-- phone 390 award (M2): kitty/multiplier boxes: {"vw":390,"scrollW":390,"kitty":{"left":24,"top":347,"right":150,"bottom":423,"w":126},"multi":{"left":158,"top":333,"right":366,"bottom":438,"w":208}}
+- phone 390 award (M2): kitty/multiplier boxes: {"vw":390,"scrollW":390,"kitty":{"left":24,"top":346,"right":150,"bottom":422,"w":126},"multi":{"left":158,"top":332,"right":366,"bottom":437,"w":208}}
 - ASSERT phone 390 award (M2): kitty and multiplier boxes rendered: "ok"
 - ASSERT phone 390 award (M2): kitty and multiplier share one row (vertical overlap 76.0px): "ok"
 - ASSERT phone 390 award (M2): no horizontal overflow: "ok"
 - phone 390 award (M3): badge art/label vs seat text offenders: []
 - ASSERT phone 390 award (M3): badges clear of all seat text: "ok"
+- phone 390 award: rival badge slots (F5): [{"seat":1,"badgeLeft":86,"portraitRight":80,"artSize":"28x28","labelFontSize":"8px","sideBySide":true},{"seat":2,"badgeLeft":324,"portraitRight":318,"artSize":"28x28","labelFontSize":"8px","sideBySide":true}]
+- ASSERT F5 seat 1: badge sits beside the portrait (badge left 86 ≥ portrait right 80): "ok"
+- ASSERT F5 seat 1: rival badge label keeps 8px: "ok"
+- ASSERT F5 seat 2: badge sits beside the portrait (badge left 324 ≥ portrait right 318): "ok"
+- ASSERT F5 seat 2: rival badge label keeps 8px: "ok"
 - phone award: scrollWidth: 390
 - phone award: innerWidth: 390
 - ASSERT phone award: documentElement.scrollWidth <= innerWidth: "ok"
-- phone award: page height (scrollHeight): 1013
-- phone award: play bar document-top 903 (viewport 844): "starts below the fold"
-- phone award: hand top row box: {"w":342,"h":78,"docTop":715}
-- phone award: hand bottom row box: {"w":342,"h":78,"docTop":817}
+- phone award: page height (scrollHeight): 1012
+- phone award: play bar document-top 902 (viewport 844): "starts below the fold"
+- phone award: hand top row box: {"w":342,"h":78,"docTop":714}
+- phone award: hand bottom row box: {"w":342,"h":78,"docTop":816}
 - phone award: bidding bar width: 0
 - phone award: play bar width: 342
-- phone 390 award (m7): seat frame bottom vs lifted card top: {"seatBottom":684.8,"cardTop":692.8,"cardId":"joker:red","lifted":true}
+- phone 390 award (m7): seat frame bottom vs lifted card top: {"seatBottom":683.8,"cardTop":691.8,"cardId":"joker:red","lifted":true}
 - ASSERT phone 390 award (m7): a top-row card (joker:red) is lifted: "ok"
 - ASSERT phone 390 award (m7): lifted card clears the seat frame by 8.0px: "ok"
+- phone 390 award, bottom-row card pressed (F4): lifted bottom-row card + corner sweep: {"offender":null}
+- ASSERT phone 390 award, bottom-row card pressed (F4): every top-row corner index hit-tests to its own card: "ok"
 - phone long lead: lead card count: 6
 - ASSERT phone: the 6+ card lead is shown: "ok"
 - phone long lead: scrollWidth: 390
 - phone long lead: innerWidth: 390
 - ASSERT phone long lead: documentElement.scrollWidth <= innerWidth: "ok"
-- phone long lead: page height (scrollHeight): 886
-- phone long lead: play bar document-top 775 (viewport 844): "starts in view"
-- phone long lead: hand top row box: {"w":342,"h":78,"docTop":689}
-- phone long lead: hand bottom row box: {"w":0,"h":0,"docTop":42}
+- phone long lead: page height (scrollHeight): 885
+- phone long lead: play bar document-top 774 (viewport 844): "starts in view"
+- phone long lead: hand top row box: {"w":342,"h":78,"docTop":688}
+- phone long lead: hand bottom row box: {"w":0,"h":0,"docTop":41}
 - phone long lead: bidding bar width: 0
 - phone long lead: play bar width: 342
 - ASSERT phone bomb response: Hint selected both jokers: "ok"
@@ -123,24 +169,24 @@
 - phone bomb response: scrollWidth: 390
 - phone bomb response: innerWidth: 390
 - ASSERT phone bomb response: documentElement.scrollWidth <= innerWidth: "ok"
-- phone bomb response: page height (scrollHeight): 886
-- phone bomb response: play bar document-top 775 (viewport 844): "starts in view"
-- phone bomb response: hand top row box: {"w":342,"h":78,"docTop":689}
-- phone bomb response: hand bottom row box: {"w":0,"h":0,"docTop":42}
+- phone bomb response: page height (scrollHeight): 885
+- phone bomb response: play bar document-top 774 (viewport 844): "starts in view"
+- phone bomb response: hand top row box: {"w":342,"h":78,"docTop":688}
+- phone bomb response: hand bottom row box: {"w":0,"h":0,"docTop":41}
 - phone bomb response: bidding bar width: 0
 - phone bomb response: play bar width: 342
 - ASSERT guest mode active: "ok"
-- phone 360 bidding (M2): kitty/multiplier boxes: {"vw":360,"scrollW":360,"kitty":{"left":24,"top":367,"right":150,"bottom":443,"w":126},"multi":{"left":158,"top":352,"right":336,"bottom":457,"w":178}}
+- phone 360 bidding (M2): kitty/multiplier boxes: {"vw":360,"scrollW":360,"kitty":{"left":24,"top":366,"right":150,"bottom":442,"w":126},"multi":{"left":158,"top":351,"right":336,"bottom":456,"w":178}}
 - ASSERT phone 360 bidding (M2): kitty and multiplier boxes rendered: "ok"
 - ASSERT phone 360 bidding (M2): kitty and multiplier share one row (vertical overlap 76.0px): "ok"
 - ASSERT phone 360 bidding (M2): no horizontal overflow: "ok"
-- phone 360 award (M2): kitty/multiplier boxes: {"vw":360,"scrollW":360,"kitty":{"left":24,"top":367,"right":150,"bottom":443,"w":126},"multi":{"left":158,"top":352,"right":336,"bottom":457,"w":178}}
+- phone 360 award (M2): kitty/multiplier boxes: {"vw":360,"scrollW":360,"kitty":{"left":24,"top":366,"right":150,"bottom":442,"w":126},"multi":{"left":158,"top":351,"right":336,"bottom":456,"w":178}}
 - ASSERT phone 360 award (M2): kitty and multiplier boxes rendered: "ok"
 - ASSERT phone 360 award (M2): kitty and multiplier share one row (vertical overlap 76.0px): "ok"
 - ASSERT phone 360 award (M2): no horizontal overflow: "ok"
 - phone 360 award (M3): badge art/label vs seat text offenders: []
 - ASSERT phone 360 award (M3): badges clear of all seat text: "ok"
-- phone 360 award (m7): seat frame bottom vs lifted card top: {"seatBottom":704.5,"cardTop":712.5,"cardId":"joker:red","lifted":true}
+- phone 360 award (m7): seat frame bottom vs lifted card top: {"seatBottom":703.5,"cardTop":711.5,"cardId":"joker:red","lifted":true}
 - ASSERT phone 360 award (m7): a top-row card (joker:red) is lifted: "ok"
 - ASSERT phone 360 award (m7): lifted card clears the seat frame by 8.0px: "ok"
 
@@ -150,6 +196,8 @@
 - zh-Hant: html lang / data-locale: {"lang":"zh-Hant","dataLocale":"zh-Hant"}
 - zh-Hant: lobby card title: "鬥地主"
 - ASSERT lobby card title equals 鬥地主: "ok"
+- zh-Hant: lobby cover decode + paint (F4): {"naturalWidth":768,"opaqueRatio":1,"distinctShades":444}
+- ASSERT zh-Hant: the painted crown-and-wheat cover is visible (opaque 1, 444 distinct shades): "ok"
 - zh-Hant: raw message keys on bidding page: []
 - ASSERT no raw message keys on the zh-Hant bidding page: "ok"
 - zh-Hant: bidding caption: "出價最高者成為地主並取走底牌 · 出價 3 立即結束叫分"
@@ -170,6 +218,8 @@
 - zh-Hans: html lang / data-locale: {"lang":"zh-Hans","dataLocale":"zh-Hans"}
 - zh-Hans: lobby card title: "斗地主"
 - ASSERT lobby card title equals 斗地主: "ok"
+- zh-Hans: lobby cover decode + paint (F4): {"naturalWidth":768,"opaqueRatio":1,"distinctShades":444}
+- ASSERT zh-Hans: the painted crown-and-wheat cover is visible (opaque 1, 444 distinct shades): "ok"
 - zh-Hans: raw message keys on bidding page: []
 - ASSERT no raw message keys on the zh-Hans bidding page: "ok"
 - zh-Hans: bidding caption: "出价最高者成为地主并取走底牌 · 出价 3 立即结束叫分"
@@ -190,6 +240,8 @@
 - ja: html lang / data-locale: {"lang":"ja","dataLocale":"ja"}
 - ja: lobby card title: "闘地主"
 - ASSERT lobby card title equals 闘地主: "ok"
+- ja: lobby cover decode + paint (F4): {"naturalWidth":768,"opaqueRatio":1,"distinctShades":444}
+- ASSERT ja: the painted crown-and-wheat cover is visible (opaque 1, 444 distinct shades): "ok"
 - ja: raw message keys on bidding page: []
 - ASSERT no raw message keys on the ja bidding page: "ok"
 - ja: bidding caption: "最高入札者が地主になりキティを取ります · 3 の入札で即終了"
@@ -207,14 +259,3 @@
 - ja result (M3): badge art/label vs seat text offenders: []
 - ASSERT ja result (M3): badges clear of all seat text: "ok"
 - ASSERT ja: no horizontal overflow at the result: "ok"
-
-## 1c. Big Two before vs after2 pixel diff (M5 re-proof, tolerance 0)
-
-- big-two before vs after2 desktop-hand-717.png: {"differingPixels":0,"pixels":1024000}
-- ASSERT big-two desktop-hand-717.png: 0 differing pixels (Landlord CSS cannot touch Big Two): "ok"
-- big-two before vs after2 desktop-stake.png: {"differingPixels":0,"pixels":1024000}
-- ASSERT big-two desktop-stake.png: 0 differing pixels (Landlord CSS cannot touch Big Two): "ok"
-- big-two before vs after2 phone-hand-717.png: {"differingPixels":0,"pixels":329160}
-- ASSERT big-two phone-hand-717.png: 0 differing pixels (Landlord CSS cannot touch Big Two): "ok"
-- big-two before vs after2 phone-stake.png: {"differingPixels":0,"pixels":329160}
-- ASSERT big-two phone-stake.png: 0 differing pixels (Landlord CSS cannot touch Big Two): "ok"

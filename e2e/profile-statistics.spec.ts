@@ -68,7 +68,7 @@ const EMPTY_STATISTICS = {
 };
 
 async function interceptStatistics(page: Page, fixture: unknown): Promise<void> {
-	await page.route('**/api/profile/statistics', async (route) => {
+	await page.route(/\/api\/profile\/statistics(\?|$)/, async (route) => {
 		await route.fulfill({ json: fixture });
 	});
 }
@@ -135,7 +135,7 @@ test.describe('Player Statistics Dashboard', () => {
 
 	test('recovers from a failed request and focuses the heading after retry', async ({ page }) => {
 		let requestCount = 0;
-		await page.route('**/api/profile/statistics', async (route) => {
+		await page.route(/\/api\/profile\/statistics(\?|$)/, async (route) => {
 			requestCount += 1;
 			if (requestCount === 1) {
 				await route.fulfill({ status: 500, json: { error: 'Statistics unavailable' } });

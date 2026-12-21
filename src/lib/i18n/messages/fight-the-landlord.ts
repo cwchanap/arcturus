@@ -102,7 +102,7 @@ export const LANDLORD_MESSAGES = defineMessages({
 		rulesBidding:
 			'Each seat bids 1–3 in turn or passes; a positive bid must beat the current high bid. Bid 3 ends bidding at once; otherwise the highest bidder after all three seats acted becomes the Landlord, takes the three kitty cards and leads first. If every seat passes, the hand is thrown in and a new deal starts at the same stake.',
 		rulesCombosIntro:
-			'A response must use the same number of cards and a higher main strength in the same category. A bomb beats every non-bomb play; only a higher bomb or the rocket beats a bomb.',
+			'A response must use the same number of cards and a higher main strength in the same category. A bomb beats any ordinary combination; a higher bomb beats a lower bomb; the rocket (both jokers) beats everything, including any bomb.',
 		rulesCombosOrder:
 			'The categories below are a reference list, not a ranking — ordinary categories never beat one another; only bombs and the rocket rise above them.',
 		rulesSingleDesc:
@@ -122,7 +122,7 @@ export const LANDLORD_MESSAGES = defineMessages({
 		rulesFourTwoSinglesDesc: 'Four of a kind plus two single cards of other ranks.',
 		rulesFourTwoPairsDesc: 'Four of a kind plus two pairs of other ranks.',
 		rulesBombDesc:
-			'Four cards of one rank — beats every non-bomb play; a higher bomb beats a lower bomb.',
+			'Four cards of one rank — beats any ordinary combination; a higher bomb beats a lower bomb.',
 		rulesRocketDesc: 'Black Joker + Red Joker — beats everything, including any bomb.',
 		rulesPassing:
 			'You cannot pass on your own lead. When the other two seats pass in a row the trick clears, and the last player to play leads anything.',
@@ -224,7 +224,7 @@ export const LANDLORD_MESSAGES = defineMessages({
 		rulesBidding:
 			'三家輪流叫分 1–3 或過牌，正面叫分必須高於目前最高叫分。叫 3 立即結束叫分；否則三家叫完後，出價最高者成為地主，取走三張底牌並首先出牌。若三家皆過牌，本局作廢，以相同注碼另開一局。',
 		rulesCombosIntro:
-			'跟牌必須使用相同張數，並以同牌型中更高的主體點數蓋過領出。炸彈可蓋過任何非炸彈牌型；只有更大的炸彈或火箭能蓋過炸彈。',
+			'跟牌必須使用相同張數，並以同牌型中更高的主體點數蓋過領出。炸彈可蓋過任何普通牌型；更大的炸彈可蓋過較小的炸彈；火箭（兩張鬼牌）勝過一切，包括炸彈。',
 		rulesCombosOrder: '下列牌型僅為一覽，彼此不分強弱；只有炸彈與火箭能勝過它們。',
 		rulesSingleDesc: '單張——點數較大者勝；2 大於 A，紅色鬼牌最大。',
 		rulesPairDesc: '同點數的兩張牌——點數較大者勝。',
@@ -238,7 +238,7 @@ export const LANDLORD_MESSAGES = defineMessages({
 		rulesAirplanePairsDesc: '飛機帶與三張組數相同的一對翅膀；翅膀不可使用主體點數。',
 		rulesFourTwoSinglesDesc: '四張同點數加兩張其他點數的單張。',
 		rulesFourTwoPairsDesc: '四張同點數加兩組其他點數的對子。',
-		rulesBombDesc: '四張同點數——蓋過任何非炸彈牌型；更大的炸彈可蓋過較小的炸彈。',
+		rulesBombDesc: '四張同點數——蓋過任何普通牌型；更大的炸彈可蓋過較小的炸彈。',
 		rulesRocketDesc: '黑鬼牌加紅鬼牌——勝過一切，包括炸彈。',
 		rulesPassing: '自己領出時不能過牌。其餘兩家連續過牌後，該輪結束，由最後出牌者領出任意牌型。',
 		rulesSpring:
@@ -338,7 +338,7 @@ export const LANDLORD_MESSAGES = defineMessages({
 		rulesBidding:
 			'三家轮流叫分 1–3 或过牌，正面叫分必须高于目前最高叫分。叫 3 立即结束叫分；否则三家叫完后，出价最高者成为地主，取走三张底牌并首先出牌。若三家皆过牌，本局作废，以相同注码另开一局。',
 		rulesCombosIntro:
-			'跟牌必须使用相同张数，并以同牌型中更高的主体点数盖过领出。炸弹可盖过任何非炸弹牌型；只有更大的炸弹或火箭能盖过炸弹。',
+			'跟牌必须使用相同张数，并以同牌型中更高的主体点数盖过领出。炸弹可盖过任何普通牌型；更大的炸弹可盖过较小的炸弹；火箭（两张鬼牌）胜过一切，包括炸弹。',
 		rulesCombosOrder: '下列牌型仅为一览，彼此不分强弱；只有炸弹与火箭能胜过它们。',
 		rulesSingleDesc: '单张——点数较大者胜；2 大于 A，红色鬼牌最大。',
 		rulesPairDesc: '同点数的两张牌——点数较大者胜。',
@@ -352,7 +352,7 @@ export const LANDLORD_MESSAGES = defineMessages({
 		rulesAirplanePairsDesc: '飞机带与三张组数相同的一对翅膀；翅膀不可使用主体点数。',
 		rulesFourTwoSinglesDesc: '四张同点数加两张其他点数的单张。',
 		rulesFourTwoPairsDesc: '四张同点数加两组其他点数的对子。',
-		rulesBombDesc: '四张同点数——盖过任何非炸弹牌型；更大的炸弹可盖过较小的炸弹。',
+		rulesBombDesc: '四张同点数——盖过任何普通牌型；更大的炸弹可盖过较小的炸弹。',
 		rulesRocketDesc: '黑鬼牌加红鬼牌——胜过一切，包括炸弹。',
 		rulesPassing: '自己领出时不能过牌。其余两家连续过牌后，该轮结束，由最后出牌者领出任意牌型。',
 		rulesSpring:
@@ -455,7 +455,7 @@ export const LANDLORD_MESSAGES = defineMessages({
 		rulesBidding:
 			'各プレイヤーは順に 1–3 を入札するかパスします。正の入札は現在の最高入札を超える必要があります。3 の入札で即終了し、それ以外は 3 人の入札が終わった時点で最高入札者が地主になり、底札 3 枚を取って最初に出します。全員がパスした場合はこの局を流し、同じステークスで配り直します。',
 		rulesCombosIntro:
-			'応答はリードと同じ枚数で、同じ役の中でより強い主数字を超える必要があります。ボムはボム以外のすべての役を超え、ボムを超えられるのはより強いボムかロケットだけです。',
+			'応答はリードと同じ枚数で、同じ役の中でより強い主数字を超える必要があります。ボムは通常の役をすべて超え、より強いボムは弱いボムを超えます。ロケット（両ジョーカー）はボムを含むすべてを超えます。',
 		rulesCombosOrder:
 			'以下の役は一覧であり、互いに強弱の順序はありません。ボムとロケットだけがこれらすべての上です。',
 		rulesSingleDesc:
@@ -473,8 +473,7 @@ export const LANDLORD_MESSAGES = defineMessages({
 			'エアプレーン＋トリプル数と同じ組数のペアの翼。翼は主数字を使えません。',
 		rulesFourTwoSinglesDesc: 'フォーカード＋他の数字のシングル 2 枚。',
 		rulesFourTwoPairsDesc: 'フォーカード＋他の数字のペア 2 組。',
-		rulesBombDesc:
-			'同じ数字 4 枚——ボム以外のすべての役を超えます。より強いボムは弱いボムを超えます。',
+		rulesBombDesc: '同じ数字 4 枚——通常の役をすべて超えます。より強いボムは弱いボムを超えます。',
 		rulesRocketDesc: '黒のジョーカー＋赤のジョーカー——ボムを含むすべてを超えます。',
 		rulesPassing:
 			'自分のリードではパスできません。他の 2 人が続けてパスするとトリックは流れ、最後に出したプレイヤーが任意の役でリードします。',

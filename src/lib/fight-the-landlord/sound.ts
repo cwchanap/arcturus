@@ -9,7 +9,8 @@ import { createSynth, noise, tone, type AudioContextLike, type Voice } from '../
 
 export type LandlordSfx = 'deal' | 'play' | 'pass' | 'bomb' | 'rocket' | 'win' | 'lose';
 
-// Melodic anchors: the win climbs a bright C major, the lose sinks to a low A.
+// Melodic anchors: the win climbs a bright C major; the lose sinks through
+// the low-A anchor down to E3.
 const C5 = 523.25;
 const E5 = 659.26;
 const G5 = 783.99;
@@ -49,7 +50,7 @@ export const SFX_RECIPES: Record<LandlordSfx, Voice[]> = {
 		tone(G5, 0.18, 0.13, 0.17, 'square'),
 		tone(C6, 0.27, 0.45, 0.22, 'triangle'),
 	],
-	// Chips surrendered: two sine tones sinking to that low A.
+	// Chips surrendered: two sine tones sinking from the low A to E3.
 	lose: [tone(E4, 0, 0.22, 0.18, 'sine', A3), tone(A3, 0.2, 0.42, 0.16, 'sine', E3)],
 };
 

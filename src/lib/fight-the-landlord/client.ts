@@ -41,6 +41,7 @@ import {
 	redeal,
 	selectStake,
 	stakeError,
+	type MultiplierBreakdown,
 	type TableSession,
 } from './table';
 import type {
@@ -173,6 +174,7 @@ export function createLandlordClient(deps: LandlordClientDependencies): void {
 	const resultEl = document.getElementById('fight-the-landlord-result');
 	const resultWinnerEl = document.getElementById('fight-the-landlord-result-winner');
 	const resultCountsEl = document.getElementById('fight-the-landlord-result-counts');
+	const resultMultiplierEl = document.getElementById('fight-the-landlord-result-multiplier');
 	const resultDeltaEl = document.getElementById('fight-the-landlord-result-delta');
 	const resultBalanceEl = document.getElementById('fight-the-landlord-result-balance');
 	const handBottomEl = document.getElementById('fight-the-landlord-hand-bottom');
@@ -260,6 +262,15 @@ export function createLandlordClient(deps: LandlordClientDependencies): void {
 
 	function comboLabel(category: LandlordComboCategory): string {
 		return t(LANDLORD_CATEGORY_KEYS[category]);
+	}
+
+	/** The multiplier chips: bid, then every non-1 factor in play order. */
+	function multiplierChipTexts(breakdown: MultiplierBreakdown): string[] {
+		const chips: string[] = [t('bubbleBid', { bid: breakdown.bid })];
+		if (breakdown.bombFactor > 1) chips.push(`💣 ×${breakdown.bombFactor}`);
+		if (breakdown.landlordFactor > 1) chips.push(`👑 ×${breakdown.landlordFactor}`);
+		if (breakdown.springFactor > 1) chips.push(`🌸 ×${breakdown.springFactor}`);
+		return chips;
 	}
 
 	function clearBotTimer(): void {
@@ -603,12 +614,16 @@ export function createLandlordClient(deps: LandlordClientDependencies): void {
 			const card = lead?.play.cards[index];
 			if (lead && card) {
 				setSlotState(slot, 'card', toSlotCard(card));
+				// The slots are generic <div>s: ARIA ignores an aria-label on
+				// them, so each named slot also presents as an image.
+				slot.setAttribute('role', 'img');
 				slot.setAttribute('aria-label', getLandlordCardName(locale, card));
 			} else {
 				// Unused lead slots disappear entirely (never dashed "?"
 				// placeholders); the fixed-height lead band keeps its shape and
 				// the played combination stays centred.
 				setSlotState(slot, 'hidden');
+				slot.removeAttribute('role');
 				slot.removeAttribute('aria-label');
 			}
 		}
@@ -638,9 +653,12 @@ export function createLandlordClient(deps: LandlordClientDependencies): void {
 			const card = revealed?.[index];
 			if (card) {
 				setSlotState(slot, 'card', toSlotCard(card));
+				// Generic div: the name needs role="img" to be announced.
+				slot.setAttribute('role', 'img');
 				slot.setAttribute('aria-label', getLandlordCardName(locale, card));
 			} else {
 				setSlotState(slot, 'facedown');
+				slot.removeAttribute('role');
 				slot.removeAttribute('aria-label');
 			}
 		}
@@ -660,12 +678,8 @@ export function createLandlordClient(deps: LandlordClientDependencies): void {
 		}
 		if (multiplierTotalEl) multiplierTotalEl.textContent = `×${breakdown.total}`;
 		if (multiplierChipsEl) {
-			const chips: string[] = [t('bubbleBid', { bid: breakdown.bid })];
-			if (breakdown.bombFactor > 1) chips.push(`💣 ×${breakdown.bombFactor}`);
-			if (breakdown.landlordFactor > 1) chips.push(`👑 ×${breakdown.landlordFactor}`);
-			if (breakdown.springFactor > 1) chips.push(`🌸 ×${breakdown.springFactor}`);
 			multiplierChipsEl.replaceChildren(
-				...chips.map((chip) => {
+				...multiplierChipTexts(breakdown).map((chip) => {
 					const span = root.ownerDocument.createElement('span');
 					span.className = 'll-multiplier-chip';
 					span.textContent = chip;
@@ -675,8 +689,12 @@ export function createLandlordClient(deps: LandlordClientDependencies): void {
 		}
 		if (multiplierCaptionEl) {
 			if (breakdown.capped) {
-				const role = breakdown.landlordFactor > 1 ? t('badgeLandlord') : t('badgeFarmer');
-				multiplierCaptionEl.textContent = `${t('multiplierCappedPrefix')} · ${role} ×${breakdown.landlordFactor}`;
+				// The Landlord's ×2 stays compact; a Farmer's ×1 adds nothing, so
+				// the normal Farmer caption follows the cap notice instead.
+				multiplierCaptionEl.textContent =
+					breakdown.landlordFactor > 1
+						? `${t('multiplierCappedPrefix')} · ${t('badgeLandlord')} ×${breakdown.landlordFactor}`
+						: `${t('multiplierCappedPrefix')} · ${t('multiplierFarmer')}`;
 			} else if (view!.phase === 'bidding') {
 				multiplierCaptionEl.textContent = t('multiplierBidding');
 			} else {
@@ -839,6 +857,19 @@ export function createLandlordClient(deps: LandlordClientDependencies): void {
 		}
 		if (resultDeltaEl) resultDeltaEl.textContent = formatLandlordNet(locale, finished.netDelta);
 		if (resultBalanceEl) resultBalanceEl.textContent = formatChips(finished.balance, locale);
+		// The banner announces the final breakdown together with the outcome
+		// (it lives inside the role="status" result region).
+		if (resultMultiplierEl) {
+			const breakdown = multiplierBreakdown(viewFor(finished.hand, 0));
+			resultMultiplierEl.textContent =
+				breakdown === null
+					? ''
+					: [
+							`×${breakdown.total}`,
+							...multiplierChipTexts(breakdown),
+							...(breakdown.capped ? [t('multiplierCappedPrefix')] : []),
+						].join(' · ');
+		}
 	}
 
 	function renderReadout(

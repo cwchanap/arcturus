@@ -1060,6 +1060,14 @@ const rivals = [
 			order: 3;
 			flex: 1 1 100%;
 		}
+		/* R16: the phone controls run the full content width. The shared dock
+		   (.shed-actions) is 100% wide, but these page-local bars shrink-to-fit
+		   inside it — which also silently disabled the compact Pass/Play
+		   basis-0 stretch from shedding-table.css. */
+		.ll-bidding-bar,
+		.ll-play-bar {
+			flex: 1 1 100%;
+		}
 		.ll-lead-line {
 			font-size: 12px;
 		}

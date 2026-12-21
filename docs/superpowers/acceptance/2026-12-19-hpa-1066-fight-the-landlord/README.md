@@ -1,6 +1,6 @@
-# HPA-1066 — Fight the Landlord acceptance evidence (task 7 part B + fix waves 1–2)
+# HPA-1066 — Fight the Landlord acceptance evidence (task 7 part B + fix waves 1–3)
 
-**Date:** 2026-12-19 (refreshed after fix wave 2) · **Game:** Fight the Landlord (`/games/fight-the-landlord`, guest + signed-in sessions) · **Branch:** `jack65786656/hpa-1066-fight-the-landlord-playable-table-with`
+**Date:** 2026-12-19 (refreshed after fix wave 3) · **Game:** Fight the Landlord (`/games/fight-the-landlord`, guest + signed-in sessions) · **Branch:** `jack65786656/hpa-1066-fight-the-landlord-playable-table-with`
 
 Captures and measurements only — mockup-parity judgement is the independent reviewer's. Every numeric check below is transcribed from [`numeric-checks.md`](./numeric-checks.md), the verbatim log of the final capture run (**130 assertions, 0 failures**).
 
@@ -15,7 +15,7 @@ Captures and measurements only — mockup-parity judgement is the independent re
 | File | Shows |
 | --- | --- |
 | `parity-desktop-bid.png` | Seed B at the human bidding turn — the `ddz-bid.jpg` state: face-down kitty top-centre, Shark's "🔔 1" + Maniac's "Pass" bubbles, ×1 with the bid chip top-right, slim empty lead band, fanned 17-card single-row hand with the jokers on the left, full card opacity. |
-| `parity-desktop-play.png` | Seed L at the bomb response (trick action 24) after Hint, before Play — the `ddz-play.jpg` state: the Maniac's bomb in the lead with its combo tag, ×12 with bid/bomb/👑 chips, both jokers raised, "Rocket beats Bomb.", face-up kitty, three badges, Pass/Hint/Play bar. **F1: captured at `scrollY = 0`** — the populated 4-card lead no longer pushes the play bar past the fold (bar bottom 793 ≤ 800, site header fully visible 0–81). |
+| `parity-desktop-play.png` | Seed L at the bomb response (trick action 24) after Hint, before Play — the `ddz-play.jpg` state: the Maniac's bomb in the lead with its combo tag, ×12 with bid/bomb/👑 chips, both jokers raised, "Rocket beats Bomb.", face-up kitty, three badges, Pass/Hint/Play bar. **F1: captured at `scrollY = 0`** — the populated 4-card lead no longer pushes the play bar past the fold (bar bottom 793 ≤ 800, site header fully visible 0–81). Re-shot after fix wave 3: the lead author/combo tag is now an in-flow label column (see §1a). |
 | `parity-desktop-award.png` (new) | Seed L at the award: 20-card single-row fan (jokers left) starting right of the your-seat plate, face-up kitty top-centre, three badges (Landlord + two Farmers), ×6 (bid 3 × Landlord 2). |
 | `compare-bid.png` | `ddz-bid.jpg` resized to 1280×800 (left) + `parity-desktop-bid.png` (right). |
 | `compare-play.png` | Same construction for the play moment. |
@@ -32,7 +32,15 @@ Numeric checks (play state): multiplier total `"×12"`; chips `["🔔 3","💣 �
 | Seed L award (20 cards) | 800 ≤ 800 | play bar bottom 750 ≤ 800 | one visual row (both row containers at y 548) · fan starts at x 223.7 ≥ seat plate right 209.7 (gap 14.0 px, overlap step 44.1 px) |
 | Seed L bomb response (F1, 4-card lead) | 800 ≤ 800 at `scrollY` 0 | play bar bottom **793 ≤ 800** · site header **0–81 fully visible** | — |
 
-`scrollWidth ≤ innerWidth` (1280) in every state; `parity-desktop-play.png` is shot at `scrollY = 0` right after the F1 assertion. The F1 fold keeps the desktop lead band slim by folding the author/combo tag into the band's top-left corner (out of flow), letting the card faces fill the band with no vertical padding and slimming the readout (~51 px recovered); the ≤700 px compact query restores the full R13 band, so phones are unchanged.
+`scrollWidth ≤ innerWidth` (1280) in every state; `parity-desktop-play.png` is shot at `scrollY = 0` right after the F1 assertion. The F1 fold keeps the desktop lead band slim by keeping the author/combo tag and the card band on one row (fix wave 3: the tag is an in-flow label COLUMN — see §1a; before that wave it was an out-of-flow overlay), letting the card faces fill the band with no vertical padding and slimming the readout (~51 px recovered); the ≤700 px compact query restores the full R13 band, so phones are unchanged.
+
+## 1a. Fix wave 3 — the lead label can no longer overlap the lead cards
+
+Fix wave 2's re-review found the out-of-flow desktop author/combo tag reserved NO horizontal space: at narrower desktop widths a long localized combo could overlap the centred cards (RED, pre-fix, measured: at 768 px the ja label `スリーカード＋ペア` ended at x 288.2 while the leftmost lead card began at x 243.2 — 45 px of overlap). Fix wave 3 makes the tag an in-flow label column of a one-row grid over the band (populated lead only): the cards centre in the remaining space, so label and cards can never intersect at any width, while the row height (and therefore the 1280×800 fold) is unchanged.
+
+- New committed spec test: `seed 5161 at 768 and 900: the ja lead label never intersects the lead cards` — a real 5-card triple+pair lead (played by hand from seed L's dealt 20-card hand) with the ja locale at 768 and 900 (desktop layout): the `.ll-lead-line` box and every visible lead card box have 0-area intersection. GREEN after the fix (scratch RED demonstrated before it, never committed).
+- Fold re-proof after the CSS change (capture-script F1 eval, bomb response, `scrollY` 0): `{"scrollY":0,"vh":800,"playBarBottom":793,"headerTop":0,"headerBottom":81}` — unchanged from wave 2. `parity-desktop-play.png` + `compare-play.png` re-shot (unscrolled); `parity-desktop-bid.png` / `parity-desktop-award.png` stayed byte-identical (empty lead → the new grid does not apply).
+- Workspace-only capture for the controller: `<WS>/shots/lead-900-ja.png` (900×800, ja populated 5-card lead with the long label).
 
 **F2 fan width (the 20-card award fan measured at real widths):** the fan step is derived from the hand row's own width (`container-type: inline-size` + `100cqi`; floor 22 px keeps every corner index visible) instead of the old `100vw` estimate that overflowed between ~700 and 1000 px.
 
@@ -118,6 +126,20 @@ Files per locale: `locale-<locale>-bidding.png` (seed L bidding turn), `locale-<
 ## 4. D1 before/after — signed-in Farmer (seed F, base 5, settle NOT routed; part-B run)
 
 Not re-run in the fix waves (settlement untouched; neither wave modified wallet or stats code). The part-B run's evidence stands: exactly one `POST /api/wallet/settle` (response 200), `user.chipBalance` 11330 → 11340, `game_stats` for `fight-the-landlord` +1 handsPlayed, +10 netProfit (rank 1 of 1 before and after). Note for reproduction: later e2e gate runs keep settling +10 per signed-in landlord/farmer run, so the live local-D1 rows drift past these figures (the header balance shown in the `after2`/`after3` Big Two captures was re-based to the 10,000-chip baseline of `big-two-before/` for the 0-px proofs).
+
+## Regression gates (fix wave 3, final tree)
+
+| Command | Result |
+| --- | --- |
+| `bunx playwright test e2e/fight-the-landlord.spec.ts` (run 1) | exit 0 — 8 passed (53.4s) |
+| `bunx playwright test e2e/fight-the-landlord.spec.ts` (run 2) | exit 0 — 8 passed (52.0s) |
+| `bunx playwright test e2e/fight-the-landlord.spec.ts e2e/big-two.spec.ts e2e/public-single-player-games.spec.ts e2e/profile-statistics.spec.ts` | exit 0 — 62 passed (2.3m) |
+| `bun test src/` | exit 0 — 3899 passed / 0 failed (208 files) |
+| `bun run lint` | exit 0 — 0 problems (max-warnings 0) |
+| `bun run format:check` | exit 0 — All matched files use Prettier code style! |
+| `bunx astro check` | exit 0 — 0 errors, 0 warnings, 111 pre-existing hints |
+| `bun run build` | exit 0 — Complete (not deployed) |
+| Big Two before ↔ after4 pixel diff ×4 pairs | 0 differing pixels each (`bounding box: n/a`) |
 
 ## Regression gates (fix wave 2, final tree)
 

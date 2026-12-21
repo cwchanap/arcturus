@@ -259,3 +259,46 @@
 - ja result (M3): badge art/label vs seat text offenders: []
 - ASSERT ja result (M3): badges clear of all seat text: "ok"
 - ASSERT ja: no horizontal overflow at the result: "ok"
+
+## Fix wave 3 (label column, folded/badge/label assertion tightening) — verbatim outputs
+
+Scratch RED (pre-fix CSS, never committed) — committed test `seed 5161 at 768 and 900: the ja
+lead label never intersects the lead cards`, ja locale, 5-card triple+pair lead:
+
+```
+Error: expect(received).toEqual(expected) // deep equality
+- Expected  - 1
++ Received  + 3
+- Array []
++ Array [
++   "lead card 0 (left 243.2) intersects the label line (right 288.2)",
++ ]
+1 failed
+```
+
+GREEN after the one-row grid label column (populated lead only):
+
+```
+✓ 5 [chromium] › e2e/fight-the-landlord.spec.ts:1074:2 › Fight the Landlord guest › seed 5161 at 768 and 900: the ja lead label never intersects the lead cards (7.7s)
+8 passed (53.4s)   (repeat run: 8 passed (52.0s))
+```
+
+F1 fold re-proof after the CSS change (capture script, bomb response, scrollY 0):
+
+```
+- F1 bomb response: fold at 1280×800: {"scrollY":0,"vh":800,"playBarBottom":793,"headerTop":0,"headerBottom":81}
+```
+
+The moved committed fold assertion now measures AT the selected-rocket checkpoint (after Hint,
+before Play) with raw rect values and passed in both full-spec runs (play bar bottom ≤ 800,
+header 0–81, scrollY 0).
+
+Big Two before ↔ after4 pixel diff (balance re-based 10,290 → 10,000 via the walkback helper
+first; fresh-load read confirmed 10,000):
+
+```
+desktop-hand-717: differing pixels: 0 of 1024000 (0.0000%)  bounding box: n/a (images identical)
+desktop-stake:    differing pixels: 0 of 1024000 (0.0000%)  bounding box: n/a (images identical)
+phone-hand-717:   differing pixels: 0 of 329160 (0.0000%)   bounding box: n/a (images identical)
+phone-stake:      differing pixels: 0 of 329160 (0.0000%)   bounding box: n/a (images identical)
+```

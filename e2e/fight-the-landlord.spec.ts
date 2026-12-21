@@ -196,6 +196,8 @@ async function gotoSignedInTable(page: Page): Promise<number> {
 
 /**
  * Every shown lead card is REALLY painted and named: its box is non-zero,
+ * nothing between the slot and the lead band hides it (opacity > 0,
+ * visibility, display — `elementFromPoint` alone can hit `opacity: 0`),
  * it lies inside the lead band, the centre of its exposed strip (the part
  * the DOM-later neighbour does not paint over) hit-tests back to the slot,
  * and the accessible name is the EXACT card name from the offline replay
@@ -229,8 +231,30 @@ async function assertLongLead(page: Page, expectedNames: string[]): Promise<void
 					rect.left + Math.min(strip / 2, rect.width / 2),
 					rect.top + rect.height / 2,
 				);
+				// `elementFromPoint` can still hit an `opacity: 0` element:
+				// demand every layer from the slot up to (and including) the
+				// lead band is actually visible.
+				const hiddenLayer = (() => {
+					let node: Element | null = slot;
+					while (node) {
+						const style = getComputedStyle(node);
+						if (
+							style.display === 'none' ||
+							style.visibility === 'hidden' ||
+							!(Number.parseFloat(style.opacity) > 0)
+						) {
+							return `${node.tagName.toLowerCase()}${
+								node.className.toString() ? `.${node.className.toString()}` : ''
+							} (${style.display} / ${style.visibility} / opacity ${style.opacity})`;
+						}
+						if (node === band) return null;
+						node = node.parentElement;
+					}
+					return 'the lead band is not among the slot ancestors';
+				})();
 				return {
 					label: slot.getAttribute('aria-label') ?? '',
+					hiddenLayer,
 					zeroBox: rect.width === 0 || rect.height === 0,
 					outsideBand:
 						bandRect === undefined ||
@@ -265,6 +289,10 @@ async function assertLongLead(page: Page, expectedNames: string[]): Promise<void
 			slot.hit,
 			`lead slot ${index} (${slot.label}) is not painted (elementFromPoint hit ${slot.hit})`,
 		).toBe('self');
+		expect(
+			slot.hiddenLayer,
+			`lead slot ${index} (${slot.label}) is not painted: ${slot.hiddenLayer}`,
+		).toBeNull();
 	}
 }
 
@@ -347,9 +375,10 @@ async function expectRocketAnswer(page: Page): Promise<void> {
  * into view (R16: the table is taller than the 390×844 viewport by design,
  * so vertical scrolling is acceptable and the fold may hide the dock).
  * "Visible" claims exactly: no horizontal clipping, the full root content
- * width, and the centre really hit-testing to the dock — not obscured by
- * a sticky header, footer or overlay. The dev-only Astro toolbar is
- * removed first.
+ * width, and every tappable point really hit-testing to the dock — the
+ * centre, the centre of every visible button inside it, and the four
+ * corners inset by 2 px — never obscured by a sticky header, footer or
+ * overlay. The dev-only Astro toolbar is removed first.
  */
 async function dockInViewOffender(page: Page, elementId: string): Promise<string | null> {
 	return page.evaluate((elementId) => {
@@ -370,9 +399,33 @@ async function dockInViewOffender(page: Page, elementId: string): Promise<string
 		if (rect.width < fullWidth - 4) {
 			return `#${elementId} is ${Math.round(rect.width)}px wide, expected its dock row's full ${fullWidth}px width`;
 		}
-		const hit = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
-		if (!hit || !(hit === el || el.contains(hit))) {
-			return `#${elementId} obscured by ${hit ? hit.className.toString() || hit.tagName : 'nothing'}`;
+		// The centre alone can stay clear while an overlay covers a button or
+		// an edge: probe the centre, every visible button's centre and the
+		// four corners inset by 2 px.
+		const points: Array<[number, number, string]> = [
+			[rect.left + rect.width / 2, rect.top + rect.height / 2, 'centre'],
+			[rect.left + 2, rect.top + 2, 'top-left corner'],
+			[rect.right - 2, rect.top + 2, 'top-right corner'],
+			[rect.left + 2, rect.bottom - 2, 'bottom-left corner'],
+			[rect.right - 2, rect.bottom - 2, 'bottom-right corner'],
+		];
+		for (const button of el.querySelectorAll('button')) {
+			if (button.hidden) continue;
+			const box = button.getBoundingClientRect();
+			if (box.width === 0 || box.height === 0) continue;
+			points.push([
+				box.left + box.width / 2,
+				box.top + box.height / 2,
+				`button "${button.textContent?.trim() ?? ''}" centre`,
+			]);
+		}
+		for (const [x, y, what] of points) {
+			const hit = document.elementFromPoint(x, y);
+			if (!hit || !(hit === el || el.contains(hit))) {
+				return `#${elementId} ${what} obscured by ${
+					hit ? hit.className.toString() || hit.tagName : 'nothing'
+				}`;
+			}
 		}
 		return null;
 	}, elementId);
@@ -383,7 +436,9 @@ type LandlordRole = 'landlord' | 'farmer';
 /**
  * The award's role presentation on every seat: role attribute, localized
  * label AND the actual badge artwork — the crown webp for the Landlord,
- * the farmer webp for each Farmer — each with a non-zero painted box.
+ * the farmer webp for each Farmer — each with a non-zero painted box that
+ * is actually painted (visibility, opacity) and fully loaded (`complete`
+ * with a decoded `naturalWidth`), so a hidden box or broken image fails.
  */
 async function assertRoleBadges(page: Page, roles: Record<0 | 1 | 2, LandlordRole>): Promise<void> {
 	for (const seat of [0, 1, 2] as const) {
@@ -399,15 +454,31 @@ async function assertRoleBadges(page: Page, roles: Record<0 | 1 | 2, LandlordRol
 			new RegExp(`/images/fight-the-landlord/badge-${role}\\.webp$`),
 		);
 	}
-	const painted = await page.evaluate(() =>
+	const offenders = await page.evaluate(() =>
 		([0, 1, 2] as const).map((seat) => {
 			const art = document.querySelector(`[data-seat="${seat}"] [data-badge-art]`);
-			const rect = art?.getBoundingClientRect();
-			return rect !== undefined && rect.width > 0 && rect.height > 0;
+			if (!(art instanceof HTMLImageElement)) {
+				return `seat ${seat} badge art is not an <img>`;
+			}
+			const rect = art.getBoundingClientRect();
+			if (rect.width === 0 || rect.height === 0) {
+				return `seat ${seat} badge art has no painted box`;
+			}
+			const style = getComputedStyle(art);
+			if (style.visibility === 'hidden') {
+				return `seat ${seat} badge art is visibility: hidden`;
+			}
+			if (!(Number.parseFloat(style.opacity) > 0)) {
+				return `seat ${seat} badge art has opacity ${style.opacity}`;
+			}
+			if (!art.complete || art.naturalWidth === 0) {
+				return `seat ${seat} badge art has not loaded (complete=${art.complete}, naturalWidth=${art.naturalWidth})`;
+			}
+			return null;
 		}),
 	);
-	for (const [seat, ok] of painted.entries()) {
-		expect(ok, `seat ${seat} badge art has no painted box`).toBe(true);
+	for (const [seat, offender] of offenders.entries()) {
+		expect(offender, `seat ${seat} badge art problem: ${offender}`).toBeNull();
 	}
 }
 
@@ -830,26 +901,11 @@ test.describe('Fight the Landlord signed in', () => {
 				.sort(),
 		);
 		expect(dealtNames).toHaveLength(17);
-		await page.locator('#fight-the-landlord-bid-pass').click();
-		// The Shark folds too: all three seats passed.
-		await expect(page.locator('#fight-the-landlord-readout')).toHaveText(
-			'All three seats passed — dealing a new hand.',
-			{ timeout: HUMAN_TURN_TIMEOUT },
-		);
-		await screenshot(page, 'landlord-all-passed');
-
-		// 1.2 s later the client redeals (normal randomness — the seeded draws
-		// ended with the first deal) back into bidding at the same stake. The
-		// bidding bar can STILL be visible from the old deal during the
-		// notice, so wait for the REDEAL itself. Two facts, race-free:
-		// 1. The bidding bar is re-SHOWN for the fresh deal — latched by a
-		//    page-side probe, because a bot can bid 3 (the engine awards on a
-		//    max bid at once) and resolve the whole new auction within ~450 ms,
-		//    hiding the bar again before a host-side poll could sample it.
-		// 2. The fresh deal reaches YOUR first turn — the bid buttons (auction
-		//    continues) or the Hint button (a bot's max bid already won it);
-		//    both are unlimited human-turn waits, so no timing race exists.
 		const dealtKey = dealtNames.join('|');
+		// The redeal can start the moment our Pass resolves and its bidding
+		// phase can be over within one 50 ms probe tick, so install the
+		// page-side bidding-bar latch BEFORE finishing our Pass — a slow
+		// screenshot must not be able to miss the short bidding phase.
 		await page.evaluate(
 			({ dealt }) => {
 				const w = window as typeof window & {
@@ -874,48 +930,73 @@ test.describe('Fight the Landlord signed in', () => {
 			},
 			{ dealt: dealtKey },
 		);
+		await page.locator('#fight-the-landlord-bid-pass').click();
+		// The Shark folds too: all three seats passed.
+		await expect(page.locator('#fight-the-landlord-readout')).toHaveText(
+			'All three seats passed — dealing a new hand.',
+			{ timeout: HUMAN_TURN_TIMEOUT },
+		);
+		await screenshot(page, 'landlord-all-passed');
+
+		// 1.2 s later the client redeals (normal randomness — the seeded draws
+		// ended with the first deal) back into bidding at the same stake. ONE
+		// bounded poll waits for ALL THREE facts TOGETHER, so none can race
+		// ahead of another:
+		// 1. the fresh deal really replaced the old 17 card names;
+		// 2. the fresh deal reached YOUR first turn (bid buttons, or the Hint
+		//    button when a bot's max bid already won the auction);
+		// 3. the probe LATCHED the bidding bar over the NEW card names — a bot
+		//    can bid 3 and resolve the whole new auction within ~450 ms,
+		//    hiding the bar again before any host-side sample could see it,
+		//    and this poll can only pass AFTER the probe's next 50 ms tick.
 		await expect
 			.poll(
 				async () => {
-					const state = await page.evaluate(() => ({
-						cardCount: document.querySelectorAll(
-							'#fight-the-landlord-hand button.landlord-card:not([hidden])',
-						).length,
-						names: [
+					const state = await page.evaluate(() => {
+						const w = window as typeof window & {
+							__llRedealProbe?: { sawBiddingBar: boolean };
+						};
+						const names = [
 							...document.querySelectorAll(
 								'#fight-the-landlord-hand button.landlord-card:not([hidden])',
 							),
 						]
 							.map((button) => button.getAttribute('aria-label') ?? '')
-							.sort()
-							.join('|'),
-						yourBidTurn: !(
-							document.getElementById('fight-the-landlord-bid-pass') as HTMLButtonElement | null
-						)?.disabled,
-						yourTrickTurn:
-							(document.getElementById('fight-the-landlord-hint') as HTMLButtonElement | null)
-								?.disabled === false,
-					}));
-					return (
-						state.cardCount === 17 &&
-						state.names !== dealtKey &&
-						(state.yourBidTurn || state.yourTrickTurn)
-					);
+							.sort();
+						return {
+							cardCount: names.length,
+							names: names.join('|'),
+							yourBidTurn: !(
+								document.getElementById('fight-the-landlord-bid-pass') as HTMLButtonElement | null
+							)?.disabled,
+							yourTrickTurn:
+								(document.getElementById('fight-the-landlord-hint') as HTMLButtonElement | null)
+									?.disabled === false,
+							sawBiddingBar: w.__llRedealProbe?.sawBiddingBar ?? false,
+						};
+					});
+					if (state.cardCount !== 17) {
+						return `fresh deal not on the table yet (${state.cardCount} visible cards)`;
+					}
+					if (state.names === dealtKey) {
+						return 'still the original deal';
+					}
+					if (!state.yourBidTurn && !state.yourTrickTurn) {
+						return 'fresh deal has not reached your first turn yet';
+					}
+					if (!state.sawBiddingBar) {
+						return 'bidding bar not yet observed for the fresh deal';
+					}
+					return 'ok';
 				},
 				{ timeout: HUMAN_TURN_TIMEOUT },
 			)
-			.toBe(true);
-		const sawBiddingBarAgain = await page.evaluate(
-			() =>
-				(window as typeof window & { __llRedealProbe?: { sawBiddingBar: boolean } }).__llRedealProbe
-					?.sawBiddingBar ?? false,
-		);
+			.toBe('ok');
 		await page.evaluate(() => {
 			(
 				window as typeof window & { __llRedealProbe?: { stop?: () => void } }
 			).__llRedealProbe?.stop?.();
 		});
-		expect(sawBiddingBarAgain, 'the redeal did not re-show the bidding bar').toBe(true);
 		await expect(page.locator('#fight-the-landlord-stake-readout')).toContainText(
 			'5 chips / point',
 		);

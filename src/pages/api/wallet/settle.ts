@@ -1,5 +1,9 @@
 import type { APIRoute } from 'astro';
 import {
+	createWalletAccountBinding,
+	WALLET_ACCOUNT_BINDING_HEADER,
+} from '../../../lib/wallet/account-binding';
+import {
 	settleWalletRound,
 	WalletSettlementDomainError,
 	type WalletSettlementErrorCode,
@@ -27,6 +31,14 @@ export function createPostHandler({
 	return async ({ locals, request }) => {
 		const userId = locals.session?.user.id ?? locals.user?.id;
 		if (!userId) return Response.json({ error: 'UNAUTHORIZED' }, { status: 401 });
+
+		const presentedBinding = request.headers.get(WALLET_ACCOUNT_BINDING_HEADER);
+		if (presentedBinding !== null) {
+			const secret = locals.env?.BETTER_AUTH_SECRET;
+			if (!secret || presentedBinding !== createWalletAccountBinding(userId, secret)) {
+				return Response.json({ error: 'SETTLEMENT_ACCOUNT_MISMATCH' }, { status: 409 });
+			}
+		}
 
 		const d1 = locals.env?.DB;
 		if (!d1) return Response.json({ error: 'DATABASE_UNAVAILABLE' }, { status: 500 });

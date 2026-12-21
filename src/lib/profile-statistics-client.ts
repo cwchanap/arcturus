@@ -1,3 +1,4 @@
+import { GAME_TYPES } from './game-stats/constants';
 import { parsePlayerStatisticsDashboard } from './profile-statistics-payload';
 import { renderPlayerStatisticsDashboard } from './profile-statistics-renderer';
 
@@ -41,7 +42,11 @@ export async function initPlayerStatisticsClient(
 		content.hidden = true;
 		root.setAttribute('aria-busy', 'true');
 		try {
-			const response = await fetchImpl('/api/profile/statistics', {
+			// Negotiate the catalog: the server filters to games this bundle
+			// recognizes, so mixed-version deploys never produce a payload the
+			// parser must reject wholesale.
+			const catalog = encodeURIComponent(GAME_TYPES.join(','));
+			const response = await fetchImpl(`/api/profile/statistics?games=${catalog}`, {
 				credentials: 'same-origin',
 				cache: 'no-store',
 				signal: AbortSignal.timeout(STATISTICS_REQUEST_TIMEOUT_MS),

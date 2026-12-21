@@ -15,6 +15,10 @@ import SoundToggle from '../components/SoundToggle.astro';
 import { formatChips, SHELL_MESSAGES } from '../lib/i18n/messages/common';
 import { getGameName } from '../lib/i18n/messages/games';
 import { createTranslator } from '../lib/i18n/translate';
+import {
+	createWalletAccountBinding,
+	WALLET_ACCOUNT_BINDING_META,
+} from '../lib/wallet/account-binding';
 
 interface Props {
 	title?: string;
@@ -48,12 +52,19 @@ const chipBalance = Number.isFinite(parsedChipBalance)
 		? 0
 		: null;
 const formattedChipBalance = chipBalance === null ? null : formatChips(chipBalance, locale);
+const walletAccountBinding =
+	user && Astro.locals.env?.BETTER_AUTH_SECRET
+		? createWalletAccountBinding(user.id, Astro.locals.env.BETTER_AUTH_SECRET)
+		: null;
 ---
 
 <html lang={locale} data-locale={locale}>
 	<head>
 		<meta charset="utf-8" />
 		<meta name="viewport" content="width=device-width" />
+		{walletAccountBinding && (
+			<meta name={WALLET_ACCOUNT_BINDING_META} content={walletAccountBinding} />
+		)}
 		<link rel="icon" type="image/svg+xml" href="/favicon.svg" />
 		<title>{title}</title>
 	</head>

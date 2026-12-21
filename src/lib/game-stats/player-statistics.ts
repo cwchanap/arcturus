@@ -47,6 +47,7 @@ function buildSummary(games: readonly PlayerGameStatistics[]): PlayerStatisticsS
 export function buildPlayerStatisticsDashboard(
 	rows: readonly PlayerStatisticsSourceRow[],
 	winsRanks: ReadonlyMap<GameType, number> = new Map(),
+	catalog: readonly GameType[] = GAME_TYPES,
 ): PlayerStatisticsDashboard {
 	const byGame = new Map<GameType, PlayerStatisticsSourceRow>();
 	for (const row of rows) {
@@ -60,7 +61,7 @@ export function buildPlayerStatisticsDashboard(
 		byGame.set(row.gameType, row);
 	}
 
-	const games = GAME_TYPES.map<PlayerGameStatistics>((gameType) => {
+	const games = catalog.map<PlayerGameStatistics>((gameType) => {
 		const row = byGame.get(gameType) ?? EMPTY_TOTALS;
 		return {
 			gameType,
@@ -92,16 +93,20 @@ export function createPlayerStatisticsService(
 	};
 
 	return {
-		async getPlayerStatisticsSummary(db: Database, userId: string) {
+		async getPlayerStatisticsSummary(db: Database, userId: string, catalog?: readonly GameType[]) {
 			const rows = await dependencies.getAllUserGameStats(db, userId);
-			return buildPlayerStatisticsDashboard(rows).summary;
+			return buildPlayerStatisticsDashboard(rows, new Map(), catalog).summary;
 		},
-		async getPlayerStatisticsDashboard(db: Database, userId: string) {
+		async getPlayerStatisticsDashboard(
+			db: Database,
+			userId: string,
+			catalog?: readonly GameType[],
+		) {
 			const [rows, ranks] = await Promise.all([
 				dependencies.getAllUserGameStats(db, userId),
 				dependencies.getBulkUserWinsRanks(db, userId),
 			]);
-			return buildPlayerStatisticsDashboard(rows, ranks);
+			return buildPlayerStatisticsDashboard(rows, ranks, catalog);
 		},
 	};
 }

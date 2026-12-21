@@ -35,22 +35,33 @@ const dashboardSchema = z
 	.object({ summary: summarySchema, games: z.array(gameSchema) })
 	.strict()
 	.superRefine((dashboard, context) => {
-		if (dashboard.games.length !== GAME_TYPES.length) {
-			context.addIssue({ code: 'custom', message: 'Expected every canonical game' });
-			return;
-		}
-
-		for (const [index, expected] of GAME_TYPES.entries()) {
-			const game = dashboard.games[index];
-			if (game?.gameType !== expected) {
-				context.addIssue({ code: 'custom', message: 'Games must use canonical order' });
-			}
-			if (game?.handsPlayed === 0 && game.winsRank !== null) {
+		for (const game of dashboard.games) {
+			if (game.handsPlayed === 0 && game.winsRank !== null) {
 				context.addIssue({ code: 'custom', message: 'Zero-hand games must be unranked' });
 			}
 		}
 	});
 
+const knownGameTypes = new Set<string>(GAME_TYPES);
+
+// Mixed-version deployments serve a catalog the bundle may not know (newer
+// server) or may partially know (rolled-back server). Unknown entries are
+// dropped and missing entries tolerated so one catalog diff never blanks the
+// whole dashboard; malformed entries for recognized games still fail closed.
+function dropUnknownGames(value: unknown): unknown {
+	if (!value || typeof value !== 'object' || Array.isArray(value)) return value;
+	const input = value as Record<string, unknown>;
+	if (!Array.isArray(input.games)) return value;
+	return {
+		...input,
+		games: input.games.filter((game) => {
+			if (!game || typeof game !== 'object') return true;
+			const gameType = (game as { gameType?: unknown }).gameType;
+			return typeof gameType !== 'string' || knownGameTypes.has(gameType);
+		}),
+	};
+}
+
 export function parsePlayerStatisticsDashboard(value: unknown): PlayerStatisticsDashboard {
-	return dashboardSchema.parse(value) as PlayerStatisticsDashboard;
+	return dashboardSchema.parse(dropUnknownGames(value)) as PlayerStatisticsDashboard;
 }

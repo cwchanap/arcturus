@@ -91,6 +91,34 @@ describe('buildPlayerStatisticsDashboard', () => {
 		expect(dashboard.summary.totalHands).toBe(0);
 	});
 
+	test('scopes a requested catalog and its aggregate to those games', () => {
+		const dashboard = buildPlayerStatisticsDashboard(
+			[
+				row({ gameType: 'baccarat', totalWins: 99, handsPlayed: 99, netProfit: 99 }),
+				row({ gameType: 'blackjack', totalWins: 3, handsPlayed: 4, netProfit: 20 }),
+				row({
+					gameType: 'fight-the-landlord',
+					totalWins: 1,
+					handsPlayed: 2,
+					netProfit: 8,
+				}),
+			],
+			new Map(),
+			['blackjack', 'fight-the-landlord'],
+		);
+
+		expect(dashboard.games.map((game) => game.gameType)).toEqual([
+			'blackjack',
+			'fight-the-landlord',
+		]);
+		expect(dashboard.summary).toMatchObject({
+			totalHands: 6,
+			totalWins: 4,
+			totalNetProfit: 28,
+			mostPlayedGame: 'blackjack',
+		});
+	});
+
 	test('throws on duplicate canonical rows', () => {
 		const blackjack = row({
 			gameType: 'blackjack',

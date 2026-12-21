@@ -12,7 +12,7 @@ import {
 } from '../wallet';
 import { LANDLORD_DECK, cardStrength } from './rules';
 import { createLandlordClient, initLandlordClient, landlordCardId, toSlotCard } from './client';
-import { STAKES } from './table';
+import { STAKES, multiplierBreakdown } from './table';
 import { analyzeTurn, createLandlordHand, viewFor } from './game';
 import { suggestAction as suggestHint } from './bots';
 import {
@@ -471,6 +471,19 @@ function celebrateSpy(): {
 /** Seeded LCG — the SAME stream the shared fixtures search on, so a found
     seed's deal is reproducible through the client's injected `random`. */
 const makeRng = makeRandom;
+
+/** The page's deal LCG — the exact closure the Playwright journey installs
+    on the Deal click (advance-then-return, 32-bit imul 1664525). It is a
+    DIFFERENT stream from `makeRandom`, so makeRng(5161) deals another hand
+    than the e2e seed-L deal; this helper lets a unit test replay the very
+    journey the spec pins. */
+function pageDealRng(seed: number): () => number {
+	let state = seed >>> 0;
+	return () => {
+		state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
+		return state / 4294967296;
+	};
+}
 
 /**
  * Manual fake timers: one entry per armed next-step (a 450 ms bot action or
@@ -1646,6 +1659,58 @@ describe('fight-the-landlord client — multiplier box', () => {
 		}
 	});
 
+	test('the seed-5161 guest Landlord journey pins the uncapped ×24 result breakdown', () => {
+		localStorage.clear();
+		installFetch();
+		const root = buildLandlordDOM(1000);
+		const timers = createTimers();
+		// The same deal and policy as the Playwright seed-L journey: the page's
+		// deal LCG, seat 0 raises to 3, then follows Hint.
+		const sim = simulateClientHand(pageDealRng(5161), hintAfterBid3)!;
+		const result = sim.hand.phase === 'result' ? sim.hand.result : null;
+		expect(result).not.toBe(null);
+		expect(result!.landlordSeat).toBe(0);
+		expect(result!.winningBid).toBe(3);
+		expect(result!.bombCount).toBe(2);
+		expect(result!.springKind).toBe('none');
+		try {
+			createLandlordClient({
+				root,
+				schedule: timers.schedule,
+				cancel: timers.cancel,
+				random: pageDealRng(5161),
+			});
+			stakeButton(5).click();
+			dealButton().click();
+			replaySim(sim, timers);
+			expect(resultEl().hidden).toBe(false);
+			// The Landlord win pays deltas[0] × stake = 24 × 5.
+			expect(resultPart('winner').textContent).toBe('The Landlord wins the hand! You win!');
+			expect(resultPart('delta').textContent).toBe('+120 chips');
+			// The banner itself carries the final breakdown (spec Result): bid 3,
+			// two bomb-likes (the Maniac's bomb answered by your rocket), the
+			// Landlord double — ×24, under the cap, no spring chip.
+			expect(resultMultiplierText()).toBe('×24 · 🔔 3 · 💣 ×4 · 👑 ×2');
+			expect(multiplierBox().hidden).toBe(false);
+			expect(multiplierTotal()).toBe('×24');
+			expect(multiplierChips()).toEqual(['🔔 3', '💣 ×4', '👑 ×2']);
+			expect(multiplierCaption()).toBe(
+				'bid × bombs × Landlord (pays or collects from both Farmers)',
+			);
+			// The result view's breakdown projection mirrors the banner exactly.
+			expect(multiplierBreakdown(viewFor(sim.hand, 0) as LandlordTurnView)).toEqual({
+				total: 24,
+				bid: 3,
+				bombFactor: 4,
+				landlordFactor: 2,
+				springFactor: 1,
+				capped: false,
+			});
+		} finally {
+			root.remove();
+		}
+	});
+
 	test('a Farmer capped run keeps the cap caption without a ×1 role tail', () => {
 		localStorage.clear();
 		installFetch();
@@ -2062,6 +2127,44 @@ describe('fight-the-landlord client — back/forward cache', () => {
 			expect(timers.pending()).toBe(0);
 			expect(stakeButton(1).disabled).toBe(true);
 			expect(outOfChipsEl().hidden).toBe(false);
+			expect(balanceEl().textContent).toBe('63 chips');
+		} finally {
+			root.remove();
+		}
+	});
+
+	test('a guest bankroll that no longer covers the stake drops an all-passed pause back to selection', () => {
+		localStorage.clear();
+		localStorage.setItem('fight-the-landlord-bankroll:anonymous', '1000');
+		installFetch();
+		const root = buildLandlordDOM(1000);
+		const timers = createTimers();
+		const passSim = simulateClientHand(SEED_ALL_PASS, alwaysPass)!;
+		try {
+			createLandlordClient({
+				root,
+				schedule: timers.schedule,
+				cancel: timers.cancel,
+				random: makeRng(SEED_ALL_PASS),
+			});
+			dealButton().click();
+			replaySim(passSim, timers);
+			expect(readoutEl().textContent).toContain('passed');
+			expect(timers.pending()).toBe(1);
+
+			fireLifecycle('pagehide');
+			localStorage.setItem('fight-the-landlord-bankroll:anonymous', '63');
+			fireLifecycle('pageshow', true);
+			// 63 chips cannot cover 64 × 1: the paused all-passed deal is dropped
+			// to stake selection instead of resuming into a balance below zero.
+			expect(boardEl().hidden).toBe(false);
+			expect(visibleCardIds()).toEqual([]);
+			expect(timers.pending()).toBe(0);
+			// Advancing past the redeal delay fires nothing: no redeal ever
+			// happens, the readout stays on the selection prompt.
+			timers.advance(1200);
+			expect(boardEl().hidden).toBe(false);
+			expect(readoutEl().textContent).toBe('Choose a stake, then deal.');
 			expect(balanceEl().textContent).toBe('63 chips');
 		} finally {
 			root.remove();

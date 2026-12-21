@@ -173,15 +173,21 @@ async function screenshot(
 }
 
 /** Pick a stake through the real board, then deal with whatever RNG is
- * installed. A click that lands before the table client hydrates is silently
- * lost (SSR paints the same states the client renders, so entry helpers can
- * return first) — press again until the client's own render confirms it. */
+ * installed. Readiness is the client's own hydration marker: the init render
+ * deliberately paints the same states SSR painted (a fresh selection even
+ * pre-selects the default stake), so no DOM state alone proves the table is
+ * interactive — the client stamps `data-landlord-client="ready"` after its
+ * first render. Once it has landed exactly ONE click reaches the hydrated
+ * listener — no retry, so a hydration regression fails loudly. */
 async function chooseStakeAndDeal(page: Page, stake: number): Promise<void> {
 	const stakeButton = page.locator(`button[data-stake="${stake}"]`);
-	await expect(async () => {
-		await stakeButton.click();
-		await expect(stakeButton).toHaveAttribute('aria-pressed', 'true');
-	}).toPass({ timeout: 15_000 });
+	await expect(page.locator('#fight-the-landlord-root')).toHaveAttribute(
+		'data-landlord-client',
+		'ready',
+	);
+	await stakeButton.click();
+	await expect(stakeButton).toHaveAttribute('aria-pressed', 'true');
+	await expect(page.locator('#fight-the-landlord-deal')).toBeEnabled();
 	await page.locator('#fight-the-landlord-deal').click();
 }
 

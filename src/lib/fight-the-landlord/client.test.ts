@@ -992,6 +992,7 @@ const SIX_STRAIGHT_IDS = [
 	'10:clubs',
 ];
 const SEED_BOMB_LEAD = 10; // seat 0 bids 3 and holds a K♠ bomb to lead
+const SEED_BOMB_VS_ROCKET_HINT = 572; // the Maniac bids 3; a rival bomb is answered by Hint's rocket
 const SEED_ALL_PASS = 319; // every seat passes the auction
 const SEED_FARMER_WIN = 6; // seat 0 passes, follows Hint, wins as a Farmer for +6 at stake 1
 const SEED_LANDLORD_WIN = 8; // seat 0 bids 3, follows Hint, wins for +6 at stake 1 (×30 at stake 5)
@@ -2141,6 +2142,45 @@ describe('fight-the-landlord client — bomb and rocket', () => {
 			expect(leadCardsEl().hasAttribute('data-burst')).toBe(false);
 			pressCard(visibleCardIds()[0]!);
 			expect(leadCardsEl().hasAttribute('data-burst')).toBe(false);
+		} finally {
+			root.remove();
+		}
+	});
+
+	test('hint answering a bomb with the rocket names the upset in the readout', () => {
+		localStorage.clear();
+		installFetch();
+		const root = buildLandlordDOM(1000);
+		const timers = createTimers();
+		try {
+			createLandlordClient({
+				root,
+				schedule: timers.schedule,
+				cancel: timers.cancel,
+				random: makeRng(SEED_BOMB_VS_ROCKET_HINT),
+			});
+			dealButton().click();
+			// Seed 572: the Maniac opens with the maximum bid 3, so one bot timer
+			// ends the auction and you play as a Farmer.
+			timers.advance(450);
+			// Follow Hint until a rival bomb sits on the lead at your turn, then
+			// Hint must select BOTH jokers and the readout must headline the
+			// upset — 'Rocket beats Bomb.', not the generic hint-pick text.
+			for (let turn = 0; turn < 40; turn += 1) {
+				if (hintButton().disabled) {
+					timers.advance(450);
+					continue;
+				}
+				if (leadCombo() !== 'Bomb') {
+					followHint();
+					continue;
+				}
+				hintButton().click();
+				expect(readoutEl().textContent).toBe('Rocket beats Bomb.');
+				expect([...pressedCardIds()].sort()).toEqual(['joker:black', 'joker:red']);
+				return;
+			}
+			throw new Error('seed 572 never faced a bomb lead');
 		} finally {
 			root.remove();
 		}

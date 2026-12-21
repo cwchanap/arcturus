@@ -992,9 +992,14 @@ export function createLandlordClient(deps: LandlordClientDependencies): void {
 		}
 		const check = checkAction(viewFor(session.hand, 0), action);
 		picker.replaceFromHint(action.type === 'play' ? action.cards : []);
+		const leadCombo = session.hand.trick.lead?.play.combo;
+		// A rocket answering a bomb is the readout's headline upset — it outranks
+		// the generic hint-pick text at the mockup's own moment.
 		message =
 			check.ok && check.combo !== null
-				? t('readoutHintPick', { combo: comboLabel(check.combo.category) })
+				? leadCombo?.category === 'bomb' && check.combo.category === 'rocket'
+					? t('readoutRocketBeatsBomb')
+					: t('readoutHintPick', { combo: comboLabel(check.combo.category) })
 				: null;
 		render();
 	});

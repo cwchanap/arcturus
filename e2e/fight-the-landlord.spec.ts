@@ -513,6 +513,64 @@ async function assertRoleBadges(page: Page, roles: Record<0 | 1 | 2, LandlordRol
 }
 
 /**
+ * M3: on every badged seat the badge art box and the badge label box must
+ * not intersect the seat's own name/status text boxes (the YOU plate, the
+ * rival name, the turn text, the bid/pass bubble) — intersection area 0
+ * per pair. The label box must also be really painted (non-zero), so a
+ * hidden or clipped label fails instead of passing vacuously.
+ */
+async function expectBadgesClearOfSeatText(page: Page): Promise<void> {
+	const offenders = await page.evaluate(() => {
+		const overlapArea = (a: DOMRect, b: DOMRect) =>
+			Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left)) *
+			Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top));
+		const offenders: string[] = [];
+		for (const seat of [0, 1, 2] as const) {
+			const seatEl = document.querySelector(`[data-seat="${seat}"]`);
+			if (!seatEl) {
+				offenders.push(`seat ${seat} is missing`);
+				continue;
+			}
+			const badge = seatEl.querySelector('[data-seat-badge]');
+			if (!badge || badge.hidden) continue;
+			const label = seatEl.querySelector('[data-badge-label]');
+			const labelBox = label?.getBoundingClientRect();
+			if (!labelBox || labelBox.width === 0 || labelBox.height === 0) {
+				offenders.push(`seat ${seat} badge label has no painted box`);
+			}
+			const parts = [
+				['art', seatEl.querySelector('[data-badge-art]')],
+				['label', label],
+			] as const;
+			const texts = [
+				...seatEl.querySelectorAll(
+					'.shed-you-badge, .ll-seat-name, [data-seat-turn], [data-seat-bubble]',
+				),
+			].filter((el) => {
+				const box = el.getBoundingClientRect();
+				return box.width > 0 && box.height > 0;
+			});
+			for (const [partName, part] of parts) {
+				if (!part) continue;
+				const partBox = part.getBoundingClientRect();
+				for (const text of texts) {
+					const overlap = overlapArea(partBox, text.getBoundingClientRect());
+					if (overlap > 0) {
+						offenders.push(
+							`seat ${seat} badge ${partName} covers seat text "${(
+								text.textContent ?? ''
+							).trim()}" by ${overlap.toFixed(1)}px²`,
+						);
+					}
+				}
+			}
+		}
+		return offenders;
+	});
+	expect(offenders).toEqual([]);
+}
+
+/**
  * Document-coordinate layout snapshot: the page height plus where each
  * dock STARTS relative to the viewport top while the page sits at its own
  * top — the fold evidence R16 asks the report to carry.
@@ -647,8 +705,22 @@ test.describe('Fight the Landlord guest', () => {
 		//    caption, and the lead still empty on your turn. --
 		await page.locator('#fight-the-landlord-bid-3').click();
 		// Role presentation end to end: attributes, labels and the ACTUAL
-		// crown/farmer artwork images, each with a painted box.
+		// crown/farmer artwork images, each with a painted box — and none of
+		// the three badges covering its seat's own name/status text (M3).
 		await assertRoleBadges(page, { 0: 'landlord', 1: 'farmer', 2: 'farmer' });
+		await expectBadgesClearOfSeatText(page);
+		// M1: the 20-card single-row fan starts right of the your-seat plate —
+		// the overlap step is computed over the hand's real width, so no card
+		// ever paints over the seat frame (badge, count or turn text).
+		const fanClearsSeat = await page.evaluate(() => {
+			const seat = document.querySelector('[data-seat="0"]')?.getBoundingClientRect();
+			const first = document
+				.querySelector('#fight-the-landlord-hand-top button.landlord-card:not([hidden])')
+				?.getBoundingClientRect();
+			if (!seat || !first) return null;
+			return { clears: first.left >= seat.right - 0.5, gap: first.left - seat.right };
+		});
+		expect(fanClearsSeat?.clears ?? false).toBe(true);
 		await expect(
 			page.locator('#fight-the-landlord-kitty-cards .card-slot[data-slot-state="card"]'),
 		).toHaveCount(3);
@@ -1070,6 +1142,8 @@ test.describe('Fight the Landlord phone portrait (390×844)', () => {
 		);
 		await expect(page.locator('#fight-the-landlord-hand-top')).toBeVisible();
 		await expect(page.locator('#fight-the-landlord-hand-bottom')).toBeVisible();
+		await expect(page.locator('[data-seat="0"] [data-seat-badge]')).toBeVisible();
+		await expectBadgesClearOfSeatText(page);
 		expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
 			390,
 		);

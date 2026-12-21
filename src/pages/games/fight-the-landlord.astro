@@ -646,6 +646,7 @@ const rivals = [
 	/* ---- Play surface: the textured emerald felt shared with Poker. The
 	   generic striped cabinet overlay is dropped: the felt is the artwork. */
 	.landlord-cabinet .tc-interior {
+		padding-bottom: 16px;
 		background:
 			radial-gradient(
 				ellipse at 50% 40%,
@@ -660,6 +661,12 @@ const rivals = [
 	.landlord-cabinet .tc-interior::after {
 		content: none;
 	}
+	/* M1: the shared cabinet's 14px all-round margin puts the page bottom at
+	   801px — one px past the 1280×800 fold. Drop only the bottom margin here;
+	   Big Two (and the shared stylesheet) keep theirs. */
+	.landlord-cabinet {
+		margin-bottom: 0;
+	}
 
 	/* ---- Stage: compact vertical bands that fit the reference viewports
 	   (1280×800, 390×844, 360×800) with the cabinet scrolled to the top.
@@ -669,8 +676,8 @@ const rivals = [
 		display: flex;
 		flex-direction: column;
 		align-items: center;
-		gap: 12px;
-		padding: 10px 0 6px;
+		gap: 8px;
+		padding: 10px 0 4px;
 	}
 	.ll-rivals {
 		display: flex;
@@ -709,6 +716,18 @@ const rivals = [
 		align-items: center;
 		line-height: 1;
 	}
+	/* Your own badge never rides the plate: it takes its own static line in
+	   the seat's flow (below the YOU circle on desktop, beside it in the
+	   phone's compact row), so neither the art nor the reachable text label
+	   can cover the seat's name/status text. */
+	.ll-hand-row .shed-you .ll-badge {
+		position: static;
+	}
+	/* m6: CJK turn labels must not wrap mid-word inside the narrow seat
+	   ("輪到出牌", "出番です"). */
+	.shed-seat-turn {
+		white-space: nowrap;
+	}
 	.ll-badge-art {
 		width: 44px;
 		height: 44px;
@@ -727,13 +746,16 @@ const rivals = [
 		text-shadow: 0 1px 2px rgba(0, 0, 0, 0.8);
 	}
 
-	/* ---- Centre band: kitty · lead · multiplier on one row (on phones the
-	   lead drops to its own full-width row below — see the compact query). ---- */
+	/* ---- Centre band (M4/R18): the kitty sits top-centre with the
+	   multiplier box pinned to the same top row's right edge; the lead band
+	   runs central below, full width. On phones the compact query restores
+	   R13 (row A kitty | multiplier, row B the lead). ---- */
 	.ll-centre {
+		position: relative;
 		display: flex;
+		flex-direction: column;
 		align-items: center;
-		justify-content: center;
-		gap: 16px;
+		gap: 8px;
 		width: 100%;
 		min-width: 0;
 	}
@@ -765,7 +787,20 @@ const rivals = [
 		align-items: center;
 		gap: 6px;
 		flex: 1 1 auto;
+		width: 100%;
 		min-width: 0;
+	}
+	/* While bidding there is no lead to show: the empty band collapses to a
+	   slim strip and the "— → —" placeholder line hides, so the hand, bars
+	   and caption keep the 1280×800 fold. Phones restore the full R13 band
+	   in the compact query below. */
+	.ll-lead-cards[data-lead-count='0'] {
+		height: auto;
+		min-height: 30px;
+		padding: 5px 12px;
+	}
+	.ll-lead:has(> .ll-lead-cards[data-lead-count='0']) > .ll-lead-line {
+		display: none;
 	}
 	.ll-lead-line {
 		display: flex;
@@ -842,6 +877,9 @@ const rivals = [
 
 	/* ---- Multiplier box: your seat's factor, chips and caption. ---- */
 	.ll-multiplier {
+		position: absolute;
+		top: 0;
+		right: 0;
 		display: flex;
 		flex-direction: column;
 		align-items: center;
@@ -880,6 +918,10 @@ const rivals = [
 		line-height: 1.4;
 		text-align: center;
 		color: var(--deco-muted);
+		/* m6: CJK captions break between words/punctuation, never mid-word
+		   ("…回収" stayed one word), with an emergency break fallback. */
+		word-break: keep-all;
+		overflow-wrap: anywhere;
 	}
 
 	/* ---- Hand: two explicit row containers, 10 slots each; strongest cards
@@ -893,19 +935,24 @@ const rivals = [
 		width: 100%;
 		min-width: 0;
 	}
+	/* M1: above the compact query the hand is ONE fanned row of up to 20
+	   cards (the two explicit row containers flow inline); the two-row phone
+	   layout is the compact query's business below. */
 	.ll-hand {
 		--ll-card-w: 78px;
 		width: 100%;
 		min-width: 0;
 		display: flex;
-		flex-direction: column;
-		gap: 18px;
+		flex-direction: row;
+		align-items: center;
+		justify-content: center;
+		gap: 0;
 		padding-top: 14px;
 	}
 	.ll-hand-row-line {
 		display: flex;
 		justify-content: center;
-		width: 100%;
+		width: auto;
 		min-width: 0;
 	}
 	.landlord-card {
@@ -928,11 +975,26 @@ const rivals = [
 				box-shadow 0.15s;
 		}
 	}
-	/* The step is the distance between card starts, so the overlap margin is
-	   step minus card width; the first card of each row keeps no negative
-	   margin by construction. */
-	.ll-hand-row-line .landlord-card + .landlord-card {
-		margin-left: calc(min(calc((100% - var(--ll-card-w)) / 9), 54px) - var(--ll-card-w));
+	/* Desktop fan step: the overlap spans the whole 20-card row — 19 steps
+	   over the hand's real width (the stage content caps at min(100vw − 64,
+	   1000), then the ~70px your-seat plate and its 14px gap leave the fan
+	   its box), capped at the 54 px fan step and floored at 22 px so every
+	   corner index stays visible. The first card of the second row container
+	   takes the same step, so both containers read as one continuous row that
+	   starts right of the plate; the phone query restores the per-row step
+	   and the zero first-card margin. */
+	.ll-hand-row-line .landlord-card + .landlord-card,
+	.ll-hand-row-line + .ll-hand-row-line > .landlord-card:first-child {
+		margin-left: calc(
+			max(min(calc((min(100vw - 64px, 1000px) - 162px) / 19), 54px), 22px) - var(--ll-card-w)
+		);
+	}
+	/* M5: the hand must stay readable while bidding — the shared disabled
+	   dimming (table-cabinet.css) is cancelled for the Landlord's own cards
+	   only; the disabled semantics (not focusable/clickable) stay. */
+	.landlord-card:disabled {
+		opacity: 1;
+		cursor: default;
 	}
 	.landlord-card:focus-visible {
 		outline: 2px solid var(--deco-brass-bright);
@@ -1043,11 +1105,15 @@ const rivals = [
 		   centre and reorder so row A = kitty | multiplier and row B = the
 		   lead band (author + combo tag + 20 slots) across the full width:
 		   a 20-card play then derives its step from ~300 px of band instead
-		   of the ~46 px it had sharing the centre row. Desktop keeps the
-		   single kitty · lead · multiplier row. */
+		   of the ~46 px it had sharing the centre row. M2: the multiplier
+		   box flexes to the remaining width of row A, so kitty + multiplier
+		   really share one row at 390 px and 360 px. */
 		.ll-centre {
+			position: static;
+			flex-direction: row;
 			flex-wrap: wrap;
 			justify-content: space-between;
+			align-items: center;
 			gap: 8px;
 		}
 		.ll-kitty {
@@ -1055,10 +1121,27 @@ const rivals = [
 		}
 		.ll-multiplier {
 			order: 2;
+			position: static;
+			flex: 1 1 0;
+			min-width: 0;
+			max-width: none;
+		}
+		.ll-multiplier-caption {
+			max-width: none;
 		}
 		.ll-lead {
 			order: 3;
 			flex: 1 1 100%;
+			width: auto;
+		}
+		/* Phone keeps the full R13 lead band and its "— → —" line. */
+		.ll-lead-cards[data-lead-count='0'] {
+			height: calc(var(--ll-lead-w) * 1.5 + 18px);
+			min-height: 0;
+			padding: 8px 12px;
+		}
+		.ll-lead:has(> .ll-lead-cards[data-lead-count='0']) > .ll-lead-line {
+			display: flex;
 		}
 		/* R16: the phone controls run the full content width. The shared dock
 		   (.shed-actions) is 100% wide, but these page-local bars shrink-to-fit
@@ -1077,11 +1160,34 @@ const rivals = [
 		}
 		.ll-hand {
 			--ll-card-w: 52px;
+			flex-direction: column;
 			gap: 24px;
-			padding-top: 16px;
+			/* m7: the 22 px lift needs clearance above the fan so a raised
+			   joker never touches the seat frame above the hand. */
+			padding-top: 26px;
+		}
+		.ll-hand-row-line {
+			width: 100%;
+		}
+		/* Two explicit rows: the per-row step returns, and the first card of
+		   the bottom row keeps no negative margin (the rows stack here). */
+		.ll-hand-row-line .landlord-card + .landlord-card {
+			margin-left: calc(min(calc((100% - var(--ll-card-w)) / 9), 54px) - var(--ll-card-w));
+		}
+		.ll-hand-row-line + .ll-hand-row-line > .landlord-card:first-child {
+			margin-left: 0;
 		}
 		/* The gap between rows makes room for the 22 px lift, so a lifted
 		   bottom-row card never covers the top row's corner indices. */
+		/* M3 (phones): the badge art shrinks on every seat so it neither
+		   covers the turn text nor hides the rival portraits. */
+		.ll-badge-art {
+			width: 28px;
+			height: 28px;
+		}
+		.ll-badge-label {
+			font-size: 7px;
+		}
 	}
 
 	/* 360 px: keep the header tools on one line even with the widest stake

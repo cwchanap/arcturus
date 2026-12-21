@@ -1300,6 +1300,18 @@ describe('fight-the-landlord client — card names', () => {
 			// No play has landed yet: every lead slot is hidden and anonymous.
 			for (const label of leadLabels()) expect(label).toBe(null);
 			for (const role of leadRoles()) expect(role).toBe(null);
+			// One played card puts one face-up lead slot up: role="img" plus
+			// the localized name; the unused slots stay anonymous (no label,
+			// no role).
+			const leadCardId = visibleCardIds()[0]!;
+			const playedName = cardLabel(leadCardId);
+			expect(playedName).not.toBe(null);
+			pressCard(leadCardId);
+			playButton().click();
+			expect(leadRoles()[0]).toBe('img');
+			expect(leadLabels()[0]).toBe(playedName);
+			for (const role of leadRoles().slice(1)) expect(role).toBe(null);
+			for (const label of leadLabels().slice(1)) expect(label).toBe(null);
 		} finally {
 			root.remove();
 		}

@@ -175,4 +175,4 @@ The [implementation plan](../plans/2026-12-19-hpa-1066-fight-the-landlord-table.
 - all four locales;
 - Big Two visual and test regression.
 
-None of these checks has run yet.
+Status: all of these checks have run — the committed evidence (captures, numeric-checks log and per-wave gate results) lives in `docs/superpowers/acceptance/2026-12-19-hpa-1066-fight-the-landlord/`.

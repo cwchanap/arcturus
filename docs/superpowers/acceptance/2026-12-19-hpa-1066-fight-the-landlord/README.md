@@ -1,12 +1,12 @@
-# HPA-1066 — Fight the Landlord acceptance evidence (task 7 part B + fix waves 1–3)
+# HPA-1066 — Fight the Landlord acceptance evidence (task 7 part B + fix waves 1–3 + final review)
 
-**Date:** 2026-12-19 (refreshed after fix wave 3) · **Game:** Fight the Landlord (`/games/fight-the-landlord`, guest + signed-in sessions) · **Branch:** `jack65786656/hpa-1066-fight-the-landlord-playable-table-with`
+**Date:** 2026-12-19 (refreshed after the final review wave) · **Game:** Fight the Landlord (`/games/fight-the-landlord`, guest + signed-in sessions) · **Branch:** `jack65786656/hpa-1066-fight-the-landlord-playable-table-with`
 
 Captures and measurements only — mockup-parity judgement is the independent reviewer's. Every numeric check below is transcribed from [`numeric-checks.md`](./numeric-checks.md), the verbatim log of the final capture run (**130 assertions, 0 failures**).
 
 ## Environment
 
-- Capture script: `<WS>/capture-landlord-acceptance.mjs` (Playwright/Chromium standalone, run with `bun`; seeding, journey policy and helpers copied verbatim from `e2e/fight-the-landlord.spec.ts` — the committed spec carries the M3/F3 badge assertions, the M1 fan-clears-seat assertion and the F2 1024 px fan-fit assertion). Seeds: `B = 64`, `L = 5161`, `F = 1` (`A = 2631` untouched; the Deal-click LCG restored after 54 draws).
+- Capture script: `<WS>/capture-landlord-acceptance.mjs` (Playwright/Chromium standalone, run with `bun`; seeding, journey policy and helpers copied verbatim from `e2e/fight-the-landlord.spec.ts` — the committed spec carries the M3/F3 badge assertions, the M1 fan-clears-seat assertion and the F2 1024 px fan-fit assertion). Seeds: `B = 64`, `L = 5161`, `F = 1` (`A = 2631` untouched; the Deal-click LCG restored after 54 draws). The capture/measurement scripts referenced here live in the local gitignored SDD workspace and are not committed.
 - App: `bun run dev` at `http://localhost:2000`; desktop captures 1280×800 at `deviceScaleFactor: 1`, `reducedMotion: 'reduce'`, `document.fonts.ready` + networkidle + dev-toolbar removed before each shot.
 - Locales switched via the app's own mechanism: the `arcturus_locale` cookie (same cookie the picker writes; verified `html lang` / `data-locale` per capture).
 
@@ -125,9 +125,27 @@ Files per locale: `locale-<locale>-bidding.png` (seed L bidding turn), `locale-<
 
 ## 4. D1 before/after — signed-in Farmer (seed F, base 5, settle NOT routed; part-B run)
 
-Not re-run in the fix waves (settlement untouched; neither wave modified wallet or stats code). The part-B run's evidence stands: exactly one `POST /api/wallet/settle` (response 200), `user.chipBalance` 11330 → 11340, `game_stats` for `fight-the-landlord` +1 handsPlayed, +10 netProfit (rank 1 of 1 before and after). Note for reproduction: later e2e gate runs keep settling +10 per signed-in landlord/farmer run, so the live local-D1 rows drift past these figures (the header balance shown in the `after2`/`after3` Big Two captures was re-based to the 10,000-chip baseline of `big-two-before/` for the 0-px proofs).
+Not re-run in the fix waves (settlement untouched; neither wave modified wallet or stats code). The part-B run's evidence stands: exactly one `POST /api/wallet/settle` (response 200), `user.chipBalance` 11330 → 11340, `game_stats` for `fight-the-landlord` +1 handsPlayed, +10 netProfit (rank 1 of 1 before and after). Note for reproduction: the committed journeys never drift D1 — the seed-1 farmer journey routes and intercepts its settlement — the drift comes from the unrouted D1 capture runs (the standalone capture script and measurement helpers let settlement write through), so the live local-D1 rows move past these figures (the header balance shown in the `after2`/`after3` Big Two captures was re-based to the 10,000-chip baseline of `big-two-before/` for the 0-px proofs).
 
-## Regression gates (fix wave 3, final tree)
+## Regression gates (final review wave, final tree)
+
+Re-run after the final review fixes (slot `role="img"`, bomb-vs-rocket rules wording, result-banner breakdown, lobby-first Farmer journey, minors). Earlier waves recorded `bun test src/` alone (3899 passed, exit 0); the final review wave runs the plan's gate `bun run test` (`bun test --isolate src/ && vitest run`) instead:
+
+| Command | Result |
+| --- | --- |
+| `bunx playwright test e2e/fight-the-landlord.spec.ts` (run 1) | exit 0 — 8 passed (42.0s) |
+| `bunx playwright test e2e/fight-the-landlord.spec.ts` (run 2) | exit 0 — 8 passed (47.0s) |
+| `bunx playwright test e2e/fight-the-landlord.spec.ts e2e/big-two.spec.ts e2e/public-single-player-games.spec.ts e2e/profile-statistics.spec.ts` | exit 0 — 62 passed (1.9m) |
+| `bun run test` | exit 0 — bun: 3900 passed / 0 failed (208 files); vitest: 2 files / 4 tests passed |
+| `bun run lint` | exit 0 — 0 problems (max-warnings 0) |
+| `bun run format:check` | exit 0 — All matched files use Prettier code style! |
+| `bunx astro check` | exit 0 — 0 errors, 0 warnings, 110 pre-existing hints |
+| `bun run build` | exit 0 — Complete (not deployed) |
+| Big Two before ↔ after5 pixel diff ×4 pairs | 0 differing pixels each (`bounding box: n/a`); the local balance had drifted 10,000 → 10,145 after the gate run and was re-based to 10,000 before the capture |
+
+The result-banner breakdown line does not touch the play state (the banner is hidden during play), so the F1 selected-rocket fold assertion in the committed spec still passes unchanged and `parity-desktop-play.png` was not re-shot; the `locale-*-result.png` captures in §3 predate the banner's new breakdown line.
+
+## Regression gates (fix wave 3, tree before the final review wave)
 
 | Command | Result |
 | --- | --- |

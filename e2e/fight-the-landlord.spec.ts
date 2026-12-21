@@ -20,6 +20,9 @@ test.setTimeout(JOURNEY_TIMEOUT_MS);
 const HUMAN_TURN_TIMEOUT = 15_000;
 /** Any live hand ends well within this many hint-driven human turns. */
 const MAX_HUMAN_TURNS = 30;
+/** A valid badge image can still be decoding when the award first renders;
+    the bounded poll absorbs that, a genuinely broken badge fails inside it. */
+const BADGE_LOAD_TIMEOUT = 10_000;
 const SETTLE_ROUTE = '**/api/wallet/settle';
 
 /**
@@ -436,9 +439,13 @@ type LandlordRole = 'landlord' | 'farmer';
 /**
  * The award's role presentation on every seat: role attribute, localized
  * label AND the actual badge artwork — the crown webp for the Landlord,
- * the farmer webp for each Farmer — each with a non-zero painted box that
- * is actually painted (visibility, opacity) and fully loaded (`complete`
- * with a decoded `naturalWidth`), so a hidden box or broken image fails.
+ * the farmer webp for each Farmer — with a non-zero painted box and a fully
+ * decoded load (`complete` + `naturalWidth`), so a hidden box or broken
+ * image fails. The load/paint predicate is POLLED (a valid image can still
+ * be decoding at the instant the award renders) and walks every layer from
+ * the image up to and including the seat root, because `opacity` is not
+ * inherited: an `opacity: 0` badge container hides the badge while the
+ * image's own computed opacity stays positive.
  */
 async function assertRoleBadges(page: Page, roles: Record<0 | 1 | 2, LandlordRole>): Promise<void> {
 	for (const seat of [0, 1, 2] as const) {
@@ -454,32 +461,55 @@ async function assertRoleBadges(page: Page, roles: Record<0 | 1 | 2, LandlordRol
 			new RegExp(`/images/fight-the-landlord/badge-${role}\\.webp$`),
 		);
 	}
-	const offenders = await page.evaluate(() =>
-		([0, 1, 2] as const).map((seat) => {
-			const art = document.querySelector(`[data-seat="${seat}"] [data-badge-art]`);
-			if (!(art instanceof HTMLImageElement)) {
-				return `seat ${seat} badge art is not an <img>`;
-			}
-			const rect = art.getBoundingClientRect();
-			if (rect.width === 0 || rect.height === 0) {
-				return `seat ${seat} badge art has no painted box`;
-			}
-			const style = getComputedStyle(art);
-			if (style.visibility === 'hidden') {
-				return `seat ${seat} badge art is visibility: hidden`;
-			}
-			if (!(Number.parseFloat(style.opacity) > 0)) {
-				return `seat ${seat} badge art has opacity ${style.opacity}`;
-			}
-			if (!art.complete || art.naturalWidth === 0) {
-				return `seat ${seat} badge art has not loaded (complete=${art.complete}, naturalWidth=${art.naturalWidth})`;
-			}
-			return null;
-		}),
-	);
-	for (const [seat, offender] of offenders.entries()) {
-		expect(offender, `seat ${seat} badge art problem: ${offender}`).toBeNull();
-	}
+	await expect
+		.poll(
+			() =>
+				page.evaluate(() =>
+					([0, 1, 2] as const).map((seat) => {
+						const art = document.querySelector(`[data-seat="${seat}"] [data-badge-art]`);
+						if (!(art instanceof HTMLImageElement)) {
+							return `seat ${seat} badge art is not an <img>`;
+						}
+						const rect = art.getBoundingClientRect();
+						if (rect.width === 0 || rect.height === 0) {
+							return `seat ${seat} badge art has no painted box`;
+						}
+						if (!art.complete || art.naturalWidth === 0) {
+							return `seat ${seat} badge art has not loaded (complete=${art.complete}, naturalWidth=${art.naturalWidth})`;
+						}
+						const seatRoot = document.querySelector(`[data-seat="${seat}"]`);
+						if (!seatRoot) {
+							return `seat ${seat} root is missing`;
+						}
+						const badgeBox = art.closest('[data-seat-badge]');
+						let insideBadge = false;
+						let node: Element | null = art;
+						while (node) {
+							const style = getComputedStyle(node);
+							const layer = `${node.tagName.toLowerCase()}${
+								node.className.toString() ? `.${node.className.toString()}` : ''
+							}`;
+							if (
+								style.display === 'none' ||
+								style.visibility === 'hidden' ||
+								!(Number.parseFloat(style.opacity) > 0)
+							) {
+								return `seat ${seat} badge layer ${layer} is not painted (${style.display} / ${style.visibility} / opacity ${style.opacity})`;
+							}
+							if (node === badgeBox) insideBadge = true;
+							if (node === seatRoot) {
+								return insideBadge
+									? null
+									: `seat ${seat} badge container is not among the art's ancestors`;
+							}
+							node = node.parentElement;
+						}
+						return `seat ${seat} badge art is not inside its seat root`;
+					}),
+				),
+			{ timeout: BADGE_LOAD_TIMEOUT },
+		)
+		.toEqual([null, null, null]);
 }
 
 /**

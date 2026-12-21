@@ -1,5 +1,9 @@
 import { expect, test } from '@playwright/test';
 import { createIsolatedPage } from './isolated-page';
+import {
+	WALLET_ACCOUNT_BINDING_HEADER,
+	WALLET_ACCOUNT_BINDING_META,
+} from '../src/lib/wallet/account-binding';
 
 /**
  * Guards the authed-preservation contract: signed-in users must receive a
@@ -88,6 +92,11 @@ test.describe('authed user preservation', () => {
 			);
 			await isolated.page.locator('summary[aria-label="More game modes"]').click();
 
+			const renderedBinding = await isolated.page
+				.locator(`meta[name="${WALLET_ACCOUNT_BINDING_META}"]`)
+				.getAttribute('content');
+			expect(renderedBinding).toMatch(/^[0-9a-f]{64}$/);
+
 			await isolated.page.locator('#bet-amount').fill('50');
 			const settlementPromise = isolated.page.waitForResponse(
 				(response) =>
@@ -96,6 +105,7 @@ test.describe('authed user preservation', () => {
 			);
 			await isolated.page.getByRole('button', { name: 'Deal' }).click();
 			const settlement = await settlementPromise;
+			expect(settlement.request().headers()[WALLET_ACCOUNT_BINDING_HEADER]).toBe(renderedBinding);
 			expect(settlement.ok()).toBe(true);
 			const settledBalance = ((await settlement.json()) as { balance: number }).balance;
 

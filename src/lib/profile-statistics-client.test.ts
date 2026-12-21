@@ -109,7 +109,9 @@ describe('player statistics client', () => {
 		await initPlayerStatisticsClient(root, { fetchImpl });
 
 		expect(calls).toHaveLength(1);
-		expect(calls[0].input).toBe('/api/profile/statistics');
+		expect(calls[0].input).toBe(
+			`/api/profile/statistics?games=${encodeURIComponent(GAME_TYPES.join(','))}`,
+		);
 		expect(calls[0].init?.credentials).toBe('same-origin');
 		expect(calls[0].init?.cache).toBe('no-store');
 		expect(calls[0].init?.signal).toBeInstanceOf(AbortSignal);

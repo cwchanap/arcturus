@@ -31,9 +31,11 @@ const dashboard: PlayerStatisticsDashboard = {
 function createContext({
 	session = true,
 	binding = {} as D1Database | null,
+	path = '/api/profile/statistics',
 }: {
 	session?: boolean;
 	binding?: D1Database | null;
+	path?: string;
 } = {}) {
 	return {
 		locals: {
@@ -41,10 +43,8 @@ function createContext({
 			env: binding ? { DB: binding } : {},
 		},
 		params: { userId: 'attacker-selected-user' },
-		url: new URL('https://arcturus.example/api/profile/statistics?userId=attacker-selected-user'),
-		request: new Request(
-			'https://arcturus.example/api/profile/statistics?userId=attacker-selected-user',
-		),
+		url: new URL(`https://arcturus.example${path}`),
+		request: new Request(`https://arcturus.example${path}`),
 	} as unknown as Parameters<APIRoute>[0];
 }
 
@@ -76,6 +76,56 @@ describe('GET /api/profile/statistics', () => {
 		expect(JSON.parse(await response.text()) as unknown).toEqual(dashboard);
 		expect(createDbCalls).toEqual([binding]);
 		expect(serviceCalls).toEqual([[database, 'session-user']]);
+	});
+
+	test('uses the pre-negotiation catalog when the client does not send one', async () => {
+		const catalogs: unknown[] = [];
+		const GET = createStatisticsGetHandler({
+			createDb: () => database,
+			getPlayerStatisticsDashboard: async (_db, _userId, catalog) => {
+				catalogs.push(catalog);
+				return dashboard;
+			},
+		});
+
+		const response = await GET(createContext());
+
+		expect(response.status).toBe(200);
+		expect(catalogs).toEqual([
+			[
+				'blackjack',
+				'baccarat',
+				'craps',
+				'poker',
+				'slots',
+				'roulette',
+				'keno',
+				'video-poker',
+				'sic-bo',
+				'three-card-showdown',
+				'pai-gow-poker',
+				'big-two',
+			],
+		]);
+	});
+
+	test('filters the client catalog to recognized games in canonical order', async () => {
+		const catalogs: unknown[] = [];
+		const GET = createStatisticsGetHandler({
+			createDb: () => database,
+			getPlayerStatisticsDashboard: async (_db, _userId, catalog) => {
+				catalogs.push(catalog);
+				return dashboard;
+			},
+		});
+		const requested = encodeURIComponent('fight-the-landlord,blackjack,unknown-game');
+
+		const response = await GET(
+			createContext({ path: `/api/profile/statistics?games=${requested}` }),
+		);
+
+		expect(response.status).toBe(200);
+		expect(catalogs).toEqual([['blackjack', 'fight-the-landlord']]);
 	});
 
 	test('returns a private no-store 401 without loading statistics when unauthenticated', async () => {

@@ -46,22 +46,48 @@ describe('parsePlayerStatisticsDashboard', () => {
 		expect(parsePlayerStatisticsDashboard(dashboard)).toEqual(dashboard);
 	});
 
-	test('rejects reordered, missing, duplicate, and unknown games', () => {
+	test('drops games from a newer server catalog instead of rejecting the dashboard', () => {
+		const dashboard = cloneDashboard();
+		dashboard.games.push({
+			gameType: 'war' as never,
+			totalWins: 2,
+			totalLosses: 1,
+			handsPlayed: 3,
+			winRate: 66.67,
+			netProfit: 10,
+			biggestWin: 10,
+			winsRank: 1,
+		});
+
+		const parsed = parsePlayerStatisticsDashboard(dashboard);
+
+		expect(parsed.games.map((game) => game.gameType)).toEqual([...GAME_TYPES]);
+	});
+
+	test('accepts a response missing games an older server does not know', () => {
+		const dashboard = cloneDashboard();
+		dashboard.games.pop();
+
+		const parsed = parsePlayerStatisticsDashboard(dashboard);
+
+		expect(parsed.games).toHaveLength(GAME_TYPES.length - 1);
+		expect(parsed.games.some((game) => game.gameType === 'fight-the-landlord')).toBe(false);
+	});
+
+	test('accepts any game order the server emits', () => {
 		const reordered = cloneDashboard();
 		[reordered.games[0], reordered.games[1]] = [reordered.games[1], reordered.games[0]];
 
-		const missing = cloneDashboard();
-		missing.games.pop();
+		const parsed = parsePlayerStatisticsDashboard(reordered);
 
-		const duplicate = cloneDashboard();
-		duplicate.games[1] = { ...duplicate.games[1], gameType: 'blackjack' };
+		expect(parsed.games[0].gameType).toBe('baccarat');
+	});
 
-		const unknown = cloneDashboard();
-		unknown.games[0] = { ...unknown.games[0], gameType: 'war' as never };
+	test('still rejects malformed entries for recognized games', () => {
+		const malformed = cloneDashboard();
+		malformed.games[0] = { ...malformed.games[0], handsPlayed: '4' as never };
 
-		for (const invalid of [reordered, missing, duplicate, unknown]) {
-			expect(() => parsePlayerStatisticsDashboard(invalid)).toThrow();
-		}
+		expect(() => parsePlayerStatisticsDashboard(malformed)).toThrow();
 	});
 
 	test('rejects negative, fractional, and unsafe integer counts', () => {

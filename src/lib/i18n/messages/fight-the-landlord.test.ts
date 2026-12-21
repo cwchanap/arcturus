@@ -127,7 +127,18 @@ describe('landlord message catalog', () => {
 		expect(en('rulesScoring')).toContain('×32');
 		expect(en('rulesScoring')).toContain('2 × base × m');
 		expect(en('rulesEntry')).toContain('64');
-		expect(en('rulesCombosIntro')).toContain('only a higher bomb or the rocket beats a bomb');
+		// Bomb-vs-rocket ranking matches the engine (rules.ts beats(): a bomb
+		// never beats the rocket — only the rocket beats everything).
+		expect(en('rulesCombosIntro')).toContain('A bomb beats any ordinary combination');
+		expect(en('rulesCombosIntro')).toContain('a higher bomb beats a lower bomb');
+		expect(en('rulesCombosIntro')).toContain(
+			'the rocket (both jokers) beats everything, including any bomb',
+		);
+		expect(en('rulesCombosIntro')).not.toContain('beats every non-bomb play');
+		expect(en('rulesBombDesc')).toBe(
+			'Four cards of one rank — beats any ordinary combination; a higher bomb beats a lower bomb.',
+		);
+		expect(en('rulesRocketDesc')).toContain('beats everything, including any bomb');
 		expect(en('rulesSpring')).toContain('Spring');
 		expect(en('rulesSpring')).toContain('Anti-spring');
 		// Fix round 1: the wording matches the engine — accepted plays, not
@@ -140,6 +151,12 @@ describe('landlord message catalog', () => {
 		expect(en('rulesCombosOrder')).toContain('only bombs and the rocket');
 		expect(en('rulesScoring')).toContain('doubles for each bomb or rocket');
 		expect(en('rulesScoring')).toContain('2 × 32 × base');
+		// Locale parity on the corrected facts: no locale's bomb description
+		// still promises a win over non-bomb plays (the rocket is one).
+		for (const locale of SUPPORTED_LOCALES) {
+			const branch = LANDLORD_MESSAGES[locale] as Record<string, string>;
+			expect(branch.rulesBombDesc).not.toMatch(/非炸彈|非炸弹|ボム以外|non-bomb/);
+		}
 	});
 
 	test('table UI keys are non-empty in every locale', () => {

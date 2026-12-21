@@ -284,7 +284,7 @@ function buildLandlordDOM(initialBalance: number): HTMLElement {
 	const result = document.createElement('div');
 	result.id = 'fight-the-landlord-result';
 	result.hidden = true;
-	for (const suffix of ['winner', 'counts', 'delta', 'balance']) {
+	for (const suffix of ['winner', 'counts', 'multiplier', 'delta', 'balance']) {
 		const span = document.createElement('span');
 		span.id = `fight-the-landlord-result-${suffix}`;
 		result.appendChild(span);
@@ -508,21 +508,6 @@ function createTimers() {
 	};
 }
 
-/** Recording schedule with a lost cancellation — for stale-callback runs. */
-function createRecorder() {
-	const recorded: Array<() => void> = [];
-	return {
-		recorded,
-		schedule(fn: () => void): number {
-			recorded.push(fn);
-			return recorded.length;
-		},
-		cancel(): void {
-			// Deliberately lost, like the stale scenario the guard protects.
-		},
-	};
-}
-
 /**
  * Dispatch a real click that bypasses the disabled attribute: happy-dom's
  * `.click()` refuses to dispatch on disabled buttons — a plain Event reaches
@@ -630,6 +615,11 @@ function resultPart(suffix: string): HTMLElement {
 	return document.getElementById(`fight-the-landlord-result-${suffix}`) as HTMLElement;
 }
 
+/** The final breakdown line the result banner announces with the outcome. */
+function resultMultiplierText(): string {
+	return resultPart('multiplier').textContent ?? '';
+}
+
 function boardEl(): HTMLElement {
 	return document.querySelector('[data-stakes-board]') as HTMLElement;
 }
@@ -671,6 +661,18 @@ function kittySlotStates(): (string | null)[] {
 function kittyLabels(): (string | null)[] {
 	return [...document.querySelectorAll<Element>('#fight-the-landlord-kitty-cards .card-slot')].map(
 		(slot) => slot.getAttribute('aria-label'),
+	);
+}
+
+function leadRoles(): (string | null)[] {
+	return [...document.querySelectorAll<Element>('#fight-the-landlord-lead-cards .card-slot')].map(
+		(slot) => slot.getAttribute('role'),
+	);
+}
+
+function kittyRoles(): (string | null)[] {
+	return [...document.querySelectorAll<Element>('#fight-the-landlord-kitty-cards .card-slot')].map(
+		(slot) => slot.getAttribute('role'),
 	);
 }
 
@@ -892,6 +894,55 @@ function rocketMidChooser(view: LandlordTurnView): LandlordAction | null {
 	return null;
 }
 
+/** The constructed farmer-capped deal: seat 1 takes the 👑 at bid 3 while
+ *  seat 0 holds four quads (3–6) plus a bare 7. Seat 0 passes the auction,
+ *  bombs every rival lead, and the bid-3 hand multiplies past the ×32 cap
+ *  from seat 0's FARMER view (3 × 2⁵ = 96 → engine cap 32, no role double).
+ *  Deck slices follow {@link dealRngFor}: [0,17) seat 0, [17,34) rival,
+ *  [34,51) rival, [51,54) kitty. */
+const FARMER_CAPPED_DEAL: readonly LandlordCard[] = (() => {
+	const atStrength = (strength: number): readonly LandlordCard[] =>
+		LANDLORD_DECK.filter((card) => cardStrength(card) === strength);
+	const seat0 = [
+		...atStrength(3),
+		...atStrength(4),
+		...atStrength(5),
+		...atStrength(6),
+		atStrength(7)[0]!,
+	];
+	// The strongest possible rival hand so the Shark profile bids 3.
+	const seat1 = [
+		...atStrength(16),
+		...atStrength(17),
+		...atStrength(15),
+		...atStrength(14),
+		...atStrength(13),
+		...atStrength(12).slice(0, 2),
+		atStrength(11)[0]!,
+	];
+	if (seat0.length !== 17 || seat1.length !== 17) {
+		throw new Error('FARMER_CAPPED_DEAL construction broken');
+	}
+	const used = new Set([...seat0, ...seat1]);
+	const rest = LANDLORD_DECK.filter((card) => !used.has(card));
+	return Object.freeze([...seat0, ...seat1, ...rest.slice(0, 17), ...rest.slice(17)]);
+})();
+
+/** Seat-0 script for {@link FARMER_CAPPED_DEAL}: pass the auction, spend
+ *  bombs whenever legal (lowest first), otherwise pass. */
+function farmerCappedChooser(view: LandlordTurnView): LandlordAction | null {
+	if (view.phase === 'bidding') return { type: 'bid', value: 0 };
+	if (view.phase !== 'playing' || view.trick.turn !== 0) return null;
+	const analysis = analyzeTurn(view);
+	if (analysis.phase !== 'playing') return null;
+	const bombs = analysis.legal.filter((entry) => entry.combo.category === 'bomb');
+	if (bombs.length > 0) {
+		bombs.sort((a, b) => a.combo.coreRank - b.combo.coreRank);
+		return { type: 'play', cards: bombs[0]!.cards };
+	}
+	return { type: 'pass' };
+}
+
 /** Replay one recorded step through the page's controls and timers. */
 function playSimStep(step: ClientSimStep, timers: ReturnType<typeof createTimers>): void {
 	if (step.seat === 0) {
@@ -1018,7 +1069,7 @@ const BOMB_IDS = ['13:hearts', '13:diamonds', '13:clubs', '13:spades'];
 
 /** Seed 8025582: seat 0 bids 3 and its 20-card hand is exactly one 20-card
     pair run (5..A), so leading it empties the hand and wins on the spot. */
-const SEED_PAIR_RUN = Number(process.env.LANDLORD_PAIR_RUN_SEED ?? 8025582);
+const SEED_PAIR_RUN = 8025582;
 
 interface CompleteRoundCall {
 	netDelta: number;
@@ -1206,9 +1257,19 @@ describe('fight-the-landlord client — card names', () => {
 			// Seed 2 holds both jokers: the two colors are named distinctly.
 			expect(cardLabel('joker:red')).toBe('Red Joker');
 			expect(cardLabel('joker:black')).toBe('Black Joker');
-			// The hidden kitty and the empty lead never leak a card name.
+			// Hand buttons are native <button>s: the accessible name alone is
+			// correct — no presentational role is added for them.
+			const jokerButton = cardButtons().find(
+				(button) => button.dataset.cardId === 'joker:red' && !button.hidden,
+			);
+			expect(jokerButton?.tagName).toBe('BUTTON');
+			expect(jokerButton?.getAttribute('aria-label')).toBe('Red Joker');
+			// The hidden kitty and the empty lead never leak a card name — and
+			// no presentational role either (naming a generic div is ignored).
 			for (const label of kittyLabels()) expect(label).toBe(null);
 			for (const label of leadLabels()) expect(label).toBe(null);
+			for (const role of kittyRoles()) expect(role).toBe(null);
+			for (const role of leadRoles()) expect(role).toBe(null);
 		} finally {
 			root.remove();
 		}
@@ -1233,8 +1294,12 @@ describe('fight-the-landlord client — card names', () => {
 			expect(kitty.every((label) => label !== null && label !== '')).toBe(true);
 			expect(kitty).toContain('Black Joker');
 			expect(kitty).toContain('5 of Hearts');
+			// The named slots are generic <div>s: each must also carry
+			// role="img" or assistive tech ignores the aria-label.
+			for (const role of kittyRoles()) expect(role).toBe('img');
 			// No play has landed yet: every lead slot is hidden and anonymous.
 			for (const label of leadLabels()) expect(label).toBe(null);
+			for (const role of leadRoles()) expect(role).toBe(null);
 		} finally {
 			root.remove();
 		}
@@ -1545,6 +1610,11 @@ describe('fight-the-landlord client — multiplier box', () => {
 			expect(resultEl().hidden).toBe(false);
 			// seat 0 wins the capped spring: deltas[0] = +2 × 32.
 			expect(resultPart('delta').textContent).toBe('+64 chips');
+			// The banner itself carries the final breakdown (spec Result),
+			// including the cap notice.
+			expect(resultMultiplierText()).toBe(
+				`×64 · 🔔 3 · 💣 ×${bombFactor} · 👑 ×2 · 🌸 ×2 · Hand capped at ×32`,
+			);
 			expect(multiplierBox().hidden).toBe(false);
 			expect(multiplierTotal()).toBe('×64');
 			expect(multiplierChips()).toEqual(['🔔 3', `💣 ×${bombFactor}`, '👑 ×2', '🌸 ×2']);
@@ -1559,6 +1629,44 @@ describe('fight-the-landlord client — multiplier box', () => {
 			]);
 			expect(celebrate.tiers).toEqual(['huge']);
 			expect(sound.plays.filter((sfx) => sfx === 'win')).toHaveLength(0);
+		} finally {
+			root.remove();
+		}
+	});
+
+	test('a Farmer capped run keeps the cap caption without a ×1 role tail', () => {
+		localStorage.clear();
+		installFetch();
+		const root = buildLandlordDOM(1000);
+		const timers = createTimers();
+		const sim = simulateClientHand(dealRngFor(FARMER_CAPPED_DEAL), farmerCappedChooser)!;
+		const result = sim.hand.phase === 'result' ? sim.hand.result : null;
+		expect(result).not.toBe(null);
+		expect(result!.landlordSeat).toBe(1);
+		expect(result!.winningBid).toBe(3);
+		// bid × bombs crosses the engine cap from seat 0's farmer view.
+		expect(result!.winningBid * 2 ** result!.bombCount).toBeGreaterThan(32);
+		expect(result!.finalMultiplier).toBe(32);
+		const bombFactor = 2 ** result!.bombCount;
+		try {
+			createLandlordClient({
+				root,
+				schedule: timers.schedule,
+				cancel: timers.cancel,
+				random: dealRngFor(FARMER_CAPPED_DEAL),
+			});
+			dealButton().click();
+			replaySim(sim, timers);
+			expect(resultEl().hidden).toBe(false);
+			// Farmer view: the engine cap with NO 👑 role double.
+			expect(multiplierBox().hidden).toBe(false);
+			expect(multiplierTotal()).toBe('×32');
+			expect(multiplierChips()).toEqual(['🔔 3', `💣 ×${bombFactor}`]);
+			// The capped caption drops the meaningless "Farmer ×1" tail and
+			// reads like the normal Farmer caption after the cap notice.
+			expect(multiplierCaption()).toBe(
+				'Hand capped at ×32 · bid × bombs (you pay or collect from the Landlord)',
+			);
 		} finally {
 			root.remove();
 		}
@@ -1614,7 +1722,6 @@ describe('fight-the-landlord client — lead band', () => {
 	});
 
 	test('a 20-card pair run fills the whole band', () => {
-		if (!SEED_PAIR_RUN) throw new Error('missing LANDLORD_PAIR_RUN_SEED');
 		localStorage.clear();
 		installFetch();
 		const root = buildLandlordDOM(1000);
@@ -2386,6 +2493,9 @@ describe('fight-the-landlord client — single settlement per hand', () => {
 			]);
 			expect(resultPart('delta').textContent).toBe('+30 chips');
 			expect(resultPart('balance').textContent).toBe('1,030 chips');
+			// The banner's final breakdown mirrors the multiplier box (bid 3,
+			// no bombs, the Landlord double).
+			expect(resultMultiplierText()).toBe('×6 · 🔔 3 · 👑 ×2');
 			expect(balanceEl().textContent).toBe('1,030 chips'); // syncBalance ran
 			expect(readoutEl().textContent).toBe('Hand complete.');
 			expect(newHandButton().hidden).toBe(false);
@@ -2574,6 +2684,25 @@ describe('fight-the-landlord client — single settlement per hand', () => {
 				cancel: timers.cancel,
 				random: makeRng(SEED_BOT_BID),
 			});
+
+			// Before any hand, while stake selection is live with the affordable
+			// stake pre-selected, the BLOCKED GUARD — not the finished-session
+			// phase guard — must refuse Deal and keep the stake selected.
+			spy.setBlocked(true);
+			spy.render();
+			expect(boardEl().hidden).toBe(false);
+			expect(stakeButton(1).getAttribute('aria-pressed')).toBe('true');
+			expect(dealButton().disabled).toBe(true);
+			forceClick(dealButton());
+			expect(boardEl().hidden).toBe(false); // still selecting — no hand started
+			expect(stakeButton(1).getAttribute('aria-pressed')).toBe('true');
+			expect(settlementCalls).toHaveLength(0);
+
+			// Unblock: Deal re-enables with the same stake still selected.
+			spy.setBlocked(false);
+			spy.render();
+			expect(dealButton().disabled).toBe(false);
+			expect(stakeButton(1).getAttribute('aria-pressed')).toBe('true');
 
 			// Finish hand 1 at stake 1 (a rival wins): one call.
 			dealButton().click();

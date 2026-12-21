@@ -172,11 +172,16 @@ async function screenshot(
 		.attach(name, { body: await page.screenshot(options), contentType: 'image/png' });
 }
 
-/** Pick a stake through the real board, then deal with whatever RNG is installed. */
+/** Pick a stake through the real board, then deal with whatever RNG is
+ * installed. A click that lands before the table client hydrates is silently
+ * lost (SSR paints the same states the client renders, so entry helpers can
+ * return first) — press again until the client's own render confirms it. */
 async function chooseStakeAndDeal(page: Page, stake: number): Promise<void> {
 	const stakeButton = page.locator(`button[data-stake="${stake}"]`);
-	await stakeButton.click();
-	await expect(stakeButton).toHaveAttribute('aria-pressed', 'true');
+	await expect(async () => {
+		await stakeButton.click();
+		await expect(stakeButton).toHaveAttribute('aria-pressed', 'true');
+	}).toPass({ timeout: 15_000 });
 	await page.locator('#fight-the-landlord-deal').click();
 }
 
@@ -192,6 +197,23 @@ async function enterFromLobby(page: Page): Promise<number> {
 /** Signed-in journeys navigate straight to the table (global-setup session). */
 async function gotoSignedInTable(page: Page): Promise<number> {
 	await page.goto('/games/fight-the-landlord', { waitUntil: 'domcontentloaded' });
+	await expect(page.locator('#fight-the-landlord-root')).toHaveAttribute(
+		'data-guest-mode',
+		'false',
+	);
+	await expect(page.getByTestId('chip-balance')).toContainText('chips');
+	return parseChips(await page.getByTestId('chip-balance').textContent());
+}
+
+/** Signed-in FARMER journeys start at the lobby like the guests (spec
+    acceptance: both hands "from the lobby"): the Fight the Landlord lobby
+    card link must exist, be visible, and point at the table route. */
+async function enterSignedInFromLobby(page: Page): Promise<number> {
+	await page.goto('/', { waitUntil: 'domcontentloaded' });
+	const lobbyCard = page.locator('a[href="/games/fight-the-landlord"]');
+	await expect(lobbyCard).toHaveAttribute('href', '/games/fight-the-landlord');
+	await expect(lobbyCard).toBeVisible();
+	await lobbyCard.click();
 	await expect(page.locator('#fight-the-landlord-root')).toHaveAttribute(
 		'data-guest-mode',
 		'false',
@@ -260,6 +282,7 @@ async function assertLongLead(page: Page, expectedNames: string[]): Promise<void
 				})();
 				return {
 					label: slot.getAttribute('aria-label') ?? '',
+					role: slot.getAttribute('role') ?? '',
 					hiddenLayer,
 					zeroBox: rect.width === 0 || rect.height === 0,
 					outsideBand:
@@ -282,6 +305,11 @@ async function assertLongLead(page: Page, expectedNames: string[]): Promise<void
 	expect(state.bandOverflow).toBeLessThanOrEqual(0);
 	expect(state.cardsOverflow).toBeLessThanOrEqual(0);
 	expect(state.slots.map((slot) => slot.label)).toEqual(expectedNames);
+	// The named lead slots are generic divs: each presents as an image so
+	// assistive tech actually announces the card name.
+	for (const [index, slot] of state.slots.entries()) {
+		expect(slot.role, `lead slot ${index} (${slot.label}) has no role="img"`).toBe('img');
+	}
 	for (const [index, slot] of state.slots.entries()) {
 		expect(slot.zeroBox, `lead slot ${index} (${slot.label}) has a zero box`).toBe(false);
 		expect(slot.outsideBand, `lead slot ${index} (${slot.label}) sits outside the lead band`).toBe(
@@ -786,6 +814,16 @@ test.describe('Fight the Landlord guest', () => {
 			].map((slot) => slot.getAttribute('aria-label') ?? ''),
 		);
 		for (const label of kittyLabels) expect(label).not.toBe('');
+		// A named kitty slot is a generic div: it must also carry role="img"
+		// or assistive tech ignores the label (both jokers would read alike).
+		const kittyRoles = await page.evaluate(() =>
+			[
+				...document.querySelectorAll<HTMLElement>(
+					'#fight-the-landlord-kitty-cards .card-slot[data-slot-state="card"]',
+				),
+			].map((slot) => slot.getAttribute('role') ?? ''),
+		);
+		for (const role of kittyRoles) expect(role).toBe('img');
 		await expect(page.locator('#fight-the-landlord-hand button.landlord-card:visible')).toHaveCount(
 			20,
 		);
@@ -912,6 +950,11 @@ test.describe('Fight the Landlord guest', () => {
 		);
 		await expect(page.locator('#fight-the-landlord-result-counts')).toHaveText(
 			'You: 0 · Shark: 6 · Maniac: 13',
+		);
+		// The banner itself carries the final breakdown (spec Result): bid 3,
+		// two bombs (Maniac's bomb + your rocket), the Landlord double → ×24.
+		await expect(page.locator('#fight-the-landlord-result-multiplier')).toHaveText(
+			'×24 · 🔔 3 · 💣 ×4 · 👑 ×2',
 		);
 		await expect(page.locator('#fight-the-landlord-result-delta')).toHaveText('+120 chips');
 		await screenshot(page, 'landlord-result');
@@ -1156,7 +1199,7 @@ test.describe('Fight the Landlord signed in', () => {
 	}) => {
 		const commands: Array<Record<string, unknown>> = [];
 		await installSeededDeal(page, SEED_FARMER_WIN);
-		const startingBalance = await gotoSignedInTable(page);
+		const startingBalance = await enterSignedInFromLobby(page);
 		// The routed authority answers with a balance NO local arithmetic can
 		// predict (+10 at stake 5, plus a constant), so the journey fails
 		// unless the table adopts the SERVER number. The wait shares the

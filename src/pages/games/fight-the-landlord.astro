@@ -876,20 +876,30 @@ const rivals = [
 	}
 
 	/* F1: a populated lead must not push the play bar past the 1280×800
-	   fold. Desktop folds the author/combo tag into the band's own top-left
-	   corner (out of flow — the band's wide empty corner is free of cards),
-	   lets the card faces fill the band with no vertical padding, and slims
-	   the readout; together that recovers ~51px. The compact query below
-	   restores the full R13 band on phones. */
+	   fold. Desktop keeps the author/combo tag and the card band on ONE row
+	   (no added height — the fold holds) and, fix wave 3, makes the tag an
+	   in-flow label COLUMN: the cards centre in the remaining space, so a
+	   long localized combo can never overlap them (the old out-of-flow
+	   overlay reserved no horizontal space). Card faces still fill the band
+	   with no vertical padding and the readout stays slim; together that
+	   recovers ~51px. The compact query below restores the full R13 band on
+	   phones. */
 	@media (min-width: 701px) {
 		.ll-lead {
 			position: relative;
 		}
-		.ll-lead-line {
-			position: absolute;
-			top: 4px;
-			left: 16px;
+		/* Populated band only — the empty state keeps its centred prompt. */
+		.ll-lead:not(:has(> .ll-lead-cards[data-lead-count='0'])) {
+			display: grid;
+			grid-template-columns: minmax(0, auto) minmax(0, 1fr);
+			align-items: start;
+			column-gap: 16px;
+			padding-left: 16px;
+		}
+		.ll-lead:not(:has(> .ll-lead-cards[data-lead-count='0'])) > .ll-lead-line {
+			position: static;
 			min-height: 0;
+			padding-top: 4px;
 		}
 		.ll-lead-cards {
 			height: calc(var(--ll-lead-w) * 1.5 + 2px);

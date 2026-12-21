@@ -483,9 +483,12 @@ async function assertRoleBadges(
 						if (!art.complete || art.naturalWidth === 0) {
 							return `seat ${seat} badge art has not loaded (complete=${art.complete}, naturalWidth=${art.naturalWidth})`;
 						}
-						const seatRoot = document.querySelector(`[data-seat="${seat}"]`);
-						if (!seatRoot) {
-							return `seat ${seat} root is missing`;
+						// Fix wave 3: walk ALL the way up to the table root, not the
+						// seat root — an opacity:0 ancestor above the seat can still
+						// hide every badge while a seat-root-bounded walk passes.
+						const tableRoot = document.getElementById('fight-the-landlord-root');
+						if (!tableRoot) {
+							return 'the table root #fight-the-landlord-root is missing';
 						}
 						const badgeBox = art.closest('[data-seat-badge]');
 						let insideBadge = false;
@@ -503,19 +506,36 @@ async function assertRoleBadges(
 								return `seat ${seat} badge layer ${layer} is not painted (${style.display} / ${style.visibility} / opacity ${style.opacity})`;
 							}
 							if (node === badgeBox) insideBadge = true;
-							if (node === seatRoot) {
+							if (node === tableRoot) {
 								return insideBadge
 									? null
 									: `seat ${seat} badge container is not among the art's ancestors`;
 							}
 							node = node.parentElement;
 						}
-						return `seat ${seat} badge art is not inside its seat root`;
+						return `seat ${seat} badge art is not inside #fight-the-landlord-root`;
 					}),
 				),
 			{ timeout: BADGE_LOAD_TIMEOUT },
 		)
 		.toEqual([null, null, null]);
+	// Fix wave 3: the badge LABEL's own computed paint state — a non-zero
+	// box says nothing about its own opacity/visibility/display.
+	const labelPaint = await page.evaluate(() =>
+		([0, 1, 2] as const).map((seat) => {
+			const label = document.querySelector(`[data-seat="${seat}"] [data-badge-label]`);
+			if (!label) {
+				return `seat ${seat} badge label is missing`;
+			}
+			const style = getComputedStyle(label);
+			return style.display === 'none' ||
+				style.visibility === 'hidden' ||
+				!(Number.parseFloat(style.opacity) > 0)
+				? `seat ${seat} badge label is not painted (${style.display} / ${style.visibility} / opacity ${style.opacity})`
+				: null;
+		}),
+	);
+	expect(labelPaint).toEqual([null, null, null]);
 }
 
 /**
@@ -544,7 +564,11 @@ async function expectBadgesClearOfSeatText(page: Page): Promise<void> {
 				offenders.push(`seat ${seat} has no badge`);
 				continue;
 			}
-			if ((badge as HTMLElement).hidden) {
+			// Fix wave 3: runtime narrowing, not a cast.
+			if (!(badge instanceof HTMLElement)) {
+				throw new Error(`seat ${seat} badge is not an HTMLElement`);
+			}
+			if (badge.hidden) {
 				offenders.push(`seat ${seat} badge is hidden`);
 				continue;
 			}
@@ -552,6 +576,16 @@ async function expectBadgesClearOfSeatText(page: Page): Promise<void> {
 			const labelBox = label?.getBoundingClientRect();
 			if (!labelBox || labelBox.width === 0 || labelBox.height === 0) {
 				offenders.push(`seat ${seat} badge label has no painted box`);
+			}
+			// Fix wave 3: the label's own computed paint state, not just its box.
+			const labelStyle = label ? getComputedStyle(label) : null;
+			if (
+				!labelStyle ||
+				labelStyle.display === 'none' ||
+				labelStyle.visibility === 'hidden' ||
+				!(Number.parseFloat(labelStyle.opacity) > 0)
+			) {
+				offenders.push(`seat ${seat} badge label is not painted`);
 			}
 			const art = seatEl.querySelector('[data-badge-art]');
 			const artBox = art?.getBoundingClientRect();
@@ -825,31 +859,6 @@ test.describe('Fight the Landlord guest', () => {
 			onFaceBomb: async () => {
 				await expect(page.locator('#fight-the-landlord-lead-author')).toHaveText('Maniac');
 				await expect(page.locator('#fight-the-landlord-lead-combo')).toHaveText('Bomb');
-				// F1: the populated 4-card lead keeps the 1280×800 fold — measured
-				// at the page top BEFORE any checkpoint helper scrolls the band
-				// into view: the play bar ends above the fold and the site header
-				// is fully visible at scrollY 0.
-				await page.setViewportSize({ width: 1280, height: 800 });
-				await page.evaluate(() => window.scrollTo(0, 0));
-				const bombFold = await page.evaluate(() => {
-					const bar = document
-						.getElementById('fight-the-landlord-play-bar')
-						?.getBoundingClientRect();
-					const header = document.querySelector('.deco-header')?.getBoundingClientRect();
-					return {
-						scrollY: window.scrollY,
-						vh: window.innerHeight,
-						barBottom: bar ? Math.round(bar.bottom) : null,
-						headerTop: header ? Math.round(header.top) : null,
-						headerBottom: header ? Math.round(header.bottom) : null,
-					};
-				});
-				expect(bombFold.scrollY).toBe(0);
-				expect(bombFold.barBottom).not.toBeNull();
-				expect(bombFold.barBottom ?? Infinity).toBeLessThanOrEqual(bombFold.vh);
-				expect(bombFold.headerTop).not.toBeNull();
-				expect(bombFold.headerTop ?? -1).toBeGreaterThanOrEqual(0);
-				expect(bombFold.headerBottom ?? Infinity).toBeLessThanOrEqual(bombFold.vh);
 				await assertLongLead(page, SEED_L_LEADS.bomb);
 				await expect(page.locator('#fight-the-landlord-multiplier-total')).toHaveText('×12');
 				const bombChips = await page
@@ -859,6 +868,34 @@ test.describe('Fight the Landlord guest', () => {
 				await screenshot(page, 'landlord-bomb-response');
 				// Hint selects the rocket and headlines the upset BEFORE Play.
 				await expectRocketAnswer(page);
+				// F1: the populated 4-card lead keeps the 1280×800 fold — measured
+				// at the page top at the exact checkpoint the plan names: AFTER
+				// Hint has selected the rocket (both jokers pressed, readout
+				// "Rocket beats Bomb.") and BEFORE Play. Raw rect values, no
+				// rounding — a fractional overhang must fail.
+				await page.setViewportSize({ width: 1280, height: 800 });
+				await page.evaluate(() => window.scrollTo(0, 0));
+				const rocketFold = await page.evaluate(() => {
+					const bar = document
+						.getElementById('fight-the-landlord-play-bar')
+						?.getBoundingClientRect();
+					const header = document.querySelector('.deco-header')?.getBoundingClientRect();
+					return {
+						scrollY: window.scrollY,
+						vh: window.innerHeight,
+						barBottom: bar ? bar.bottom : null,
+						headerTop: header ? header.top : null,
+						headerBottom: header ? header.bottom : null,
+					};
+				});
+				expect(rocketFold.scrollY).toBe(0);
+				expect(rocketFold.barBottom).not.toBeNull();
+				expect(rocketFold.barBottom ?? Infinity).toBeLessThanOrEqual(rocketFold.vh);
+				expect(rocketFold.headerTop).not.toBeNull();
+				expect(rocketFold.headerTop ?? -1).toBeGreaterThanOrEqual(0);
+				expect(rocketFold.headerBottom).not.toBeNull();
+				expect(rocketFold.headerBottom ?? -1).toBeGreaterThan(0);
+				expect(rocketFold.headerBottom ?? Infinity).toBeLessThanOrEqual(rocketFold.vh);
 				await page.locator('#fight-the-landlord-play').click();
 				return 'played';
 			},
@@ -1024,6 +1061,92 @@ test.describe('Fight the Landlord guest', () => {
 		expect(fanFit.barBottom ?? Infinity).toBeLessThanOrEqual(fanFit.vh);
 		expect(fanFit.headerTop ?? -1).toBeGreaterThanOrEqual(0);
 		expect(fanFit.headerBottom ?? Infinity).toBeLessThanOrEqual(fanFit.vh);
+	});
+
+	// Fix wave 3 (re-review finding 1): the desktop lead author/combo line
+	// used to be an out-of-flow overlay with NO reserved horizontal space,
+	// so a long localized combo label could overlap the centred cards at
+	// narrower desktop widths. At 768 and 900 (both desktop layout, the
+	// ≥701px query) a real 5-card triple+pair lead — played by hand from
+	// seed 5161's dealt 20-card landlord hand — with the longest combo
+	// locale (ja: スリーカード＋ペア) must keep the label line's box and
+	// every visible lead card's box from intersecting.
+	test('seed 5161 at 768 and 900: the ja lead label never intersects the lead cards', async ({
+		page,
+	}) => {
+		await installSeededDeal(page, SEED_LANDLORD_WIN);
+		await page.goto('/games/fight-the-landlord', { waitUntil: 'domcontentloaded' });
+		const origin = new URL(page.url()).origin;
+		await page.context().addCookies([{ name: 'arcturus_locale', value: 'ja', url: `${origin}/` }]);
+		// Seed 5161's dealt hand holds triple 10s and pair 6s: exactly the
+		// 5-card full house the label-length proof needs, at both widths.
+		const fullHouse = ['10:diamonds', '10:clubs', '10:spades', '6:hearts', '6:clubs'];
+		for (const width of [768, 900] as const) {
+			await page.setViewportSize({ width, height: 800 });
+			// Each navigation re-arms the one-shot Deal seeding: a fresh deal
+			// of the same hand per width.
+			await page.goto('/games/fight-the-landlord', { waitUntil: 'domcontentloaded' });
+			await expect(page.locator('#fight-the-landlord-root')).toHaveAttribute(
+				'data-guest-mode',
+				'true',
+			);
+			await chooseStakeAndDeal(page, BASE_STAKE);
+			await expect(page.locator('#fight-the-landlord-bid-3')).toBeEnabled({
+				timeout: HUMAN_TURN_TIMEOUT,
+			});
+			await page.locator('#fight-the-landlord-bid-3').click();
+			await expect(
+				page.locator('#fight-the-landlord-hand button.landlord-card:visible'),
+			).toHaveCount(20);
+			for (const id of fullHouse) {
+				// The 20-card fan overlaps: every card after the first covers the
+				// previous one's right side, so a centre click hits the NEIGHBOUR.
+				// Click the exposed left strip instead (step ≥ 22px, so x=8 is
+				// always this card's own surface).
+				await page
+					.locator(`#fight-the-landlord-hand button.landlord-card[data-card-id="${id}"]`)
+					.click({ position: { x: 8, y: 58 } });
+			}
+			await expect(
+				page.locator('#fight-the-landlord-hand button.landlord-card[aria-pressed="true"]'),
+			).toHaveCount(5);
+			await page.locator('#fight-the-landlord-play').click();
+			await expect(page.locator('#fight-the-landlord-lead-author')).toHaveText('あなた');
+			await expect(page.locator('#fight-the-landlord-lead-combo')).toHaveText('スリーカード＋ペア');
+			const offenders = await page.evaluate(() => {
+				const area = (a: DOMRect, b: DOMRect) =>
+					Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left)) *
+					Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top));
+				const label = document.querySelector('#fight-the-landlord-lead .ll-lead-line');
+				if (!label) {
+					return ['the lead label line .ll-lead-line is missing'];
+				}
+				const labelBox = label.getBoundingClientRect();
+				if (labelBox.width === 0 || labelBox.height === 0) {
+					return ['the lead label line has no painted box'];
+				}
+				const cards = [
+					...document.querySelectorAll('#fight-the-landlord-lead-cards .card-slot'),
+				].filter((el) => {
+					const box = el.getBoundingClientRect();
+					return box.width > 0 && box.height > 0;
+				});
+				if (cards.length !== 5) {
+					return [`expected 5 visible lead cards, saw ${cards.length}`];
+				}
+				return cards
+					.map((el, i) => ({ i, box: el.getBoundingClientRect() }))
+					.filter(({ box }) => area(labelBox, box) > 0)
+					.map(
+						({ i, box }) =>
+							`lead card ${i} (left ${box.left.toFixed(1)}) intersects the label line (right ${labelBox.right.toFixed(1)})`,
+					);
+			});
+			expect(offenders).toEqual([]);
+			if (width === 900) {
+				await screenshot(page, 'lead-900-ja');
+			}
+		}
 	});
 });
 

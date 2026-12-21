@@ -35,7 +35,12 @@ const dashboardSchema = z
 	.object({ summary: summarySchema, games: z.array(gameSchema) })
 	.strict()
 	.superRefine((dashboard, context) => {
+		const seenGameTypes = new Set<string>();
 		for (const game of dashboard.games) {
+			if (seenGameTypes.has(game.gameType)) {
+				context.addIssue({ code: 'custom', message: 'Games must be unique' });
+			}
+			seenGameTypes.add(game.gameType);
 			if (game.handsPlayed === 0 && game.winsRank !== null) {
 				context.addIssue({ code: 'custom', message: 'Zero-hand games must be unranked' });
 			}
@@ -52,7 +57,7 @@ function dropUnknownGames(value: unknown): unknown {
 	if (!value || typeof value !== 'object' || Array.isArray(value)) return value;
 	const input = value as Record<string, unknown>;
 	if (!Array.isArray(input.games)) return value;
-	return {
+	const result: Record<string, unknown> = {
 		...input,
 		games: input.games.filter((game) => {
 			if (!game || typeof game !== 'object') return true;
@@ -60,6 +65,19 @@ function dropUnknownGames(value: unknown): unknown {
 			return typeof gameType !== 'string' || knownGameTypes.has(gameType);
 		}),
 	};
+
+	// A summary reference to a dropped newer game cannot be represented in
+	// this bundle's closed union. Clear it instead of rejecting recognized
+	// statistics; malformed non-string values still fail strict validation.
+	const summary = input.summary;
+	if (summary && typeof summary === 'object' && !Array.isArray(summary)) {
+		const summaryInput = summary as Record<string, unknown>;
+		const mostPlayedGame = summaryInput.mostPlayedGame;
+		if (typeof mostPlayedGame === 'string' && !knownGameTypes.has(mostPlayedGame)) {
+			result.summary = { ...summaryInput, mostPlayedGame: null };
+		}
+	}
+	return result;
 }
 
 export function parsePlayerStatisticsDashboard(value: unknown): PlayerStatisticsDashboard {

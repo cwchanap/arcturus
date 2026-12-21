@@ -10,6 +10,7 @@ import {
 import { getDocumentLocale } from '../i18n/locale';
 import { formatChips } from '../i18n/messages/common';
 import { fetchJsonWithTimeout } from '../fetch-with-timeout';
+import { readWalletAccountBindingMeta } from './account-binding';
 import { createSettlementGate } from './settlement-gate';
 import { ensureSettlementRecoveryControls } from './settlement-recovery';
 import { newSettlementId } from './settlement-id';
@@ -134,12 +135,16 @@ export function createPublicGameSettlementController(options: {
 	async function refreshAccountBalance(): Promise<number | null> {
 		if (isGuestMode) return null;
 		try {
-			const { response, data } = await fetchJsonWithTimeout<{ balance?: unknown }>(
-				'/api/chips/balance',
-				{ cache: 'no-store' },
-				ACCOUNT_BALANCE_REFRESH_TIMEOUT_MS,
-			);
+			const { response, data } = await fetchJsonWithTimeout<{
+				balance?: unknown;
+				accountBinding?: unknown;
+			}>('/api/chips/balance', { cache: 'no-store' }, ACCOUNT_BALANCE_REFRESH_TIMEOUT_MS);
 			if (!response.ok) return null;
+			// Pages that carry an account binding may adopt a refreshed balance
+			// only when the API proves it read that same account. Older pre-binding
+			// pages keep the legacy number-only path; a bound page fails closed.
+			const accountBinding = readWalletAccountBindingMeta(options.root.ownerDocument);
+			if (accountBinding !== null && data.accountBinding !== accountBinding) return null;
 			if (typeof data.balance !== 'number' || !Number.isFinite(data.balance)) return null;
 			const balance = Math.max(0, Math.trunc(data.balance));
 			serverSyncedBalance = balance;

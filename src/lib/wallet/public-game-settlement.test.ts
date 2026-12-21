@@ -5,6 +5,7 @@ import {
 	createPublicGameSettlementController,
 	type PublicGameSettlementController,
 } from './public-game-settlement';
+import { WALLET_ACCOUNT_BINDING_META } from './account-binding';
 import type { SettleRoundResult } from './types';
 
 describe('buildRoundSettlementCommand', () => {
@@ -508,6 +509,66 @@ describe('createPublicGameSettlementController', () => {
 			resetButton()!.click();
 			expect(adopted).toEqual([20]);
 		} finally {
+			root.remove();
+		}
+	});
+
+	test('auth refreshAccountBalance accepts the balance for the rendered account binding', async () => {
+		localStorage.clear();
+		installFetch({ balance: makeResponse(200, { balance: 20, accountBinding: 'binding-a' }) });
+		const meta = document.createElement('meta');
+		meta.setAttribute('name', WALLET_ACCOUNT_BINDING_META);
+		meta.setAttribute('content', 'binding-a');
+		document.head.appendChild(meta);
+		const root = buildRoot({ guestMode: false, userId: 'u_vp', initialBalance: 1000 });
+		try {
+			const settlement = makeController(root);
+
+			await expect(settlement.refreshAccountBalance()).resolves.toBe(20);
+		} finally {
+			meta.remove();
+			root.remove();
+		}
+	});
+
+	test('auth refreshAccountBalance rejects a balance minted for another account', async () => {
+		localStorage.clear();
+		installFetch({ balance: makeResponse(200, { balance: 20, accountBinding: 'binding-b' }) });
+		const adopted: number[] = [];
+		const meta = document.createElement('meta');
+		meta.setAttribute('name', WALLET_ACCOUNT_BINDING_META);
+		meta.setAttribute('content', 'binding-a');
+		document.head.appendChild(meta);
+		const root = buildRoot({ guestMode: false, userId: 'u_vp', initialBalance: 1000 });
+		try {
+			const settlement = makeController(root, {
+				onAdoptBalance: (balance) => adopted.push(balance),
+			});
+
+			await expect(settlement.refreshAccountBalance()).resolves.toBe(null);
+
+			resetButton()!.click();
+			expect(adopted).toEqual([1000]);
+		} finally {
+			meta.remove();
+			root.remove();
+		}
+	});
+
+	test('auth refreshAccountBalance fails closed when a bound page cannot verify the account', async () => {
+		localStorage.clear();
+		installFetch({ balance: makeResponse(200, { balance: 20 }) });
+		const meta = document.createElement('meta');
+		meta.setAttribute('name', WALLET_ACCOUNT_BINDING_META);
+		meta.setAttribute('content', 'binding-a');
+		document.head.appendChild(meta);
+		const root = buildRoot({ guestMode: false, userId: 'u_vp', initialBalance: 1000 });
+		try {
+			const settlement = makeController(root);
+
+			await expect(settlement.refreshAccountBalance()).resolves.toBe(null);
+		} finally {
+			meta.remove();
 			root.remove();
 		}
 	});

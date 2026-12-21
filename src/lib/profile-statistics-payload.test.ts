@@ -64,6 +64,33 @@ describe('parsePlayerStatisticsDashboard', () => {
 		expect(parsed.games.map((game) => game.gameType)).toEqual([...GAME_TYPES]);
 	});
 
+	test('clears an unknown most-played reference while keeping recognized games', () => {
+		const dashboard = cloneDashboard();
+		dashboard.games.push({
+			gameType: 'war' as never,
+			totalWins: 2,
+			totalLosses: 1,
+			handsPlayed: 3,
+			winRate: 66.67,
+			netProfit: 10,
+			biggestWin: 10,
+			winsRank: 1,
+		});
+		dashboard.summary.mostPlayedGame = 'war' as never;
+
+		const parsed = parsePlayerStatisticsDashboard(dashboard);
+
+		expect(parsed.games.map((game) => game.gameType)).toEqual([...GAME_TYPES]);
+		expect(parsed.summary.mostPlayedGame).toBeNull();
+	});
+
+	test('rejects duplicate recognized games', () => {
+		const duplicate = cloneDashboard();
+		duplicate.games[1] = { ...duplicate.games[1], gameType: 'blackjack' };
+
+		expect(() => parsePlayerStatisticsDashboard(duplicate)).toThrow();
+	});
+
 	test('accepts a response missing games an older server does not know', () => {
 		const dashboard = cloneDashboard();
 		dashboard.games.pop();

@@ -201,6 +201,74 @@ test.describe('Baccarat Game - Basic Round Flow', () => {
 		}
 	});
 
+	test('defers the insufficient-chips overlay while account-mismatch recovery is visible', async ({
+		browser,
+		baseURL,
+	}) => {
+		const { context, page } = await createIsolatedPage(browser, baseURL, {
+			emailPrefix: 'baccarat-low-sync',
+			namePrefix: 'Baccarat Low Sync',
+		});
+		try {
+			// Give this isolated user exactly one minimum wager. The negative
+			// adjustment is a test setup settlement, not part of the measured round.
+			await page.evaluate(async () => {
+				const balanceResponse = await fetch('/api/chips/balance');
+				if (!balanceResponse.ok) throw new Error('failed to read test balance');
+				const data = (await balanceResponse.json()) as { balance?: unknown };
+				if (typeof data.balance !== 'number') throw new Error('invalid test balance');
+				const delta = 10 - data.balance;
+				if (delta === 0) return;
+				const response = await fetch('/api/wallet/settle', {
+					method: 'POST',
+					headers: { 'Content-Type': 'application/json' },
+					body: JSON.stringify({
+						settlementId: `e2e-baccarat-low-${crypto.randomUUID()}`,
+						game: 'baccarat',
+						delta,
+						stats: {
+							rounds: 1,
+							wins: delta > 0 ? 1 : 0,
+							losses: delta < 0 ? 1 : 0,
+							biggestWin: Math.max(delta, 0),
+						},
+					}),
+				});
+				if (!response.ok) throw new Error(`failed to adjust test balance: ${response.status}`);
+			});
+
+			// A constant-zero shuffle is deterministic regardless of unrelated
+			// random consumers: banker wins naturally 9 over player 1, so a 10-chip
+			// player wager loses the whole balance.
+			await page.addInitScript(() => {
+				Math.random = () => 0;
+			});
+			await page.route('**/api/wallet/settle', async (route) => {
+				await route.fulfill({
+					status: 409,
+					contentType: 'application/json',
+					body: JSON.stringify({ error: 'SETTLEMENT_ACCOUNT_MISMATCH' }),
+				});
+			});
+			await gotoBaccarat(page);
+
+			await page.click('.chip-select[data-amount="10"]');
+			await page.click('[data-bet-type="player"]');
+			await page.click('#deal-button');
+
+			const overlay = page.locator('#round-result');
+			await expect(overlay).toBeVisible({ timeout: 15000 });
+			await expect(overlay).toContainText(
+				'You signed in as a different account in another tab. Reload this page before playing again.',
+			);
+			await expect(overlay.locator('#btn-retry-settlement')).toBeDisabled();
+			await expect(overlay.locator('#btn-reset-settlement')).toBeDisabled();
+			await expect(page.locator('#insufficient-chips-overlay')).toBeHidden();
+		} finally {
+			await context.close();
+		}
+	});
+
 	test('should update scoreboard after round', async ({ browser, baseURL }) => {
 		const { context, page } = await createIsolatedBaccaratPage(browser, baseURL);
 		try {

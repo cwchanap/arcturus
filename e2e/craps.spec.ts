@@ -289,6 +289,43 @@ test.describe('Craps — Game Flow', () => {
 		}
 	});
 
+	test('reset ignores a refreshed balance from a different account binding', async ({
+		browser,
+		baseURL,
+	}) => {
+		const { context, page } = await createIsolatedCrapsPage(browser, baseURL);
+		try {
+			await ensureMinimumBalance(page, 100);
+			const walletBalance = parseBalance(await page.locator('#chip-balance').innerText());
+			await page.route('**/api/wallet/settle', async (route) => {
+				await route.fulfill({
+					status: 503,
+					contentType: 'application/json',
+					body: JSON.stringify({ error: 'offline' }),
+				});
+			});
+			await page.route('**/api/chips/balance', async (route) => {
+				await route.fulfill({
+					status: 200,
+					contentType: 'application/json',
+					body: JSON.stringify({ balance: 5, accountBinding: 'wrong-account-binding' }),
+				});
+			});
+
+			await page.getByTestId('chip-5').click();
+			await page.click('[data-bet-type="passLine"]');
+			await rollSnakeEyes(page);
+			await expect(page.getByTestId('settlement-recovery')).toBeVisible();
+
+			await page.getByTestId('reset-settlement').click();
+
+			await expect(page.getByTestId('settlement-recovery')).toBeHidden();
+			expect(parseBalance(await page.locator('#chip-balance').innerText())).toBe(walletBalance);
+		} finally {
+			await context.close();
+		}
+	});
+
 	test('persists the settled session after an initial wallet success', async ({
 		browser,
 		baseURL,

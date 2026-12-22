@@ -648,12 +648,20 @@ const clientUserId = gameSession.clientUserId;
 			requiresReload: settlementGate.requiresReload === true,
 			locale,
 			fallback: message,
+			persistMessage: true,
 			showMessage: showStatus,
 		});
 	};
 	const hideSettlementRecovery = () => {
 		settlementRecovery.container?.classList.add('hidden');
 	};
+
+	function showInsufficientChipsOverlayIfNeeded(): void {
+		if (!game.hasInsufficientChips()) return;
+		if (shouldSyncAccountChips({ isGuestMode }) && settlementGate.isBlocked) return;
+		insufficientOverlay.classList.remove('hidden');
+		insufficientOverlay.classList.add('flex');
+	}
 
 	const adoptSettlementResult = (result: SettleRoundResult) => {
 		serverSyncedBalance = result.balance;
@@ -671,6 +679,7 @@ const clientUserId = gameSession.clientUserId;
 			);
 		}
 		updateUI();
+		showInsufficientChipsOverlayIfNeeded();
 	};
 
 	const settleAuthenticatedRound = async (
@@ -703,6 +712,7 @@ const clientUserId = gameSession.clientUserId;
 		game.applyServerBalance(serverSyncedBalance);
 		hideSettlementRecovery();
 		updateUI();
+		showInsufficientChipsOverlayIfNeeded();
 		showStatus(t('settlementReset'));
 	});
 
@@ -843,11 +853,8 @@ const clientUserId = gameSession.clientUserId;
 					persistGuestBalance();
 				}
 
-				// Check insufficient chips
-				if (game.hasInsufficientChips()) {
-					insufficientOverlay.classList.remove('hidden');
-					insufficientOverlay.classList.add('flex');
-				}
+				// Check insufficient chips once settlement no longer needs the result overlay.
+				showInsufficientChipsOverlayIfNeeded();
 			}
 		} finally {
 			dealInFlight = false;

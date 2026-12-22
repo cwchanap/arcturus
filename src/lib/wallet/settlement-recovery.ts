@@ -53,17 +53,22 @@ export function presentSettlementRecovery({
 	requiresReload,
 	locale,
 	fallback,
+	persistMessage = false,
 	showMessage,
 }: {
 	controls: SettlementRecoveryControls;
 	requiresReload: boolean;
 	locale: Locale;
 	fallback: string;
+	/** Opt in only when the game's ordinary status surface can overwrite or obscure recovery copy. */
+	persistMessage?: boolean;
 	showMessage: (message: string) => void;
 }): void {
 	const message = requiresReload ? getSettlementAccountMismatchMessage(locale) : fallback;
-	const persistentMessage = recoveryMessageElement(controls.container);
-	if (persistentMessage) persistentMessage.textContent = message;
+	if (persistMessage) {
+		const persistentMessage = recoveryMessageElement(controls.container);
+		if (persistentMessage) persistentMessage.textContent = message;
+	}
 	showMessage(message);
 	if (requiresReload) {
 		if (controls.retry) controls.retry.disabled = true;

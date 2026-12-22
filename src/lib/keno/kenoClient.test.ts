@@ -173,6 +173,7 @@ function makeKenoRoot(opts: { guestMode?: string; initialBalance?: string } = {}
 		<button id="btn-draw" data-testid="btn-draw" disabled>Draw</button>
 		<button id="btn-guest-reset" data-testid="btn-guest-reset" hidden></button>
 		<div id="settlement-paused-banner" data-testid="settlement-paused-banner" class="hidden">
+			<p>Settlement needs attention</p>
 			<button id="btn-retry-settlement" data-testid="btn-retry-settlement">Retry Settlement</button>
 		</div>
 		<div id="recent-tickets" data-testid="recent-tickets"></div>
@@ -270,6 +271,10 @@ describe('Keno wallet settlement client', () => {
 
 		const banner = document.getElementById('settlement-paused-banner')!;
 		expect(banner.classList.contains('hidden')).toBe(false);
+		const statusText =
+			document.querySelector<HTMLElement>('[data-testid="game-status"]')?.textContent ?? '';
+		expect(statusText).not.toBe('');
+		expect(banner.textContent).not.toContain(statusText);
 		r.remove();
 	});
 

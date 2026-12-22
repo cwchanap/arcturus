@@ -44,7 +44,23 @@ describe('presentSettlementRecovery', () => {
 		win.close();
 	});
 
-	test('writes the active recovery copy into the container', () => {
+	test('does not duplicate the live status copy in the container by default', () => {
+		const win = new Window();
+		const container = win.document.createElement('div') as unknown as HTMLElement;
+
+		presentSettlementRecovery({
+			controls: { container, retry: null, reset: null },
+			requiresReload: false,
+			locale: 'en',
+			fallback: 'settlement failed',
+			showMessage: () => {},
+		});
+
+		expect(container.querySelector('[data-settlement-recovery-message]')).toBeNull();
+		win.close();
+	});
+
+	test('writes the active recovery copy into the container when persistence is opted in', () => {
 		const win = new Window();
 		const container = win.document.createElement('div') as unknown as HTMLElement;
 		const shown: string[] = [];
@@ -54,6 +70,7 @@ describe('presentSettlementRecovery', () => {
 			requiresReload: false,
 			locale: 'en',
 			fallback: 'settlement failed',
+			persistMessage: true,
 			showMessage: (message) => shown.push(message),
 		});
 
@@ -75,6 +92,7 @@ describe('presentSettlementRecovery', () => {
 			requiresReload: false,
 			locale: 'en',
 			fallback: 'settlement failed',
+			persistMessage: true,
 			showMessage: () => {},
 		});
 

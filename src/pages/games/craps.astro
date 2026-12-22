@@ -596,6 +596,7 @@ const cabinet = cabinetTranslator(locale);
 		presentSettlementRecovery,
 		type SettleRoundResult,
 	} from '../../lib/wallet';
+	import { readWalletAccountBindingMeta } from '../../lib/wallet/account-binding';
 
 	// Browser locale handoff: AppLayout writes data-locale on <html>.
 	const locale = getDocumentLocale(document);
@@ -759,7 +760,9 @@ const cabinet = cabinetTranslator(locale);
 			try {
 				const response = await fetch('/api/chips/balance');
 				if (!response.ok) return null;
-				const data = (await response.json()) as { balance?: unknown };
+				const data = (await response.json()) as { balance?: unknown; accountBinding?: unknown };
+				const accountBinding = readWalletAccountBindingMeta(document);
+				if (accountBinding !== null && data.accountBinding !== accountBinding) return null;
 				return typeof data.balance === 'number' && Number.isFinite(data.balance)
 					? data.balance
 					: null;

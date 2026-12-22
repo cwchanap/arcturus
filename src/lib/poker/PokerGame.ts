@@ -976,6 +976,7 @@ export class PokerGame {
 			requiresReload: this.settlementGate.requiresReload === true,
 			locale: this.locale,
 			fallback: message,
+			persistMessage: true,
 			showMessage: (text) => this.updateGameStatus(text),
 		});
 		controls.retry?.classList.remove('hidden');

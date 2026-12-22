@@ -1388,6 +1388,32 @@ describe('fight-the-landlord client — bidding', () => {
 		}
 	});
 
+	test('a forced off-turn numeric bid click returns quietly', () => {
+		localStorage.clear();
+		installFetch();
+		const root = buildLandlordDOM(1000);
+		const timers = createTimers();
+		try {
+			createLandlordClient({
+				root,
+				schedule: timers.schedule,
+				cancel: timers.cancel,
+				random: makeRng(SEED_BOT_BID),
+			});
+			dealButton().click();
+			expect(bidButton(1).disabled).toBe(true);
+			const readoutBefore = readoutEl().textContent;
+
+			forceClick(bidButton(1));
+
+			expect(readoutEl().textContent).toBe(readoutBefore);
+			expect(seatBubble(2).hidden).toBe(true);
+			expect(timers.pending()).toBe(1);
+		} finally {
+			root.remove();
+		}
+	});
+
 	test('hand buttons stay disabled during bidding, after an all-pass and at the result', () => {
 		localStorage.clear();
 		installFetch();
@@ -1993,6 +2019,74 @@ describe('fight-the-landlord client — scheduling', () => {
 			expect(timers.pending()).toBeLessThanOrEqual(1);
 			expect(visibleCardIds()).not.toEqual(cardsBeforeRedeal);
 			expect(stakeMirrors()[0]).not.toBe('—');
+		} finally {
+			root.remove();
+		}
+	});
+
+	test('a fired bot timer leaves no stale handle for pagehide to cancel', () => {
+		localStorage.clear();
+		installFetch();
+		const root = buildLandlordDOM(1000);
+		const timers = createTimers();
+		const cancelCalls: unknown[] = [];
+		try {
+			createLandlordClient({
+				root,
+				schedule: timers.schedule,
+				cancel: (handle) => {
+					cancelCalls.push(handle);
+					timers.cancel(handle);
+				},
+				random: makeRng(SEED_BOT_BID),
+			});
+			dealButton().click();
+			timers.advance(450); // seat 2 bids; your bidding turn arms nothing
+			expect(timers.pending()).toBe(0);
+
+			const cancelCountBefore = cancelCalls.length;
+			fireLifecycle('pagehide');
+			expect(cancelCalls).toHaveLength(cancelCountBefore);
+		} finally {
+			root.remove();
+		}
+	});
+
+	test('a fired all-pass redeal timer leaves no stale handle for pagehide to cancel', () => {
+		localStorage.clear();
+		installFetch();
+		const root = buildLandlordDOM(1000);
+		const timers = createTimers();
+		const cancelCalls: unknown[] = [];
+		const passSim = simulateClientHand(SEED_ALL_PASS, alwaysPass)!;
+		const baseRandom = makeRng(SEED_ALL_PASS);
+		let draws = 0;
+		// Each deal consumes 53 shuffle draws and one seat draw. Force every seat
+		// draw to seat 0 so the redeal arms no bot timer after the pause.
+		const random = () => {
+			draws += 1;
+			return draws % 54 === 0 ? 0 : baseRandom();
+		};
+		try {
+			createLandlordClient({
+				root,
+				schedule: timers.schedule,
+				cancel: (handle) => {
+					cancelCalls.push(handle);
+					timers.cancel(handle);
+				},
+				random,
+			});
+			dealButton().click();
+			replaySim(passSim, timers);
+			expect(readoutEl().textContent).toContain('passed');
+			timers.advance(1200);
+			expect(readoutEl().textContent).not.toContain('passed');
+			expect(timers.pending()).toBe(0);
+
+			const cancelCountBefore = cancelCalls.length;
+			fireLifecycle('pagehide');
+			expect(cancelCalls).toHaveLength(cancelCountBefore);
 		} finally {
 			root.remove();
 		}

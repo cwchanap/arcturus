@@ -157,11 +157,7 @@ export function initKenoClient(): void {
 			requiresReload: settlementGate.requiresReload === true,
 			locale,
 			fallback: message,
-			showMessage: (text) => {
-				const messageEl = settlementRecovery.container?.querySelector('p');
-				if (messageEl) messageEl.textContent = text;
-				renderer.setStatus(text);
-			},
+			showMessage: (text) => renderer.setStatus(text),
 		});
 	};
 	const hideSettlementRecovery = () => {

@@ -295,6 +295,7 @@ export function createLandlordClient(deps: LandlordClientDependencies): void {
 			clearBotTimer();
 			botTimer = schedule(() => {
 				if (session.phase !== 'playing' || session.hand !== hand) return;
+				botTimer = null;
 				const result = redeal(session, random);
 				if (!result.ok) return;
 				session = result.session;
@@ -315,6 +316,7 @@ export function createLandlordClient(deps: LandlordClientDependencies): void {
 		clearBotTimer();
 		botTimer = schedule(() => {
 			if (session.phase !== 'playing' || session.hand !== hand) return;
+			botTimer = null;
 			const action = suggestAction(viewFor(session.hand, seat), BOT_PROFILES[seat]);
 			if (action === null) return;
 			applyAction(seat, action);
@@ -975,7 +977,13 @@ export function createLandlordClient(deps: LandlordClientDependencies): void {
 
 	for (const [value, button] of bidButtons) {
 		button.addEventListener('click', () => {
-			if (session.phase !== 'playing' || session.hand.phase !== 'bidding') return;
+			if (
+				session.phase !== 'playing' ||
+				session.hand.phase !== 'bidding' ||
+				session.hand.turn !== 0
+			) {
+				return;
+			}
 			applyAction(0, { type: 'bid', value: value as 1 | 2 | 3 });
 		});
 	}

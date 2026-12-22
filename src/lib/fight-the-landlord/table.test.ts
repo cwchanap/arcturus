@@ -252,6 +252,12 @@ describe('stakeError', () => {
 			expect(stakeError(stake, 0)).toBe('insufficient-balance');
 		}
 	});
+
+	test('non-finite balances fail closed', () => {
+		for (const balance of [Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY]) {
+			expect(stakeError(1, balance)).toBe('insufficient-balance');
+		}
+	});
 });
 
 describe('createTable', () => {

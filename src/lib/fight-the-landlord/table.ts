@@ -31,7 +31,7 @@ export type StakeError = 'invalid-stake' | 'insufficient-balance';
  */
 export function stakeError(stake: number, balance: number): StakeError | null {
 	if (!(STAKES as readonly number[]).includes(stake)) return 'invalid-stake';
-	if (balance < 64 * stake) return 'insufficient-balance';
+	if (!Number.isFinite(balance) || balance < 64 * stake) return 'insufficient-balance';
 	return null;
 }
 

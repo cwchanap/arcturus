@@ -150,6 +150,7 @@ const clientUserId = gameSession.clientUserId;
 									{getGuestResetExplanation(locale)}
 								</p>
 							)}
+							<div id="settlement-recovery-host"></div>
 						</div>
 					</div>
 				</div>
@@ -638,7 +639,7 @@ const clientUserId = gameSession.clientUserId;
 		retryLabel: t('retrySettlement'),
 		resetClass: 'px-4 py-2 rounded-lg border border-[var(--deco-line)]',
 		resetLabel: t('resetRound'),
-		attachTo: statusEl.parentElement,
+		attachTo: getRequiredElement('settlement-recovery-host'),
 	});
 
 	const showSettlementRecovery = (message: string) => {

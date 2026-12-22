@@ -3,6 +3,7 @@ import {
 	blackjackRunPublicStateSchema,
 	type BlackjackRunPublicState,
 } from '../src/lib/blackjack-run/protocol';
+import { DAILY_RUN_CONFIG, getDailyWindow } from '../src/lib/blackjack-run/daily';
 import { formatWholeNumber } from '../src/lib/formatting';
 import { createIsolatedPage } from './isolated-page';
 
@@ -332,6 +333,14 @@ test.describe('daily challenge — authenticated ranked attempt', () => {
 		browser,
 		baseURL,
 	}) => {
+		// Ranked entry intentionally closes rankedEntryCloseOffsetSeconds before
+		// the UTC period boundary, so no attempt can legitimately start in that
+		// window and this proof has nothing real to exercise there.
+		const nowSeconds = Math.trunc(Date.now() / 1000);
+		test.skip(
+			nowSeconds >= getDailyWindow(nowSeconds).rankedEntryClosesAt,
+			`ranked entry is closed during the final ${DAILY_RUN_CONFIG.rankedEntryCloseOffsetSeconds / 60} minutes of the UTC day`,
+		);
 		test.setTimeout(120_000);
 		// The waitForResponse must be registered inside `navigate` so it captures
 		// the page's own initial `current` fetch; registering it after load and

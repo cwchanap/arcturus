@@ -78,7 +78,7 @@ describe('GET /api/profile/statistics', () => {
 		expect(serviceCalls).toEqual([[database, 'session-user']]);
 	});
 
-	test('uses the pre-negotiation catalog when the client does not send one', async () => {
+	test('uses every game when the client does not send a catalog', async () => {
 		const catalogs: unknown[] = [];
 		const GET = createStatisticsGetHandler({
 			createDb: () => database,
@@ -91,22 +91,7 @@ describe('GET /api/profile/statistics', () => {
 		const response = await GET(createContext());
 
 		expect(response.status).toBe(200);
-		expect(catalogs).toEqual([
-			[
-				'blackjack',
-				'baccarat',
-				'craps',
-				'poker',
-				'slots',
-				'roulette',
-				'keno',
-				'video-poker',
-				'sic-bo',
-				'three-card-showdown',
-				'pai-gow-poker',
-				'big-two',
-			],
-		]);
+		expect(catalogs).toEqual([GAME_TYPES]);
 	});
 
 	test('filters the client catalog to recognized games in canonical order', async () => {

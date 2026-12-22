@@ -4,24 +4,8 @@ import { getPlayerStatisticsDashboard } from '../../../lib/game-stats/player-sta
 import { GAME_TYPES } from '../../../lib/game-stats/constants';
 import type { GameType } from '../../../lib/game-stats/types';
 
-// Clients compiled before catalog negotiation expect exactly these games.
-export const PRE_NEGOTIATION_PROFILE_GAME_TYPES: readonly GameType[] = [
-	'blackjack',
-	'baccarat',
-	'craps',
-	'poker',
-	'slots',
-	'roulette',
-	'keno',
-	'video-poker',
-	'sic-bo',
-	'three-card-showdown',
-	'pai-gow-poker',
-	'big-two',
-];
-
 function resolveStatisticsCatalog(url: URL): readonly GameType[] {
-	if (!url.searchParams.has('games')) return PRE_NEGOTIATION_PROFILE_GAME_TYPES;
+	if (!url.searchParams.has('games')) return GAME_TYPES;
 	const requested = new Set(
 		(url.searchParams.get('games') ?? '')
 			.split(',')

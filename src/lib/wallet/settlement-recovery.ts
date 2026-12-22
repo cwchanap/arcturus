@@ -30,6 +30,23 @@ const DEFAULTS = {
 	resetClass: '',
 } as const;
 
+function recoveryMessageElement(container: HTMLElement | null): HTMLElement | null {
+	if (!container || typeof container.querySelector !== 'function') return null;
+	const existing =
+		container.querySelector<HTMLElement>('[data-settlement-recovery-message]') ??
+		container.querySelector<HTMLElement>('p');
+	if (existing) {
+		existing.setAttribute('data-settlement-recovery-message', '');
+		return existing;
+	}
+	if (!container.ownerDocument || typeof container.insertBefore !== 'function') return null;
+	const message = container.ownerDocument.createElement('p');
+	message.setAttribute('data-settlement-recovery-message', '');
+	message.className = 'w-full text-center text-sm font-semibold';
+	container.insertBefore(message, container.firstChild);
+	return message;
+}
+
 /** Render recovery copy, disabling futile actions once only a reload can recover. */
 export function presentSettlementRecovery({
 	controls,
@@ -44,7 +61,10 @@ export function presentSettlementRecovery({
 	fallback: string;
 	showMessage: (message: string) => void;
 }): void {
-	showMessage(requiresReload ? getSettlementAccountMismatchMessage(locale) : fallback);
+	const message = requiresReload ? getSettlementAccountMismatchMessage(locale) : fallback;
+	const persistentMessage = recoveryMessageElement(controls.container);
+	if (persistentMessage) persistentMessage.textContent = message;
+	showMessage(message);
 	if (requiresReload) {
 		if (controls.retry) controls.retry.disabled = true;
 		if (controls.reset) controls.reset.disabled = true;

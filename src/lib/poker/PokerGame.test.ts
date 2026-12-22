@@ -3576,6 +3576,7 @@ describe('Poker betting control regressions', () => {
 	let advanceTurn: () => void;
 	let restoreGlobals: () => void;
 	let blocked: boolean;
+	let reloadRequired: boolean;
 	const button = (id: string) => document.getElementById(`btn-${id}`) as HTMLButtonElement;
 	const input = (id: string) => document.getElementById(id) as HTMLInputElement;
 
@@ -3607,10 +3608,14 @@ describe('Poker betting control regressions', () => {
 				${Array.from({ length: 4 }, () => '<button class="quick-bet-chip"><span data-preset-amount></span></button>').join('')}
 			</div>`;
 		blocked = false;
+		reloadRequired = false;
 		game = new PokerGame(() => 0.99, {
 			pending: null,
 			get isBlocked() {
 				return blocked;
+			},
+			get requiresReload() {
+				return reloadRequired;
 			},
 			settle: async () => {
 				throw new Error('Unexpected settlement');
@@ -3645,6 +3650,19 @@ describe('Poker betting control regressions', () => {
 		button('deal').click?.();
 		expect(game).toMatchObject({ bettingRound: 'preflop' });
 		expect(game.players.every((player) => player.hand.length === 2)).toBe(true);
+	});
+
+	test('keeps reload instructions in the recovery surface during later game updates', () => {
+		reloadRequired = true;
+		game.showSettlementRecovery('settlement failed');
+		const reloadCopy =
+			'You signed in as a different account in another tab. Reload this page before playing again.';
+		const recovery = document.getElementById('settlement-recovery');
+
+		expect(recovery?.textContent).toContain(reloadCopy);
+		game.updateGameStatus('Player 2 checks');
+		expect(recovery?.textContent).toContain(reloadCopy);
+		expect(document.getElementById('game-status')?.textContent).toContain('Player 2 checks');
 	});
 
 	test.each(['preflop', 'flop', 'turn'] as const)(

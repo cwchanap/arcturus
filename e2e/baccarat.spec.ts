@@ -171,6 +171,36 @@ test.describe('Baccarat Game - Basic Round Flow', () => {
 		}
 	});
 
+	test('should show reload instructions inside the result overlay after an account mismatch', async ({
+		browser,
+		baseURL,
+	}) => {
+		const { context, page } = await createIsolatedBaccaratPage(browser, baseURL);
+		try {
+			await page.route('**/api/wallet/settle', async (route) => {
+				await route.fulfill({
+					status: 409,
+					contentType: 'application/json',
+					body: JSON.stringify({ error: 'SETTLEMENT_ACCOUNT_MISMATCH' }),
+				});
+			});
+
+			await page.click('.chip-select[data-amount="10"]');
+			await page.click('[data-bet-type="player"]');
+			await page.click('#deal-button');
+
+			const overlay = page.locator('#round-result');
+			await expect(overlay).toBeVisible({ timeout: 15000 });
+			await expect(overlay).toContainText(
+				'You signed in as a different account in another tab. Reload this page before playing again.',
+			);
+			await expect(overlay.locator('#btn-retry-settlement')).toBeDisabled();
+			await expect(overlay.locator('#btn-reset-settlement')).toBeDisabled();
+		} finally {
+			await context.close();
+		}
+	});
+
 	test('should update scoreboard after round', async ({ browser, baseURL }) => {
 		const { context, page } = await createIsolatedBaccaratPage(browser, baseURL);
 		try {

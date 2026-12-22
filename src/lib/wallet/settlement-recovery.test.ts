@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import { Window } from 'happy-dom';
 import { ensureSettlementRecoveryControls, presentSettlementRecovery } from './settlement-recovery';
 
 describe('ensureSettlementRecoveryControls', () => {
@@ -19,16 +20,11 @@ describe('ensureSettlementRecoveryControls', () => {
 
 describe('presentSettlementRecovery', () => {
 	test('a reload-required gate disables recovery actions and shows the reload copy', () => {
-		let containerShown = false;
+		const win = new Window();
 		const retry = { disabled: false } as HTMLButtonElement;
 		const reset = { disabled: false } as HTMLButtonElement;
-		const container = {
-			classList: {
-				remove: () => {
-					containerShown = true;
-				},
-			},
-		} as unknown as HTMLElement;
+		const container = win.document.createElement('div') as unknown as HTMLElement;
+		container.className = 'hidden';
 		const shown: string[] = [];
 
 		presentSettlementRecovery({
@@ -44,6 +40,47 @@ describe('presentSettlementRecovery', () => {
 		]);
 		expect(retry.disabled).toBe(true);
 		expect(reset.disabled).toBe(true);
-		expect(containerShown).toBe(true);
+		expect(container.classList.contains('hidden')).toBe(false);
+		win.close();
+	});
+
+	test('writes the active recovery copy into the container', () => {
+		const win = new Window();
+		const container = win.document.createElement('div') as unknown as HTMLElement;
+		const shown: string[] = [];
+
+		presentSettlementRecovery({
+			controls: { container, retry: null, reset: null },
+			requiresReload: false,
+			locale: 'en',
+			fallback: 'settlement failed',
+			showMessage: (message) => shown.push(message),
+		});
+
+		expect(shown).toEqual(['settlement failed']);
+		expect(container.querySelector('[data-settlement-recovery-message]')?.textContent).toBe(
+			'settlement failed',
+		);
+		win.close();
+	});
+
+	test('reuses an existing recovery paragraph instead of duplicating it', () => {
+		const win = new Window();
+		const container = win.document.createElement('div') as unknown as HTMLElement;
+		container.innerHTML = '<p>Settlement needs attention</p><button>Retry</button>';
+		const paragraph = container.querySelector('p');
+
+		presentSettlementRecovery({
+			controls: { container, retry: null, reset: null },
+			requiresReload: false,
+			locale: 'en',
+			fallback: 'settlement failed',
+			showMessage: () => {},
+		});
+
+		expect(container.querySelectorAll('p')).toHaveLength(1);
+		expect(paragraph?.textContent).toBe('settlement failed');
+		expect(paragraph?.getAttribute('data-settlement-recovery-message')).toBe('');
+		win.close();
 	});
 });

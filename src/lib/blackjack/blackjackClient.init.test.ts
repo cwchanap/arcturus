@@ -612,6 +612,51 @@ describe('Blackjack client initialization and settlement flow', () => {
 		root.remove();
 	});
 
+	test('account mismatch tells the player to reload and blocks reset plus new rounds', async () => {
+		const { calls } = installFetch({
+			settlement: makeResponse(409, { error: 'SETTLEMENT_ACCOUNT_MISMATCH' }),
+		});
+		const root = buildBlackjackDOM({
+			guestMode: false,
+			userId: 'auth-mismatch',
+			initialBalance: 1000,
+		});
+		initBlackjackClient();
+		await flush(5);
+
+		clickDeal();
+		await flush(2);
+		clickStand();
+		await flush(15);
+
+		const reloadCopy =
+			'You signed in as a different account in another tab. Reload this page before playing again.';
+		const statusEl = document.getElementById('game-status') as HTMLElement;
+		expect(statusEl.textContent).toBe(reloadCopy);
+		expect((document.getElementById('btn-retry-settlement') as HTMLButtonElement).disabled).toBe(
+			true,
+		);
+		expect((document.getElementById('btn-reset-settlement') as HTMLButtonElement).disabled).toBe(
+			true,
+		);
+
+		// happy-dom drops real clicks on disabled buttons; dispatch directly to exercise the guard.
+		(document.getElementById('btn-reset-settlement') as HTMLButtonElement).dispatchEvent(
+			new happyWindow.Event('click') as unknown as Event,
+		);
+		await flush(2);
+		clickNewRound();
+		await flush(5);
+
+		expect(statusEl.textContent).toBe(reloadCopy);
+		expect(document.getElementById('settlement-recovery')?.classList.contains('hidden')).toBe(
+			false,
+		);
+		expect(calls.filter((call) => call.url === '/api/wallet/settle')).toHaveLength(1);
+
+		root.remove();
+	});
+
 	test('blocks a new authenticated round while settlement is pending', async () => {
 		installFetch({
 			settlement: makeResponse(500, { error: 'INTERNAL_ERROR' }),

@@ -1,4 +1,4 @@
-import { submitWalletSettlement } from './client';
+import { submitWalletSettlement, WalletSettlementAccountMismatchError } from './client';
 import type { SettleRoundCommand, SettleRoundResult } from './types';
 
 export class WalletSettlementError extends Error {
@@ -11,6 +11,7 @@ export class WalletSettlementError extends Error {
 export interface SettlementGate {
 	readonly pending: SettleRoundCommand | null;
 	readonly isBlocked: boolean;
+	readonly requiresReload?: boolean;
 	settle(command: SettleRoundCommand): Promise<SettleRoundResult>;
 	retry(): Promise<SettleRoundResult | null>;
 	reset(): void;
@@ -23,6 +24,7 @@ export function createSettlementGate({
 } = {}): SettlementGate {
 	let pending: SettleRoundCommand | null = null;
 	let inFlight = false;
+	let requiresReload = false;
 
 	const run = async (command: SettleRoundCommand): Promise<SettleRoundResult> => {
 		if (inFlight) throw new WalletSettlementError('Settlement already in progress');
@@ -32,6 +34,9 @@ export function createSettlementGate({
 			const result = await submit(command);
 			pending = null;
 			return result;
+		} catch (error) {
+			if (error instanceof WalletSettlementAccountMismatchError) requiresReload = true;
+			throw error;
 		} finally {
 			inFlight = false;
 		}
@@ -42,18 +47,23 @@ export function createSettlementGate({
 			return pending;
 		},
 		get isBlocked() {
-			return pending !== null || inFlight;
+			return requiresReload || pending !== null || inFlight;
+		},
+		get requiresReload() {
+			return requiresReload;
 		},
 		settle(command) {
+			if (requiresReload) throw new WalletSettlementAccountMismatchError();
 			if (pending !== null) throw new WalletSettlementError('Settlement pending');
 			return run(command);
 		},
 		retry() {
+			if (requiresReload) return Promise.reject(new WalletSettlementAccountMismatchError());
 			const command = pending;
 			return command ? run(command) : Promise.resolve(null);
 		},
 		reset() {
-			pending = null;
+			if (!requiresReload) pending = null;
 		},
 	};
 }

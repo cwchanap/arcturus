@@ -94,6 +94,7 @@ import {
 	createSettlementGate,
 	ensureSettlementRecoveryControls,
 	newSettlementId,
+	presentSettlementRecovery,
 	type SettlementGate,
 	type SettleRoundCommand,
 	type SettleRoundResult,
@@ -969,9 +970,14 @@ export class PokerGame {
 	}
 
 	private showSettlementRecovery(message: string): void {
-		this.updateGameStatus(message);
 		const controls = this.getSettlementRecoveryControls();
-		controls.container?.classList.remove('hidden');
+		presentSettlementRecovery({
+			controls,
+			requiresReload: this.settlementGate.requiresReload === true,
+			locale: this.locale,
+			fallback: message,
+			showMessage: (text) => this.updateGameStatus(text),
+		});
 		controls.retry?.classList.remove('hidden');
 		controls.reset?.classList.remove('hidden');
 	}
@@ -1060,6 +1066,7 @@ export class PokerGame {
 			}
 		});
 		controls.reset?.addEventListener('click', () => {
+			if (this.settlementGate.requiresReload === true) return;
 			this.settlementGate.reset();
 			this.players[0] = { ...this.players[0], chips: this.serverSyncedBalance };
 			this.humanChipsBefore = 0;

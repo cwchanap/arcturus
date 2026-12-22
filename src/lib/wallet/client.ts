@@ -3,6 +3,16 @@ import { readWalletAccountBindingMeta, WALLET_ACCOUNT_BINDING_HEADER } from './a
 import type { SettleRoundCommand, SettleRoundResult } from './types';
 
 export const WALLET_SETTLEMENT_TIMEOUT_MS = 15_000;
+const WALLET_SETTLEMENT_ACCOUNT_MISMATCH = 'SETTLEMENT_ACCOUNT_MISMATCH';
+
+export class WalletSettlementAccountMismatchError extends Error {
+	readonly code = WALLET_SETTLEMENT_ACCOUNT_MISMATCH;
+
+	constructor() {
+		super(WALLET_SETTLEMENT_ACCOUNT_MISMATCH);
+		this.name = 'WalletSettlementAccountMismatchError';
+	}
+}
 
 export async function submitWalletSettlement(
 	command: SettleRoundCommand,
@@ -35,6 +45,9 @@ export async function submitWalletSettlement(
 					  typeof data.message === 'string'
 					? data.message
 					: `Wallet settlement failed (${response.status})`;
+		if (message === WALLET_SETTLEMENT_ACCOUNT_MISMATCH) {
+			throw new WalletSettlementAccountMismatchError();
+		}
 		throw new Error(message);
 	}
 

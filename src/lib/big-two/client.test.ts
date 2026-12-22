@@ -1313,6 +1313,7 @@ function installSettlementSpy(
 		guestMode?: boolean;
 		userId?: string;
 		refreshedBalance?: number | null;
+		refreshAccountBalance?: () => Promise<number | null>;
 		startingBalance?: number;
 	} = {},
 ): SettlementSpy {
@@ -1349,6 +1350,7 @@ function installSettlementSpy(
 		},
 		refreshAccountBalance: async () => {
 			refreshAccountBalanceCalls.push(1);
+			if (options.refreshAccountBalance) return options.refreshAccountBalance();
 			return options.refreshedBalance ?? null;
 		},
 		resetGuestBalance(localBalance: number): boolean {
@@ -2273,7 +2275,7 @@ describe('createBigTwoClient — bfcache restore', () => {
 		}
 	});
 
-	test('overlapping restored stake-selection pageshows share one balance refresh', async () => {
+	test('a second restored pageshow queues a fresh balance refresh and ignores the older response', async () => {
 		localStorage.clear();
 		installFetch();
 		const root = buildBigTwoDOM(1000);
@@ -2281,10 +2283,14 @@ describe('createBigTwoClient — bfcache restore', () => {
 		root.setAttribute('data-user-id', 'user-7');
 		const timers = createTimers();
 		const settlementCalls: CompleteRoundCall[] = [];
+		const refreshResolvers: Array<(balance: number | null) => void> = [];
 		const spy = installSettlementSpy(settlementCalls, {
 			guestMode: false,
 			userId: 'user-7',
-			refreshedBalance: 20,
+			refreshAccountBalance: () =>
+				new Promise((resolve) => {
+					refreshResolvers.push(resolve);
+				}),
 		});
 		try {
 			createBigTwoClient({
@@ -2297,10 +2303,19 @@ describe('createBigTwoClient — bfcache restore', () => {
 
 			fireLifecycle('pageshow', true);
 			fireLifecycle('pageshow', true);
-			await flushFetch();
-
 			expect(spy.refreshAccountBalanceCalls).toEqual([1]);
-			expect(balanceEl().textContent).toBe('20 chips');
+			expect(dealButton().disabled).toBe(true);
+
+			refreshResolvers[0]!(20);
+			await flushFetch();
+			expect(spy.refreshAccountBalanceCalls).toEqual([1, 1]);
+			expect(stakeButton(1).disabled).toBe(false);
+			expect(dealButton().disabled).toBe(true);
+
+			refreshResolvers[1]!(40);
+			await flushFetch();
+			expect(balanceEl().textContent).toBe('40 chips');
+			expect(dealButton().disabled).toBe(false);
 		} finally {
 			root.remove();
 		}

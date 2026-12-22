@@ -1,5 +1,9 @@
 import { describe, expect, mock, test } from 'bun:test';
-import { WALLET_SETTLEMENT_TIMEOUT_MS, submitWalletSettlement } from './client';
+import {
+	WALLET_SETTLEMENT_TIMEOUT_MS,
+	WalletSettlementAccountMismatchError,
+	submitWalletSettlement,
+} from './client';
 import type { SettleRoundCommand } from './types';
 
 const COMMAND: SettleRoundCommand = {
@@ -50,6 +54,27 @@ describe('submitWalletSettlement', () => {
 		}
 
 		expect(calls).toBe(1);
+	});
+
+	test('an account-mismatch rejection carries the terminal wallet error type', async () => {
+		const previousFetch = globalThis.fetch;
+		globalThis.fetch = mock(
+			async () =>
+				new Response(JSON.stringify({ error: 'SETTLEMENT_ACCOUNT_MISMATCH' }), { status: 409 }),
+		) as unknown as typeof fetch;
+
+		try {
+			const rejection = await submitWalletSettlement(COMMAND).then(
+				() => null,
+				(error: unknown) => error,
+			);
+			expect(rejection).toBeInstanceOf(WalletSettlementAccountMismatchError);
+			expect((rejection as WalletSettlementAccountMismatchError).code).toBe(
+				'SETTLEMENT_ACCOUNT_MISMATCH',
+			);
+		} finally {
+			globalThis.fetch = previousFetch;
+		}
 	});
 
 	test('does not retry a timeout rejection', async () => {

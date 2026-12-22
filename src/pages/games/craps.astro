@@ -590,7 +590,12 @@ const cabinet = cabinetTranslator(locale);
 		shouldSyncAccountChips,
 	} from '../../lib/public-game-session';
 	import { canResetCrapsGuest } from '../../lib/craps/guestReset';
-	import { createSettlementGate, newSettlementId, type SettleRoundResult } from '../../lib/wallet';
+	import {
+		createSettlementGate,
+		newSettlementId,
+		presentSettlementRecovery,
+		type SettleRoundResult,
+	} from '../../lib/wallet';
 
 	// Browser locale handoff: AppLayout writes data-locale on <html>.
 	const locale = getDocumentLocale(document);
@@ -637,6 +642,8 @@ const cabinet = cabinetTranslator(locale);
 		let selectedChipAmount = 25;
 		let serverSyncedBalance = initialBalance;
 		const settlementGate = createSettlementGate();
+		// Read through a function because reset can race a retry that makes the gate terminal.
+		const settlementRequiresReload = () => settlementGate.requiresReload === true;
 		let diceAnimationTimeoutId: ReturnType<typeof setTimeout> | null = null;
 		function getMaxOddsMultiplier(): number {
 			return game.getState().settings.maxOddsMultiplier;
@@ -709,8 +716,17 @@ const cabinet = cabinetTranslator(locale);
 		}
 
 		function showSettlementRecovery(message: string) {
-			showMessage(message, 'error');
-			settlementRecovery.classList.remove('hidden');
+			presentSettlementRecovery({
+				controls: {
+					container: settlementRecovery,
+					retry: retrySettlementBtn,
+					reset: resetSettlementBtn,
+				},
+				requiresReload: settlementRequiresReload(),
+				locale,
+				fallback: message,
+				showMessage: (text) => showMessage(text, 'error'),
+			});
 			updateUI({ persist: false });
 		}
 
@@ -791,12 +807,13 @@ const cabinet = cabinetTranslator(locale);
 				console.error('[WALLET_SETTLEMENT] Craps settlement retry failed:', error);
 				showSettlementRecovery(t('settlementRetryFailed'));
 			} finally {
-				retrySettlementBtn.disabled = false;
+				if (!settlementRequiresReload()) retrySettlementBtn.disabled = false;
 				updateUI({ persist: false });
 			}
 		});
 
 		resetSettlementBtn.addEventListener('click', async () => {
+			if (settlementRequiresReload()) return;
 			resetSettlementBtn.disabled = true;
 			try {
 				// Refresh the authoritative balance before resetting local state so
@@ -806,6 +823,7 @@ const cabinet = cabinetTranslator(locale);
 			} catch {
 				// Balance refresh is best-effort; fall back to last known balance.
 			}
+			if (settlementRequiresReload()) return;
 			settlementGate.reset();
 			settlementBlocked = false;
 			// Discard the partially settled table and re-sync to the authoritative

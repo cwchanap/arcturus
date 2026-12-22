@@ -9,6 +9,7 @@ import {
 import {
 	createSettlementGate,
 	newSettlementId,
+	presentSettlementRecovery,
 	type SettlementGate,
 	type SettleRoundCommand,
 	type SettleRoundResult,
@@ -151,10 +152,17 @@ export function initKenoClient(): void {
 	})();
 
 	const showSettlementRecovery = (message: string) => {
-		const messageEl = settlementRecovery.container?.querySelector('p');
-		if (messageEl) messageEl.textContent = message;
-		renderer.setStatus(message);
-		settlementRecovery.container?.classList.remove('hidden');
+		presentSettlementRecovery({
+			controls: settlementRecovery,
+			requiresReload: settlementGate.requiresReload === true,
+			locale,
+			fallback: message,
+			showMessage: (text) => {
+				const messageEl = settlementRecovery.container?.querySelector('p');
+				if (messageEl) messageEl.textContent = text;
+				renderer.setStatus(text);
+			},
+		});
 	};
 	const hideSettlementRecovery = () => {
 		settlementRecovery.container?.classList.add('hidden');
@@ -194,11 +202,14 @@ export function initKenoClient(): void {
 			console.error('[WALLET_SETTLEMENT] Keno settlement retry failed:', error);
 			showSettlementRecovery(t('settlementRetryFailed'));
 		} finally {
-			if (settlementRecovery.retry) settlementRecovery.retry.disabled = false;
+			if (settlementGate.requiresReload !== true && settlementRecovery.retry) {
+				settlementRecovery.retry.disabled = false;
+			}
 		}
 	});
 
 	settlementRecovery.reset?.addEventListener('click', () => {
+		if (settlementGate.requiresReload === true) return;
 		settlementGate.reset();
 		game.setBalance(serverSyncedBalance);
 		hideSettlementRecovery();

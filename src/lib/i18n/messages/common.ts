@@ -98,6 +98,28 @@ export function getGuestResetConfirmation(
 	});
 }
 
+const SETTLEMENT_ACCOUNT_MISMATCH_MESSAGES = defineMessages({
+	en: {
+		message:
+			'You signed in as a different account in another tab. Reload this page before playing again.',
+	},
+	'zh-Hant': {
+		message: '你在另一個分頁登入了其他帳戶。請重新載入此頁後再繼續遊玩。',
+	},
+	'zh-Hans': {
+		message: '你在另一个标签页登录了其他账户。请重新加载此页后再继续游玩。',
+	},
+	ja: {
+		message:
+			'別のタブで別のアカウントにサインインしました。プレイを再開する前にこのページを再読み込みしてください。',
+	},
+});
+
+/** Localized terminal settlement copy shown when the page belongs to another account. */
+export function getSettlementAccountMismatchMessage(locale: Locale): string {
+	return createTranslator(SETTLEMENT_ACCOUNT_MISMATCH_MESSAGES, locale)('message');
+}
+
 /** Copy for the global shell: header, footer, and user navigation. */
 export const SHELL_MESSAGES = defineMessages({
 	en: {

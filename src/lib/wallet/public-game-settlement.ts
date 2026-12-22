@@ -12,7 +12,7 @@ import { formatChips } from '../i18n/messages/common';
 import { fetchJsonWithTimeout } from '../fetch-with-timeout';
 import { readWalletAccountBindingMeta } from './account-binding';
 import { createSettlementGate } from './settlement-gate';
-import { ensureSettlementRecoveryControls } from './settlement-recovery';
+import { ensureSettlementRecoveryControls, presentSettlementRecovery } from './settlement-recovery';
 import { newSettlementId } from './settlement-id';
 import type { SettleRoundCommand, SettleRoundResult } from './types';
 
@@ -113,6 +113,18 @@ export function createPublicGameSettlementController(options: {
 		resetClass: 'deco-btn px-4 py-2 rounded-lg',
 	});
 
+	function showRecovery(fallback: string): void {
+		presentSettlementRecovery({
+			controls: recovery,
+			requiresReload: gate.requiresReload === true,
+			locale: getDocumentLocale(options.root.ownerDocument),
+			fallback,
+			showMessage: (message) => {
+				statusMessage = message;
+			},
+		});
+	}
+
 	function syncBalance(balance: number): void {
 		const locale = getDocumentLocale(options.root.ownerDocument);
 		const primary = document.getElementById('chip-balance');
@@ -179,16 +191,18 @@ export function createPublicGameSettlementController(options: {
 			if (result) adopt(result);
 		} catch (error) {
 			console.error(`[WALLET_SETTLEMENT] ${options.gameKey} retry failed:`, error);
-			statusMessage = options.messages.retryFailed;
-			recovery.container?.classList.remove('hidden');
+			showRecovery(options.messages.retryFailed);
 		} finally {
-			if (recovery.retry) recovery.retry.disabled = false;
-			if (recovery.reset) recovery.reset.disabled = false;
+			if (gate.requiresReload !== true) {
+				if (recovery.retry) recovery.retry.disabled = false;
+				if (recovery.reset) recovery.reset.disabled = false;
+			}
 		}
 		options.render();
 	});
 
 	recovery.reset?.addEventListener('click', () => {
+		if (gate.requiresReload === true) return;
 		gate.reset();
 		options.onAdoptBalance(serverSyncedBalance);
 		options.onResetRound();
@@ -221,8 +235,7 @@ export function createPublicGameSettlementController(options: {
 			result = await pending;
 		} catch (error) {
 			console.error(`[WALLET_SETTLEMENT] ${options.gameKey} settlement failed:`, error);
-			statusMessage = options.messages.failed;
-			recovery.container?.classList.remove('hidden');
+			showRecovery(options.messages.failed);
 			options.render();
 			return;
 		}

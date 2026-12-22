@@ -220,6 +220,7 @@ export function createLandlordClient(deps: LandlordClientDependencies): void {
 	/** A bfcache-restored selection cannot deal until the account balance refresh resolves. */
 	let restoredBalanceStale = false;
 	let balanceRefreshInFlight = false;
+	let balanceRefreshQueued = false;
 	/** Seats that passed and have not acted since; cleared when the trick resets. */
 	const passBubbles = new Set<LandlordSeat>();
 
@@ -449,24 +450,32 @@ export function createLandlordClient(deps: LandlordClientDependencies): void {
 
 	/** Refresh a bfcache-restored selection before its Deal control can be used. */
 	async function refreshRestoredBalance(): Promise<void> {
-		if (balanceRefreshInFlight) return;
+		if (balanceRefreshInFlight) {
+			balanceRefreshQueued = true;
+			return;
+		}
 		balanceRefreshInFlight = true;
 		restoredBalanceStale = true;
 		render();
 		try {
-			const balance = await settlement.refreshAccountBalance();
-			if (session.phase !== 'selecting') {
-				restoredBalanceStale = false;
+			for (;;) {
+				balanceRefreshQueued = false;
+				const balance = await settlement.refreshAccountBalance();
+				if (balanceRefreshQueued) continue;
+				if (session.phase !== 'selecting') {
+					restoredBalanceStale = false;
+					render();
+					return;
+				}
+				restoredBalanceStale = balance === null;
+				if (balance === null) {
+					message = t('balanceRefreshFailed');
+				} else {
+					adopt(balance);
+				}
 				render();
 				return;
 			}
-			restoredBalanceStale = balance === null;
-			if (balance === null) {
-				message = t('balanceRefreshFailed');
-			} else {
-				adopt(balance);
-			}
-			render();
 		} finally {
 			balanceRefreshInFlight = false;
 		}

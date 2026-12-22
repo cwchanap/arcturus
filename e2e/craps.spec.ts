@@ -69,6 +69,38 @@ async function ensureMinimumBalance(page: Page, minimumBalance: number): Promise
 	throw new Error(`Failed to reach minimum craps balance ${minimumBalance} after retries`);
 }
 
+// Test setup: leaves the isolated user with exactly `target` chips. The adjustment
+// is a settlement made before the measured roll.
+async function setExactCrapsBalance(page: Page, target: number): Promise<void> {
+	await gotoCraps(page);
+	const current = parseBalance(await page.locator('#chip-balance').innerText());
+	const delta = target - current;
+	if (delta === 0) return;
+	const status = await page.evaluate(
+		async ({ delta }) => {
+			const response = await fetch('/api/wallet/settle', {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({
+					settlementId: `e2e-craps-exact-${crypto.randomUUID()}`,
+					game: 'craps',
+					delta,
+					stats: {
+						rounds: 1,
+						wins: delta > 0 ? 1 : 0,
+						losses: delta < 0 ? 1 : 0,
+						biggestWin: Math.max(delta, 0),
+					},
+				}),
+			});
+			return response.status;
+		},
+		{ delta },
+	);
+	if (status !== 200) throw new Error(`Failed to set craps balance for test (status ${status})`);
+	await gotoCraps(page);
+}
+
 test.describe('Craps — Initial State', () => {
 	test('loads page with correct initial state', async ({ page }) => {
 		await gotoCraps(page);
@@ -321,6 +353,75 @@ test.describe('Craps — Game Flow', () => {
 
 			await expect(page.getByTestId('settlement-recovery')).toBeHidden();
 			expect(parseBalance(await page.locator('#chip-balance').innerText())).toBe(walletBalance);
+		} finally {
+			await context.close();
+		}
+	});
+
+	test('defers the insufficient-chips overlay while account-mismatch recovery is visible', async ({
+		browser,
+		baseURL,
+	}) => {
+		const { context, page } = await createIsolatedCrapsPage(browser, baseURL);
+		try {
+			// Losing the only minimum wager empties the bankroll, the state that opens
+			// the insufficient-chips overlay.
+			await setExactCrapsBalance(page, 5);
+			await page.route('**/api/wallet/settle', async (route) => {
+				await route.fulfill({
+					status: 409,
+					contentType: 'application/json',
+					body: JSON.stringify({ error: 'SETTLEMENT_ACCOUNT_MISMATCH' }),
+				});
+			});
+
+			await page.getByTestId('chip-5').click();
+			await page.click('[data-bet-type="passLine"]');
+			await rollSnakeEyes(page);
+
+			await expect(page.getByTestId('settlement-recovery')).toBeVisible();
+			await expect(page.locator('#game-message')).toContainText(
+				'You signed in as a different account in another tab. Reload this page before playing again.',
+			);
+			await expect(page.getByTestId('retry-settlement')).toBeDisabled();
+			await expect(page.getByTestId('reset-settlement')).toBeDisabled();
+			await expect(page.locator('#insufficient-overlay')).toBeHidden();
+		} finally {
+			await context.close();
+		}
+	});
+
+	test('shows the insufficient-chips overlay once a deferred last-chip settlement succeeds on retry', async ({
+		browser,
+		baseURL,
+	}) => {
+		const { context, page } = await createIsolatedCrapsPage(browser, baseURL);
+		try {
+			await setExactCrapsBalance(page, 5);
+			let settleRequests = 0;
+			await page.route('**/api/wallet/settle', async (route) => {
+				settleRequests += 1;
+				if (settleRequests > 1) return route.continue();
+				await route.fulfill({
+					status: 503,
+					contentType: 'application/json',
+					body: JSON.stringify({ error: 'offline' }),
+				});
+			});
+
+			await page.getByTestId('chip-5').click();
+			await page.click('[data-bet-type="passLine"]');
+			await rollSnakeEyes(page);
+
+			await expect(page.getByTestId('settlement-recovery')).toBeVisible();
+			await expect(page.locator('#insufficient-overlay')).toBeHidden();
+
+			// The retry settles the loss for real, leaving an empty bankroll that must
+			// reopen the overlay once recovery clears.
+			await page.getByTestId('retry-settlement').click();
+
+			await expect(page.getByTestId('settlement-recovery')).toBeHidden();
+			await expect(page.locator('#insufficient-overlay')).toBeVisible();
 		} finally {
 			await context.close();
 		}

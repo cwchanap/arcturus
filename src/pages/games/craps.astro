@@ -735,6 +735,21 @@ const cabinet = cabinetTranslator(locale);
 			settlementRecovery.classList.add('hidden');
 		}
 
+		// The insufficient-chips overlay is opaque and covers the recovery controls,
+		// so it stays closed while an authenticated settlement is blocked. Adoption
+		// and reset recheck it once the gate clears.
+		function showInsufficientChipsOverlayIfNeeded() {
+			if (!game.hasInsufficientChips()) return;
+			if (
+				shouldSyncAccountChips({ isGuestMode }) &&
+				(settlementGate.isBlocked || settlementBlocked)
+			) {
+				return;
+			}
+			insufOverlay.classList.remove('hidden');
+			insufOverlay.classList.add('flex');
+		}
+
 		function adoptSettlementResult(result: SettleRoundResult) {
 			serverSyncedBalance = result.balance;
 			const availableBalance = getAvailableCrapsBalance(result.balance, game.getTotalAtRisk());
@@ -754,6 +769,7 @@ const cabinet = cabinetTranslator(locale);
 				);
 			}
 			updateUI({ persist: false });
+			showInsufficientChipsOverlayIfNeeded();
 		}
 
 		async function fetchServerBalance(): Promise<number | null> {
@@ -836,6 +852,7 @@ const cabinet = cabinetTranslator(locale);
 			game.reset(serverSyncedBalance);
 			hideSettlementRecovery();
 			updateUI();
+			showInsufficientChipsOverlayIfNeeded();
 			showMessage(t('settlementReset'));
 			resetSettlementBtn.disabled = false;
 		});
@@ -1602,10 +1619,7 @@ const cabinet = cabinetTranslator(locale);
 					persistSession();
 				}
 
-				if (game.hasInsufficientChips()) {
-					insufOverlay.classList.remove('hidden');
-					insufOverlay.classList.add('flex');
-				}
+				showInsufficientChipsOverlayIfNeeded();
 			} catch (err) {
 				console.error('[CRAPS] Unexpected error in roll handler:', err);
 				showMessage(t('errorUnexpected'), 'error');

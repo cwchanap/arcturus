@@ -13,6 +13,7 @@ export {
 } from './settlement-gate';
 export {
 	ensureSettlementRecoveryControls,
+	presentSettlementRecovery,
 	type SettlementRecoveryControls,
 } from './settlement-recovery';
 export {

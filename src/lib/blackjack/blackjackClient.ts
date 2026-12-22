@@ -28,6 +28,7 @@ import {
 	createSettlementGate,
 	ensureSettlementRecoveryControls,
 	newSettlementId,
+	presentSettlementRecovery,
 	type PublicGameSettlementMessages,
 	type SettlementGate,
 	type SettleRoundCommand,
@@ -260,8 +261,15 @@ export function initBlackjackClient(): void {
 	});
 
 	const showSettlementRecovery = (message: string) => {
-		statusEl.textContent = message;
-		settlementRecovery.container?.classList.remove('hidden');
+		presentSettlementRecovery({
+			controls: settlementRecovery,
+			requiresReload: settlementGate.requiresReload === true,
+			locale,
+			fallback: message,
+			showMessage: (text) => {
+				statusEl.textContent = text;
+			},
+		});
 	};
 	const hideSettlementRecovery = () => {
 		settlementRecovery.container?.classList.add('hidden');
@@ -304,6 +312,7 @@ export function initBlackjackClient(): void {
 	});
 
 	settlementRecovery.reset?.addEventListener('click', () => {
+		if (settlementGate.requiresReload === true) return;
 		settlementGate.reset();
 		game.setBalance(serverSyncedBalance);
 		hideSettlementRecovery();

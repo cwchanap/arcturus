@@ -541,6 +541,7 @@ const clientUserId = gameSession.clientUserId;
 		createSettlementGate,
 		ensureSettlementRecoveryControls,
 		newSettlementId,
+		presentSettlementRecovery,
 		type SettleRoundResult,
 	} from '../../lib/wallet';
 
@@ -641,8 +642,13 @@ const clientUserId = gameSession.clientUserId;
 	});
 
 	const showSettlementRecovery = (message: string) => {
-		showStatus(message);
-		settlementRecovery.container?.classList.remove('hidden');
+		presentSettlementRecovery({
+			controls: settlementRecovery,
+			requiresReload: settlementGate.requiresReload === true,
+			locale,
+			fallback: message,
+			showMessage: showStatus,
+		});
 	};
 	const hideSettlementRecovery = () => {
 		settlementRecovery.container?.classList.add('hidden');
@@ -691,6 +697,7 @@ const clientUserId = gameSession.clientUserId;
 	});
 
 	settlementRecovery.reset?.addEventListener('click', () => {
+		if (settlementGate.requiresReload === true) return;
 		settlementGate.reset();
 		game.applyServerBalance(serverSyncedBalance);
 		hideSettlementRecovery();

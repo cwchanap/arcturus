@@ -19,6 +19,7 @@ import {
 	createSettlementGate,
 	ensureSettlementRecoveryControls,
 	newSettlementId,
+	presentSettlementRecovery,
 	type SettlementGate,
 	type SettleRoundCommand,
 	type SettleRoundResult,
@@ -115,8 +116,13 @@ export function initSlotsClient(): void {
 	});
 
 	const showSettlementRecovery = (message: string) => {
-		renderer.showStatus(message);
-		settlementRecovery.container?.classList.remove('hidden');
+		presentSettlementRecovery({
+			controls: settlementRecovery,
+			requiresReload: settlementGate.requiresReload === true,
+			locale,
+			fallback: message,
+			showMessage: (text) => renderer.showStatus(text),
+		});
 	};
 	const hideSettlementRecovery = () => {
 		settlementRecovery.container?.classList.add('hidden');
@@ -156,11 +162,14 @@ export function initSlotsClient(): void {
 			console.error('[WALLET_SETTLEMENT] Slots settlement retry failed:', error);
 			showSettlementRecovery(t('settlementRetryFailed'));
 		} finally {
-			if (settlementRecovery.retry) settlementRecovery.retry.disabled = false;
+			if (settlementGate.requiresReload !== true && settlementRecovery.retry) {
+				settlementRecovery.retry.disabled = false;
+			}
 		}
 	});
 
 	settlementRecovery.reset?.addEventListener('click', () => {
+		if (settlementGate.requiresReload === true) return;
 		settlementGate.reset();
 		game.setBalance(serverSyncedBalance);
 		hideSettlementRecovery();

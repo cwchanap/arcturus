@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import { WalletSettlementAccountMismatchError } from './client';
 import { createSettlementGate, WalletSettlementError } from './settlement-gate';
 import type { SettleRoundCommand, SettleRoundResult } from './types';
 
@@ -89,6 +90,43 @@ describe('settlement gate', () => {
 		);
 		release.resolve(RESULT);
 		await first;
+	});
+
+	test('an account mismatch stays blocked through reset and retry never resubmits', async () => {
+		let submissions = 0;
+		const gate = createSettlementGate({
+			submit: async () => {
+				submissions += 1;
+				throw new WalletSettlementAccountMismatchError();
+			},
+		});
+
+		await expect(gate.settle(COMMAND)).rejects.toBeInstanceOf(WalletSettlementAccountMismatchError);
+		expect(gate.requiresReload).toBe(true);
+		expect(gate.isBlocked).toBe(true);
+
+		gate.reset();
+		expect(gate.pending).toBe(COMMAND);
+		expect(gate.isBlocked).toBe(true);
+
+		await expect(gate.retry()).rejects.toBeInstanceOf(WalletSettlementAccountMismatchError);
+		expect(submissions).toBe(1);
+		expect(gate.isBlocked).toBe(true);
+	});
+
+	test('a mismatch arriving after a mid-flight reset still leaves the gate blocked', async () => {
+		const release = deferred<SettleRoundResult>();
+		const gate = createSettlementGate({ submit: async () => release.promise });
+		const attempt = gate.settle(COMMAND);
+
+		gate.reset();
+		expect(gate.pending).toBeNull();
+		release.reject(new WalletSettlementAccountMismatchError());
+
+		await expect(attempt).rejects.toBeInstanceOf(WalletSettlementAccountMismatchError);
+		expect(gate.requiresReload).toBe(true);
+		expect(gate.isBlocked).toBe(true);
+		expect(() => gate.settle(COMMAND)).toThrow(WalletSettlementAccountMismatchError);
 	});
 
 	test('retry is a no-op without pending work and reset clears without submitting', async () => {

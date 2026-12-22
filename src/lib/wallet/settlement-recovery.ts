@@ -1,3 +1,6 @@
+import type { Locale } from '../i18n/locale';
+import { getSettlementAccountMismatchMessage } from '../i18n/messages/common';
+
 export interface SettlementRecoveryControls {
 	container: HTMLElement | null;
 	retry: HTMLButtonElement | null;
@@ -26,6 +29,28 @@ const DEFAULTS = {
 	resetLabel: 'Reset round',
 	resetClass: '',
 } as const;
+
+/** Render recovery copy, disabling futile actions once only a reload can recover. */
+export function presentSettlementRecovery({
+	controls,
+	requiresReload,
+	locale,
+	fallback,
+	showMessage,
+}: {
+	controls: SettlementRecoveryControls;
+	requiresReload: boolean;
+	locale: Locale;
+	fallback: string;
+	showMessage: (message: string) => void;
+}): void {
+	showMessage(requiresReload ? getSettlementAccountMismatchMessage(locale) : fallback);
+	if (requiresReload) {
+		if (controls.retry) controls.retry.disabled = true;
+		if (controls.reset) controls.reset.disabled = true;
+	}
+	controls.container?.classList.remove('hidden');
+}
 
 /**
  * Find or create the settlement recovery container with Retry and Reset

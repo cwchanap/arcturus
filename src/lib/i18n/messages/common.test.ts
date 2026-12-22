@@ -4,6 +4,7 @@ import {
 	getGuestResetConfirmation,
 	getGuestResetExplanation,
 	getGuestResetLabel,
+	getSettlementAccountMismatchMessage,
 } from './common';
 import { SUPPORTED_LOCALES } from '../locale';
 
@@ -35,6 +36,17 @@ describe('formatChips', () => {
 			for (const value of [0, 1, 5, 1000, 12500]) {
 				expect(formatChips(value, locale).length).toBeGreaterThan(0);
 			}
+		}
+	});
+});
+
+describe('settlement account mismatch copy', () => {
+	test('tells the player to reload in every supported locale', () => {
+		expect(getSettlementAccountMismatchMessage('en')).toBe(
+			'You signed in as a different account in another tab. Reload this page before playing again.',
+		);
+		for (const locale of SUPPORTED_LOCALES) {
+			expect(getSettlementAccountMismatchMessage(locale).length).toBeGreaterThan(0);
 		}
 	});
 });

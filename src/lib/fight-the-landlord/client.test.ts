@@ -1118,6 +1118,7 @@ function installSettlementSpy(
 		guestMode?: boolean;
 		userId?: string;
 		refreshedBalance?: number | null;
+		refreshAccountBalance?: () => Promise<number | null>;
 		startingBalance?: number;
 	} = {},
 ): SettlementSpy {
@@ -1154,6 +1155,7 @@ function installSettlementSpy(
 		},
 		refreshAccountBalance: async () => {
 			refreshAccountBalanceCalls.push(1);
+			if (options.refreshAccountBalance) return options.refreshAccountBalance();
 			return options.refreshedBalance ?? null;
 		},
 		resetGuestBalance(localBalance: number): boolean {
@@ -3012,6 +3014,52 @@ describe('fight-the-landlord client — guest and wallet glue', () => {
 			expect(stakeButton(1).getAttribute('aria-pressed')).toBe('true');
 			expect(stakeButton(5).disabled).toBe(true);
 			expect(outOfChipsEl().hidden).toBe(true);
+			expect(dealButton().disabled).toBe(false);
+		} finally {
+			root.remove();
+		}
+	});
+
+	test('a second restored pageshow queues a fresh balance refresh and ignores the older response', async () => {
+		localStorage.clear();
+		installFetch();
+		const root = buildLandlordDOM(1000);
+		root.dataset.guestMode = 'false';
+		root.setAttribute('data-user-id', 'user-7');
+		const timers = createTimers();
+		const settlementCalls: CompleteRoundCall[] = [];
+		const refreshResolvers: Array<(balance: number | null) => void> = [];
+		const spy = installSettlementSpy(settlementCalls, {
+			guestMode: false,
+			userId: 'user-7',
+			refreshAccountBalance: () =>
+				new Promise((resolve) => {
+					refreshResolvers.push(resolve);
+				}),
+		});
+		try {
+			createLandlordClient({
+				root,
+				createSettlement: spy.createSettlement,
+				schedule: timers.schedule,
+				cancel: timers.cancel,
+				random: makeRng(SEED_YOUR_TURN),
+			});
+
+			fireLifecycle('pageshow', true);
+			fireLifecycle('pageshow', true);
+			expect(spy.refreshAccountBalanceCalls).toEqual([1]);
+			expect(dealButton().disabled).toBe(true);
+
+			refreshResolvers[0]!(900);
+			await flushFetch();
+			expect(spy.refreshAccountBalanceCalls).toEqual([1, 1]);
+			expect(balanceEl().textContent).toBe('1,000 chips');
+			expect(dealButton().disabled).toBe(true);
+
+			refreshResolvers[1]!(100);
+			await flushFetch();
+			expect(balanceEl().textContent).toBe('100 chips');
 			expect(dealButton().disabled).toBe(false);
 		} finally {
 			root.remove();

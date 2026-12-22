@@ -385,6 +385,45 @@ describe('createPublicGameSettlementController', () => {
 		}
 	});
 
+	test('account mismatch tells the player to reload and cannot be reset away', async () => {
+		localStorage.clear();
+		const { commands } = installFetch({
+			settlement: () => makeResponse(409, { error: 'SETTLEMENT_ACCOUNT_MISMATCH' }),
+		});
+		const adopted: number[] = [];
+		let resets = 0;
+		const root = buildRoot({ guestMode: false, userId: 'u_vp', initialBalance: 1000 });
+		try {
+			const settlement = makeController(root, {
+				onAdoptBalance: (balance) => adopted.push(balance),
+				onResetRound: () => {
+					resets += 1;
+				},
+			});
+			await settlement.completeRound(-10, 990);
+
+			const reloadCopy =
+				'You signed in as a different account in another tab. Reload this page before playing again.';
+			expect(settlement.statusMessage).toBe(reloadCopy);
+			expect(settlement.isBlocked).toBe(true);
+			expect(retryButton()?.disabled).toBe(true);
+			expect(resetButton()?.disabled).toBe(true);
+
+			// happy-dom drops real clicks on disabled buttons; dispatch directly to exercise the guards.
+			resetButton()!.dispatchEvent(new happyWindow.Event('click') as unknown as Event);
+			retryButton()!.dispatchEvent(new happyWindow.Event('click') as unknown as Event);
+			await flush();
+
+			expect(commands).toHaveLength(1);
+			expect(resets).toBe(0);
+			expect(adopted).toEqual([]);
+			expect(settlement.statusMessage).toBe(reloadCopy);
+			expect(settlement.isBlocked).toBe(true);
+		} finally {
+			root.remove();
+		}
+	});
+
 	test('Retry -> same command body, Retry+Reset disabled while in flight, returned balance adopted', async () => {
 		localStorage.clear();
 		const { commands, resolve } = installDeferredSettlement(true);

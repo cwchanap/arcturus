@@ -41,6 +41,8 @@ The original spot check covered Lobby `/` and Poker `/games/poker` at 1280×800 
 
 | View | Baseline | Upgraded |
 | --- | --- | --- |
-| Poker mobile | [baseline-poker-mobile.png](./baseline-poker-mobile.png) | [upgraded-poker-mobile.png](./upgraded-poker-mobile.png) |
+| Poker mobile | [baseline-poker-mobile.png](https://github.com/cwchanap/arcturus/blob/9c25d836dcf022d0add89f424f8945adcf1cf31f/docs/superpowers/acceptance/2026-11-19-hpa-917-astro7-cloudflare14/baseline-poker-mobile.png) | [upgraded-poker-mobile.png](https://github.com/cwchanap/arcturus/blob/9c25d836dcf022d0add89f424f8945adcf1cf31f/docs/superpowers/acceptance/2026-11-19-hpa-917-astro7-cloudflare14/upgraded-poker-mobile.png) |
 
 Visual spot-check finding: no meaningful new text spacing, layout shift, clipped controls, or missing assets between baseline and upgraded captures.
+
+> Evidence retention: screenshot files referenced in this record are preserved in the [pre-cleanup evidence tree](https://github.com/cwchanap/arcturus/tree/9c25d836dcf022d0add89f424f8945adcf1cf31f/docs/superpowers/acceptance). Use that pinned revision for historical filenames and comparisons; generated evidence is no longer tracked in the current checkout.

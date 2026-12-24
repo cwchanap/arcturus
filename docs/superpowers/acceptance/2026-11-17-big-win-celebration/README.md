@@ -30,10 +30,10 @@ Measured evidence returned by the page:
 | Screenshot | Viewport | Tier | Visual finding |
 | --- | --- | --- | --- |
 | `desktop-big.png` | 1280×800 | big | gold/red/blue chips + sparkles burst from center, alpha painted, rotation/mirrored chips visible; no ribbon (correct); game UI readable around it |
-| [desktop-huge.png](./desktop-huge.png) | 1280×800 | huge | Art Deco ribbon centered; brass `Big Win` + ivory `200 chips` both inside the dark text-safe band, no clipping; strong contrast |
+| [desktop-huge.png](https://github.com/cwchanap/arcturus/blob/9c25d836dcf022d0add89f424f8945adcf1cf31f/docs/superpowers/acceptance/2026-11-17-big-win-celebration/desktop-huge.png) | 1280×800 | huge | Art Deco ribbon centered; brass `Big Win` + ivory `200 chips` both inside the dark text-safe band, no clipping; strong contrast |
 | `desktop-huge-ja.png` | 1280×800 | huge, `arcturus_locale=ja` | fully localized page (`lang="ja"`); ribbon title `大勝利`, amount `200 チップ` inside the band |
 | `phone-big.png` | 375×812 | big | burst stays inside the viewport (`overflow: hidden` overlay); no page overflow; controls unaffected |
-| [phone-huge.png](./phone-huge.png) | 375×812 | huge | ribbon scales to `max-width: 92vw`; title/count still inside the scaled safe band; board intact below |
+| [phone-huge.png](https://github.com/cwchanap/arcturus/blob/9c25d836dcf022d0add89f424f8945adcf1cf31f/docs/superpowers/acceptance/2026-11-17-big-win-celebration/phone-huge.png) | 375×812 | huge | ribbon scales to `max-width: 92vw`; title/count still inside the scaled safe band; board intact below |
 
 Lifecycle evidence (same session): after teardown `overlayChildCount: 0` (~1.9 s after trigger, 1.6 s timer) — nodes removed, no residue over the guest-round screenshot.
 
@@ -64,3 +64,5 @@ Lifecycle evidence (same session): after teardown `overlayChildCount: 0` (~1.9 s
 - `bunx astro check`: 0 errors / 0 warnings
 - `bun run build`: Complete
 - `bunx playwright test e2e/big-win-celebration.spec.ts`: 8 passed (en/zh-Hant/zh-Hans/ja × desktop/phone)
+
+> Evidence retention: screenshot files referenced in this record are preserved in the [pre-cleanup evidence tree](https://github.com/cwchanap/arcturus/tree/9c25d836dcf022d0add89f424f8945adcf1cf31f/docs/superpowers/acceptance). Use that pinned revision for historical filenames and comparisons; generated evidence is no longer tracked in the current checkout.

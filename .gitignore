@@ -47,3 +47,16 @@ specs/
 /docs/superpowers/acceptance/**/*.log
 /docs/superpowers/acceptance/**/*.last-run.json
 /docs/superpowers/acceptance/**/trace.zip
+
+# Keep generated evidence images out of Git; use verification-output/ or PR evidence links.
+/docs/superpowers/acceptance/**/*.png
+/docs/superpowers/acceptance/**/*.jpg
+/docs/superpowers/acceptance/**/*.jpeg
+/docs/superpowers/acceptance/**/*.webp
+/docs/superpowers/acceptance/**/*.gif
+/docs/superpowers/acceptance/**/*.bmp
+/docs/superpowers/acceptance/**/*.tif
+/docs/superpowers/acceptance/**/*.tiff
+/docs/superpowers/acceptance/**/*.avif
+/docs/superpowers/acceptance/**/*.heic
+/docs/superpowers/acceptance/**/*.heif

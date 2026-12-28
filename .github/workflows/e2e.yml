@@ -1,16 +1,13 @@
 name: E2E Tests
 
+# Heavy: runs on every push to main and on manual runs, not on pull requests.
 on:
-  pull_request:
-    branches: [main]
-    types: [opened, synchronize, reopened, ready_for_review]
   push:
     branches: [main]
   workflow_dispatch:
 
 jobs:
   e2e:
-    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
     name: Playwright E2E Tests
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -84,7 +81,6 @@ jobs:
           retention-days: 30
 
   e2e-worker:
-    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
     name: Playwright Built-Worker E2E Tests
     runs-on: ubuntu-latest
     timeout-minutes: 20

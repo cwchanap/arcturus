@@ -65,4 +65,4 @@ Lifecycle evidence (same session): after teardown `overlayChildCount: 0` (~1.9 s
 - `bun run build`: Complete
 - `bunx playwright test e2e/big-win-celebration.spec.ts`: 8 passed (en/zh-Hant/zh-Hans/ja × desktop/phone)
 
-> Evidence retention: screenshot files referenced in this record are preserved in the [pre-cleanup evidence tree](https://github.com/cwchanap/arcturus/tree/9c25d836dcf022d0add89f424f8945adcf1cf31f/docs/superpowers/acceptance). Use that pinned revision for historical filenames and comparisons; generated evidence is no longer tracked in the current checkout.
+> Evidence retention: the linked `desktop-huge.png` and `phone-huge.png` captures are preserved in the [pre-cleanup evidence tree](https://github.com/cwchanap/arcturus/tree/9c25d836dcf022d0add89f424f8945adcf1cf31f/docs/superpowers/acceptance). Other filenames in this record identify captures from the original acceptance session that are no longer tracked in that tree or the current checkout.

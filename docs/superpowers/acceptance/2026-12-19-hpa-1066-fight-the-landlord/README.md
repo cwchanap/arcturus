@@ -173,4 +173,4 @@ The result-banner breakdown line does not touch the play state (the banner is hi
 | `bun run build` | exit 0 — Completed (output disposable; not deployed) |
 | Big Two before ↔ after3 pixel diff ×4 pairs | 0 differing pixels each (`bounding box: n/a`) |
 
-> Evidence retention: screenshot files referenced in this record are preserved in the [pre-cleanup evidence tree](https://github.com/cwchanap/arcturus/tree/9c25d836dcf022d0add89f424f8945adcf1cf31f/docs/superpowers/acceptance). Use that pinned revision for historical filenames and comparisons; generated evidence is no longer tracked in the current checkout.
+> Evidence retention: screenshot files referenced in this record are preserved in the [pre-cleanup evidence tree](https://github.com/cwchanap/arcturus/tree/9c25d836dcf022d0add89f424f8945adcf1cf31f/docs/superpowers/acceptance/2026-12-19-hpa-1066-fight-the-landlord). Use that pinned revision for historical filenames and comparisons; generated evidence is no longer tracked in the current checkout.

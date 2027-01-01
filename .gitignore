@@ -49,14 +49,14 @@ specs/
 /docs/superpowers/acceptance/**/trace.zip
 
 # Keep generated evidence images out of Git; use verification-output/ or PR evidence links.
-/docs/superpowers/acceptance/**/*.png
-/docs/superpowers/acceptance/**/*.jpg
-/docs/superpowers/acceptance/**/*.jpeg
-/docs/superpowers/acceptance/**/*.webp
-/docs/superpowers/acceptance/**/*.gif
-/docs/superpowers/acceptance/**/*.bmp
-/docs/superpowers/acceptance/**/*.tif
-/docs/superpowers/acceptance/**/*.tiff
-/docs/superpowers/acceptance/**/*.avif
-/docs/superpowers/acceptance/**/*.heic
-/docs/superpowers/acceptance/**/*.heif
+/docs/superpowers/acceptance/**/*.[pP][nN][gG]
+/docs/superpowers/acceptance/**/*.[jJ][pP][gG]
+/docs/superpowers/acceptance/**/*.[jJ][pP][eE][gG]
+/docs/superpowers/acceptance/**/*.[wW][eE][bB][pP]
+/docs/superpowers/acceptance/**/*.[gG][iI][fF]
+/docs/superpowers/acceptance/**/*.[bB][mM][pP]
+/docs/superpowers/acceptance/**/*.[tT][iI][fF]
+/docs/superpowers/acceptance/**/*.[tT][iI][fF][fF]
+/docs/superpowers/acceptance/**/*.[aA][vV][iI][fF]
+/docs/superpowers/acceptance/**/*.[hH][eE][iI][cC]
+/docs/superpowers/acceptance/**/*.[hH][eE][iI][fF]
